@@ -1,0 +1,72 @@
+"""Supervisor MCP server. GĐ A: tool `ping`. GĐ B: tool `report_and_wait` (Verifier + luật cứng)."""
+from __future__ import annotations
+
+import asyncio
+import logging
+
+import uvicorn
+from mcp.server.fastmcp import FastMCP
+
+from auth import BearerAuthMiddleware
+from config import Config
+from engine import Engine
+
+log = logging.getLogger("supervisor")
+
+MAX_SLEEP_SECONDS = 300  # khoảng hợp lệ của sleep_seconds: [0, 300]
+
+
+def build_mcp(config: Config, engine: Engine | None = None) -> FastMCP:
+    mcp = FastMCP("supervisor", host=config.host, port=config.port)
+    engine = engine or Engine(config)
+
+    @mcp.tool()
+    async def ping(sleep_seconds: int = 0) -> str:
+        """Kiểm tra đường ống MCP. Ngủ `sleep_seconds` giây (0..300) rồi trả "pong".
+
+        Dùng sleep_seconds=90 để thử timeout của Codex Desktop.
+        Ngoài khoảng [0, 300] thì trả lỗi, không tự cắt giá trị.
+        """
+        if not 0 <= sleep_seconds <= MAX_SLEEP_SECONDS:
+            raise ValueError(
+                f"sleep_seconds phải nằm trong [0, {MAX_SLEEP_SECONDS}], nhận được {sleep_seconds}"
+            )
+        if sleep_seconds:
+            await asyncio.sleep(sleep_seconds)
+        return "pong"
+
+    @mcp.tool()
+    async def report_and_wait(summary: str, commit: str, test_output: str = "") -> str:
+        """Báo cáo xong một task và chờ chỉ thị tiếp theo.
+
+        Supervisor tự build/test commit rồi trả JSON {verdict, assessment, next_instruction}.
+        verdict: "continue" (làm theo next_instruction), "done" hoặc "blocked" (dừng).
+        test_output chỉ để tham khảo, không được tin.
+        """
+        return await engine.report_and_wait(summary, commit, test_output)
+
+    return mcp
+
+
+def build_app(config: Config):
+    """ASGI app đã bọc xác thực. Endpoint MCP: /mcp"""
+    mcp = build_mcp(config)
+    return BearerAuthMiddleware(mcp.streamable_http_app(), config.token)
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO)
+    config = Config.from_env()
+    config.validate_for_verifier()
+    log.info("Supervisor MCP nghe tại %s:%s (endpoint /mcp)", config.host, config.port)
+    uvicorn.run(
+        build_app(config),
+        host=config.host,
+        port=config.port,
+        timeout_keep_alive=650,  # giữ kết nối cho tool chạy lâu
+        log_level="info",
+    )
+
+
+if __name__ == "__main__":
+    main()

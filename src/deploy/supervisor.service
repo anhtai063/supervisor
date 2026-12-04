@@ -1,0 +1,18 @@
+[Unit]
+Description=Supervisor MCP server
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agent
+WorkingDirectory=/home/agent/supervisor
+EnvironmentFile=/home/agent/supervisor/.env
+ExecStart=/home/agent/supervisor/.venv/bin/python server.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,72 @@
+"""Cấu hình hoàn toàn qua biến môi trường (có thể nạp từ file .env)."""
+from __future__ import annotations
+
+import os
+import shlex
+from dataclasses import dataclass
+
+from dotenv import load_dotenv
+
+
+def _int_env(name: str, default: int, minimum: int = 1) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise RuntimeError(f"{name} phải là số nguyên, nhận được {raw!r}") from None
+    if value < minimum:
+        raise RuntimeError(f"{name} phải >= {minimum}, nhận được {value}")
+    return value
+
+
+@dataclass(frozen=True)
+class Config:
+    token: str
+    host: str = "0.0.0.0"
+    port: int = 8765
+    # --- GĐ B ---
+    repo_path: str = ""
+    build_cmd: str = ""          # rỗng = bỏ qua bước build
+    test_cmd: str = ""
+    test_timeout_sec: int = 300  # áp dụng riêng cho từng lệnh (build, test)
+    max_rounds: int = 10
+    max_same_error: int = 3
+    data_dir: str = "."          # nơi đặt history.jsonl và state.json (ngoài repo)
+
+    @classmethod
+    def from_env(cls) -> "Config":
+        load_dotenv()
+        token = os.environ.get("SUPERVISOR_TOKEN", "").strip()
+        if not token:
+            raise RuntimeError(
+                "Thiếu SUPERVISOR_TOKEN. Đặt trong môi trường hoặc file .env "
+                "(tạo bằng: openssl rand -hex 32)."
+            )
+        return cls(
+            token=token,
+            host=os.environ.get("SUPERVISOR_HOST", "0.0.0.0"),
+            port=_int_env("SUPERVISOR_PORT", 8765),
+            repo_path=os.environ.get("REPO_PATH", "").strip(),
+            build_cmd=os.environ.get("BUILD_CMD", "").strip(),
+            test_cmd=os.environ.get("TEST_CMD", "").strip(),
+            test_timeout_sec=_int_env("TEST_TIMEOUT_SEC", 300),
+            max_rounds=_int_env("MAX_ROUNDS", 10),
+            max_same_error=_int_env("MAX_SAME_ERROR", 3),
+            data_dir=os.environ.get("DATA_DIR", ".").strip() or ".",
+        )
+
+    def validate_for_verifier(self) -> None:
+        """Gọi khi khởi động server thật: thiếu cấu hình thì từ chối chạy (fail closed)."""
+        missing = [n for n, v in (("REPO_PATH", self.repo_path), ("TEST_CMD", self.test_cmd)) if not v]
+        if missing:
+            raise RuntimeError("Thiếu biến môi trường bắt buộc: " + ", ".join(missing))
+        if not os.path.isdir(self.repo_path):
+            raise RuntimeError(f"REPO_PATH không phải thư mục: {self.repo_path}")
+        for name, cmd in (("BUILD_CMD", self.build_cmd), ("TEST_CMD", self.test_cmd)):
+            if cmd:
+                try:
+                    shlex.split(cmd)
+                except ValueError as e:
+                    raise RuntimeError(f"{name} không hợp lệ: {e}") from None

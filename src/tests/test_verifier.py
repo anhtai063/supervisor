@@ -1,0 +1,198 @@
+import os
+import sys
+import threading
+import time
+
+import pytest
+
+from tests.gitrepo import Sandbox
+from verifier import VerifyResult, Verifier
+
+
+@pytest.fixture
+def sb(tmp_path):
+    return Sandbox(tmp_path)
+
+
+def make_verifier(sb, **kw):
+    cfg = sb.config(**kw)
+    return Verifier(cfg.repo_path, cfg.build_cmd, cfg.test_cmd, cfg.test_timeout_sec, work_root=sb.work_root)
+
+
+def assert_clean(sb):
+    assert os.listdir(sb.work_root) == [], "thư mục tạm còn sót"
+    assert len(sb.worktrees()) == 1, "worktree còn đăng ký trong git"
+
+
+def test_pass(sb):
+    sha = sb.commit({})
+    r = make_verifier(sb).verify(sha)
+    assert r.status == "pass" and r.exit_code == 0
+    assert r.resolved_commit == sha
+    assert "- [ ] task A" in r.tasks_md
+    assert "running tests" in r.log_tail
+    assert os.path.exists(sb.marker)
+    assert_clean(sb)
+
+
+def test_short_hash_accepted(sb):
+    sha = sb.commit({})
+    assert make_verifier(sb).verify(sha[:8]).status == "pass"
+
+
+def test_test_fail_reports_exit_code_and_tail(sb):
+    sha = sb.commit({"FAIL": "boom here"})
+    r = make_verifier(sb).verify(sha)
+    assert (r.status, r.phase, r.exit_code, r.timed_out) == ("fail", "test", 3, False)
+    assert "boom here" in r.log_tail
+    assert r.signature
+    assert_clean(sb)
+
+
+def test_build_fail_skips_tests(sb):
+    sha = sb.commit({"BUILD_FAIL": "no compile"})
+    r = make_verifier(sb).verify(sha)
+    assert (r.status, r.phase, r.exit_code) == ("fail", "build", 2)
+    assert "no compile" in r.log_tail
+    assert not os.path.exists(sb.marker), "test không được chạy khi build fail"
+    assert_clean(sb)
+
+
+def test_empty_build_cmd_skips_build(sb):
+    sha = sb.commit({"BUILD_FAIL": "x"})
+    r = make_verifier(sb, build_cmd="").verify(sha)
+    assert r.status == "pass"
+
+
+def test_timeout_kills_and_cleans(sb):
+    sha = sb.commit({"SLEEP": "30"})
+    t0 = time.monotonic()
+    r = make_verifier(sb, test_timeout_sec=1).verify(sha)
+    assert time.monotonic() - t0 < 15
+    assert (r.status, r.phase, r.timed_out, r.exit_code) == ("fail", "test", True, None)
+    assert "vượt quá 1s" in r.log_tail
+    assert_clean(sb)
+
+
+def test_worktree_cleaned_when_run_raises(sb, monkeypatch):
+    sha = sb.commit({})
+    v = make_verifier(sb)
+    real = v._run
+
+    def boom(args, cwd, timeout, env):
+        if args[0] == sys.executable:  # chỉ build/test nổ, git vẫn chạy thật
+            raise RuntimeError("nổ giữa chừng")
+        return real(args, cwd, timeout, env)
+
+    monkeypatch.setattr(v, "_run", boom)
+    r = v.verify(sha)
+    assert (r.status, r.phase) == ("error", "internal")
+    assert "nổ giữa chừng" in r.log_tail
+    assert_clean(sb)
+
+
+def test_missing_command_is_failure_not_crash(sb):
+    sha = sb.commit({})
+    r = make_verifier(sb, test_cmd="/khong/ton/tai/cmd").verify(sha)
+    assert (r.status, r.phase, r.exit_code) == ("fail", "test", 127)
+    assert_clean(sb)
+
+
+@pytest.mark.parametrize("bad", [
+    "", "abc", "abc123", "ABCDEF1", "a" * 41, "-h", "../etc/passwd",
+    "abc1234\n", " abc1234", "abc1234 ",
+    "abc1234; touch PWNED", "$(touch PWNED)", "`touch PWNED`", "abc1234 && touch PWNED",
+    "abc1234|touch PWNED", "abc1234\ntouch PWNED", "HEAD", "main",
+])
+def test_invalid_commit_rejected_without_running_anything(sb, monkeypatch, bad):
+    v = make_verifier(sb)
+    calls = []
+    monkeypatch.setattr(v, "_run", lambda *a, **k: calls.append(a))
+    r = v.verify(bad)
+    assert (r.status, r.phase) == ("error", "commit")
+    assert calls == [], "không được chạy tiến trình nào với commit không hợp lệ"
+    assert not os.path.exists("PWNED") and not os.path.exists(os.path.join(sb.repo, "PWNED"))
+    assert_clean(sb)
+
+
+def test_valid_looking_but_missing_commit_is_error(sb):
+    r = make_verifier(sb).verify("deadbeef" * 5)
+    assert (r.status, r.phase) == ("error", "git")
+    assert_clean(sb)
+
+
+def test_unpushed_commit_not_found(sb):
+    import subprocess
+    (open(os.path.join(sb.dev, "x.txt"), "w")).write("x")
+    subprocess.run(["git", "add", "-A"], cwd=sb.dev, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "local"], cwd=sb.dev, check=True)
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=sb.dev, capture_output=True, text=True).stdout.strip()
+    r = make_verifier(sb).verify(sha)
+    assert r.status == "error" and "push" in r.log_tail
+
+
+def test_fetch_failure_is_not_fatal_if_commit_is_local(sb):
+    sha = sb.commit({})
+    sb_origin_gone = sb.origin + ".moved"
+    os.rename(sb.origin, sb_origin_gone)  # fetch sẽ lỗi
+    v = make_verifier(sb)
+    # commit chưa có ở repo (chưa từng fetch) -> lỗi git, và vẫn dọn sạch
+    assert v.verify(sha).status == "error"
+    os.rename(sb_origin_gone, sb.origin)
+    assert v.verify(sha).status == "pass"  # fetch lại được
+    assert_clean(sb)
+
+
+def test_missing_tasks_md_is_error(sb):
+    sha = sb.commit({"TASKS.md": None})
+    r = make_verifier(sb).verify(sha)
+    assert (r.status, r.phase) == ("error", "tasks")
+    assert_clean(sb)
+
+
+def test_tasks_md_symlink_outside_worktree_ignored(sb, tmp_path):
+    secret = tmp_path / "outside.md"
+    secret.write_text("- [ ] bí mật\n")
+    os.remove(os.path.join(sb.dev, "TASKS.md"))
+    os.symlink(str(secret), os.path.join(sb.dev, "TASKS.md"))
+    sha = sb.commit({})
+    r = make_verifier(sb).verify(sha)
+    assert (r.status, r.phase) == ("error", "tasks")
+    assert r.tasks_md is None
+
+
+def test_secrets_not_leaked_to_test_process(sb, monkeypatch):
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "super-secret")
+    monkeypatch.setenv("LLM_KEY", "llm-secret")
+    sha = sb.commit({"FAIL": "x"})  # fail để thấy log
+    r = make_verifier(sb).verify(sha)
+    assert "super-secret" not in r.log_tail and "llm-secret" not in r.log_tail
+    assert "TOKEN=<unset>" in r.log_tail
+
+
+def test_only_one_verification_at_a_time(sb, monkeypatch):
+    v = make_verifier(sb)
+    state = {"now": 0, "max": 0}
+    guard = threading.Lock()
+
+    def slow(commit):
+        with guard:
+            state["now"] += 1
+            state["max"] = max(state["max"], state["now"])
+        time.sleep(0.15)
+        with guard:
+            state["now"] -= 1
+        return VerifyResult(status="pass")
+
+    monkeypatch.setattr(v, "_verify_unlocked", slow)
+    ts = [threading.Thread(target=v.verify, args=("abc1234",)) for _ in range(5)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert state["max"] == 1
+
+
+def test_same_failure_gives_same_signature_across_runs(sb):
+    a = sb.commit({"FAIL": "same problem"})
+    b = sb.commit({"FAIL": "same problem"}, "again")
+    v = make_verifier(sb)
+    assert v.verify(a).signature == v.verify(b).signature

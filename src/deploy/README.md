@@ -1,0 +1,117 @@
+# Deploy Supervisor MCP (GĐ A + GĐ B)
+
+## Chạy thử cục bộ
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+pytest -q
+cp .env.example .env && sed -i "s/^SUPERVISOR_TOKEN=.*/SUPERVISOR_TOKEN=$(openssl rand -hex 32)/" .env
+python server.py          # nghe 0.0.0.0:8765, endpoint /mcp
+```
+
+## Deploy lên Linux
+```bash
+# trên Linux, user `agent`
+git clone <repo> ~/supervisor && cd ~/supervisor
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env && chmod 600 .env   # rồi sửa SUPERVISOR_TOKEN
+```
+
+**Cách 1 - tmux (đúng kế hoạch GĐ 2):**
+```bash
+tmux new -s supervisor
+cd ~/supervisor && .venv/bin/python server.py   # server tự đọc .env
+# thoát tmux: Ctrl+b rồi d
+```
+
+**Cách 2 - systemd (bền hơn):**
+```bash
+sudo cp deploy/supervisor.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now supervisor
+journalctl -u supervisor -f
+```
+
+Khuyến nghị: đặt `SUPERVISOR_HOST` = IP Tailscale của Linux (`tailscale ip -4`)
+thay vì 0.0.0.0, để cổng không lộ ra mạng khác (đừng đặt loopback, xem mục Host header).
+
+## Host header và allowed hosts
+SDK MCP chỉ bật chặn Host lạ (chống DNS rebinding) khi `SUPERVISOR_HOST` là
+`127.0.0.1`, `localhost` hoặc `::1`; khi đó chỉ Host loopback được nhận, còn
+tên miền tailnet (vd `linux.tailnet.ts.net`) và IP `100.x` bị trả **421**.
+Đã có test cho cả hai trường hợp (`tests/test_host.py`).
+
+- Cấu hình khuyến nghị: `SUPERVISOR_HOST=0.0.0.0` hoặc IP Tailscale (`tailscale ip -4`).
+  Với hai cách này cả `http://linux.tailnet.ts.net:8765/mcp` lẫn `http://100.x.x.x:8765/mcp` đều chạy.
+- Nếu bắt buộc bind loopback (vd đặt sau `tailscale serve`/reverse proxy) thì phải nới
+  allowed hosts: truyền `TransportSecuritySettings(enable_dns_rebinding_protection=True,
+  allowed_hosts=["linux.tailnet.ts.net:*", "100.*:*"...])` vào `FastMCP(...,
+  transport_security=...)` trong `build_mcp()`. Mã hiện **chưa** có tùy chọn này
+  (không thêm tính năng ở bản vá), nên chưa hỗ trợ cấu hình đó.
+- Dù chặn Host hay không, mọi request vẫn phải có bearer token đúng.
+
+## Kiểm tra từ Windows
+```powershell
+curl.exe -i -X POST http://100.x.x.x:8765/mcp   # phải ra 401
+```
+
+## Khai báo trong Codex Desktop (`%USERPROFILE%\.codex\config.toml`)
+```toml
+[mcp_servers.supervisor]
+url = "http://100.x.x.x:8765/mcp"
+bearer_token_env_var = "SUPERVISOR_TOKEN"   # đặt biến môi trường ở Windows
+tool_timeout_sec = 900   # >= 2*TEST_TIMEOUT_SEC + 180 (xem GĐ B)
+```
+Nếu phiên bản Codex chưa hỗ trợ `url` hoặc `bearer_token_env_var`, dùng cầu nối:
+```toml
+[mcp_servers.supervisor]
+command = "npx"
+args = ["-y", "mcp-remote", "http://100.x.x.x:8765/mcp",
+        "--header", "Authorization: Bearer ${SUPERVISOR_TOKEN}",
+        "--allow-http"]
+env = { SUPERVISOR_TOKEN = "<token>" }
+tool_timeout_sec = 900   # >= 2*TEST_TIMEOUT_SEC + 180 (xem GĐ B)
+```
+Tên khóa có thể khác theo phiên bản; đối chiếu tài liệu Codex đang dùng (chưa kiểm chứng ở đây).
+
+## GĐ B: `report_and_wait`
+Biến mới (xem `.env.example`): `REPO_PATH`, `BUILD_CMD`, `TEST_CMD`, `TEST_TIMEOUT_SEC`,
+`MAX_ROUNDS`, `MAX_SAME_ERROR`, `DATA_DIR`. Server từ chối khởi động nếu thiếu `REPO_PATH`/`TEST_CMD`.
+
+- Verifier lấy commit bằng `git fetch` trong `REPO_PATH`, nên **Codex phải push commit lên remote** trước khi báo cáo.
+- `BUILD_CMD`/`TEST_CMD` chạy không qua shell, trong worktree sạch, với môi trường đã bỏ `SUPERVISOR_TOKEN`,
+  `LLM_KEY`, `NOTIFY_URL`. Dùng đường dẫn tuyệt đối tới công cụ trong venv của dự án.
+- `TEST_TIMEOUT_SEC` áp dụng riêng cho build và test; hãy đặt `tool_timeout_sec` của Codex >= `2 * TEST_TIMEOUT_SEC + 180`.
+- **Dừng khẩn cấp:** `touch $REPO_PATH/STOP` trên Linux; lần báo cáo kế tiếp trả `blocked` (không chạy test). Xóa file để chạy lại.
+- Dữ liệu: `$DATA_DIR/history.jsonl` (mỗi vòng một dòng), `$DATA_DIR/state.json` (phiên hiện tại). Xem nhanh:
+  `tail -n 5 $DATA_DIR/history.jsonl | jq -c .`
+- Xóa `state.json` để bắt đầu lại phiên từ đầu (khi server đang tắt).
+
+### Thử từ Codex bằng repo mẫu
+```bash
+# 1) Trên Linux (user agent): tạo repo mẫu
+bash deploy/make_sample_repo.sh ~/sample
+#    -> ~/sample/origin.git (remote cho Codex), ~/sample/repo (REPO_PATH của Verifier)
+
+# 2) Trong .env: REPO_PATH=/home/agent/sample/repo
+#                TEST_CMD=python3 -m unittest discover -v
+#                DATA_DIR=/home/agent/supervisor-data ; rồi khởi động lại server
+```
+```powershell
+# 3) Trên Windows: clone qua SSH trên Tailscale, mở thư mục này trong Codex Desktop
+git clone agent@100.x.x.x:/home/agent/sample/origin.git sample
+```
+4) Dán vào Codex (chưa có `AGENTS.md` ở GĐ B nên phải nhắc rõ):
+
+> Làm việc theo TASKS.md. Sau mỗi task: chạy test, đổi `- [ ]` thành `- [x]`, commit, `git push origin HEAD:main`,
+> rồi gọi tool `report_and_wait` (summary ngắn, commit là hash đầy đủ). Làm đúng `next_instruction` trả về.
+> Không kết thúc lượt và không hỏi tôi cho đến khi nhận `done` hoặc `blocked`. Bắt đầu bằng task đầu tiên.
+
+5) Kỳ vọng: 3 vòng `continue`, vòng thứ 3 (task cuối đã tick) trả `done`. Kiểm tra `history.jsonl`.
+Thử thêm: cố ý làm hỏng test để thấy `continue` kèm đuôi log; lặp lỗi y hệt 3 lần để thấy `blocked`;
+`touch ~/sample/repo/STOP` để thử dừng khẩn cấp.
+
+**Qua cửa GĐ 3:** Codex tự làm liên tiếp ít nhất 3 task mà bạn không can thiệp.
+
+## Qua cửa GĐ 2
+Trong Codex: "gọi tool ping" -> `pong`; rồi "gọi ping với sleep_seconds=90" -> vẫn `pong`.
+`sleep_seconds` hợp lệ trong [0, 300]; ngoài khoảng tool trả lỗi.
