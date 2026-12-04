@@ -1,10 +1,13 @@
 import json
 import os
+from unittest.mock import Mock, patch
 
 import pytest
 
+from config import Config
 from engine import Engine
 from tests.gitrepo import Sandbox
+from verifier import Verifier, VerifyResult
 
 
 @pytest.fixture
@@ -14,6 +17,13 @@ def sb(tmp_path):
 
 def engine(sb, **kw):
     return Engine(sb.config(**kw))
+
+
+def self_report_engine(tmp_path, **kw):
+    verifier = Mock(spec=Verifier)
+    verifier.verify.return_value = VerifyResult(status="pass", tasks_md="- [ ] A")
+    cfg = Config(token="test-token", repo_path=str(tmp_path), data_dir=str(tmp_path), **kw)
+    return Engine(cfg, verifier)
 
 
 async def call(eng, commit, test_output=""):
@@ -117,6 +127,61 @@ async def test_stop_beats_failing_commit(sb):
     open(os.path.join(sb.repo, "STOP"), "w").close()
     r = await call(engine(sb), sb.commit({"FAIL": "x"}))
     assert r["verdict"] == "blocked"
+
+
+@pytest.mark.parametrize("reason", ["lý do", "á" * 501, ""])
+async def test_self_reported_block_closes_session(tmp_path, reason):
+    eng = self_report_engine(tmp_path, max_rounds=1)
+    sha = "a" * 40
+    assert (await call(eng, sha))["verdict"] == "continue"
+    eng.verifier.verify.reset_mock()
+    out = json.loads(await eng.report_and_wait(f" \tBLOCKED: {reason}\n", sha))
+    eng.verifier.verify.assert_not_called()
+    assert out["verdict"] == "blocked"
+    assert out["assessment"] == reason[:500]
+    assert out["rule"] == "self_reported" and out["source"] == "hard_rule"
+    rec = json.loads((tmp_path / "history.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert (rec["session"], rec["round"]) == (1, 2)
+    assert rec["verdict"] == "blocked" and rec["rule"] == "self_reported"
+    assert rec["source"] == "hard_rule" and rec["verifier"] == {"status": "skipped"}
+    assert json.loads((tmp_path / "state.json").read_text())["open"] is False
+    assert (await call(eng, sha))["verdict"] == "continue"
+    state = json.loads((tmp_path / "state.json").read_text())
+    assert (state["session"], state["round"]) == (2, 1)
+
+
+@pytest.mark.parametrize("summary", ["đang làm, BLOCKED: lý do", "blocked: lý do"])
+async def test_self_report_requires_exact_prefix(tmp_path, summary):
+    eng = self_report_engine(tmp_path)
+    sha = "a" * 40
+    out = json.loads(await eng.report_and_wait(summary, sha))
+    assert out["verdict"] == "continue"
+    eng.verifier.verify.assert_called_once_with(sha)
+
+
+async def test_stop_beats_self_report(tmp_path):
+    (tmp_path / "STOP").touch()
+    eng = self_report_engine(tmp_path, notify_url="https://example.invalid/webhook")
+    with patch("engine.urlopen") as send:
+        out = json.loads(await eng.report_and_wait("BLOCKED: lý do", "a" * 40))
+        send.assert_not_called()
+    eng.verifier.verify.assert_not_called()
+    assert out["verdict"] == "blocked" and "STOP" in out["assessment"]
+    assert json.loads((tmp_path / "history.jsonl").read_text(encoding="utf-8"))["rule"] == "stop"
+
+
+@pytest.mark.parametrize("send_error", [None, OSError("webhook unavailable")])
+async def test_self_report_notification(tmp_path, send_error):
+    url = "https://example.invalid/webhook"
+    eng = self_report_engine(tmp_path, notify_url=url)
+    with patch("engine.urlopen", side_effect=send_error) as send:
+        out = json.loads(await eng.report_and_wait("BLOCKED: lý do", "a" * 40))
+    send.assert_called_once()
+    request, = send.call_args.args
+    assert request.full_url == url and request.method == "POST"
+    assert request.get_header("Content-type") == "application/json"
+    assert json.loads(request.data) == out
+    assert out["verdict"] == "blocked"
 
 
 async def test_max_rounds_then_new_session_resets(sb):

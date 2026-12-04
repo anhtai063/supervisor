@@ -40,6 +40,8 @@ def build_mcp(config: Config, engine: Engine | None = None) -> FastMCP:
         """Báo cáo xong một task và chờ chỉ thị tiếp theo.
 
         Supervisor tự build/test commit rồi trả JSON {verdict, assessment, next_instruction}.
+        Nếu bị kẹt, gửi summary bắt đầu bằng "BLOCKED:" kèm lý do để đóng phiên ngay.
+        Báo cáo bị kẹt trả thêm rule và source. File STOP luôn được ưu tiên.
         verdict: "continue" (làm theo next_instruction), "done" hoặc "blocked" (dừng).
         test_output chỉ để tham khảo, không được tin.
         """

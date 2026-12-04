@@ -33,7 +33,13 @@
 11. **Môi trường của build/test** bỏ `SUPERVISOR_TOKEN`, `LLM_KEY`, `NOTIFY_URL` để mã do agent viết không đọc được bí mật của Supervisor. Mình thêm vì chạy mã không tin cậy; PATH và các biến còn lại giữ nguyên.
 12. **Timeout áp dụng cho từng lệnh** (build và test riêng). Mặc định `TEST_TIMEOUT_SEC` hạ từ 600 xuống 300 và khuyến nghị `tool_timeout_sec = 900` trong Codex (>= 2×300+180), để một vòng không vượt timeout của tool.
 13. **Khóa:** `threading.Lock` trong Verifier (một lượt verify mỗi lúc, kể cả khi coroutine bị hủy mà thread còn chạy) và `asyncio.Lock` bao cả vòng trong Engine (state tuần tự). Verifier chạy qua `asyncio.to_thread` nên không chặn event loop (ping vẫn phản hồi khi đang verify).
-14. **`summary` và `test_output` bị bỏ qua ở GĐ B** (không ghi history để khỏi lưu nội dung do agent gửi). GĐ C sẽ dùng `summary`; `test_output` vẫn chỉ để tham khảo.
+14. **`summary` và `test_output` không được ghi vào history.** GĐ B.1 dùng tiền tố `BLOCKED:` trong `summary` để nhận báo cáo bị kẹt. `test_output` vẫn chỉ để tham khảo.
 15. **state.json** ghi nguyên tử (`os.replace`); hỏng hoặc sai định dạng thì bắt đầu lại từ trạng thái trống (session=1). Mỗi dòng history có thêm trường `rule` (luật đã kích hoạt) ngoài các trường được yêu cầu. Server tắt rồi bật lại thì phiên đang mở được tiếp tục.
 16. **Dọn dẹp:** `worktree remove --force`, `rmtree` (có chmod lại nếu build tạo file chỉ đọc), `worktree prune`, luôn chạy trong `finally`. Mỗi vòng dùng thư mục tạm riêng `supervisor-wt-*`.
 17. **Test:** kiểm tra đột biến thủ công 6 chỗ (đổi `>=`/`>`, `fullmatch`/`match`, bỏ lọc secret, phiên không đóng, bỏ dọn worktree...), tất cả đều làm test đỏ.
+
+## Vá GĐ B.1
+
+- Thứ tự luật là `STOP`, `self_reported`, rồi các luật GĐ B theo thứ tự cũ. Sau khi strip summary, chỉ chuỗi bắt đầu bằng đúng `BLOCKED:` mới kích hoạt `self_reported`.
+- Luật trả `blocked` với `rule="self_reported"`, `source="hard_rule"` và lý do đã strip, cắt tối đa 500 ký tự trong `assessment`. Phiên đóng và history ghi Verifier là `skipped`.
+- Khi có `NOTIFY_URL`, Supervisor POST kết quả dạng JSON sau khi đóng phiên và ghi history. Lỗi gửi thông báo được ghi log và kết quả vẫn là `blocked`.

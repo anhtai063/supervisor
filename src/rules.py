@@ -2,12 +2,13 @@
 
 Thứ tự ưu tiên:
   1. STOP có trong repo            -> blocked
-  2. vượt MAX_ROUNDS               -> blocked
-  3. build/test fail:
+  2. Codex tự báo bị kẹt           -> blocked
+  3. vượt MAX_ROUNDS               -> blocked
+  4. build/test fail:
        cùng chữ ký lỗi lặp MAX_SAME_ERROR vòng liên tiếp -> blocked
        chưa tới                                          -> continue (sửa đúng lỗi)
-  4. pass và còn task chưa xong    -> continue (làm task đó)
-  5. pass và hết task              -> done
+  5. pass và còn task chưa xong    -> continue (làm task đó)
+  6. pass và hết task              -> done
 """
 from __future__ import annotations
 
@@ -60,9 +61,10 @@ _HALT = (
 )
 
 
-def needs_verification(*, stop: bool, round_no: int, max_rounds: int) -> bool:
-    """Luật 1 và 2 không cần kết quả Verifier nên khỏi chạy test."""
-    return not stop and round_no <= max_rounds
+def needs_verification(
+    *, stop: bool, round_no: int, max_rounds: int, blocked_reason: str | None = None,
+) -> bool:
+    return not stop and blocked_reason is None and round_no <= max_rounds
 
 
 def decide(
@@ -74,6 +76,7 @@ def decide(
     result: Optional[VerifyResult],
     prev_signature: Optional[str],
     prev_same_count: int,
+    blocked_reason: str | None = None,
 ) -> Decision:
     keep = (prev_signature, prev_same_count)
 
@@ -84,7 +87,11 @@ def decide(
             "Tìm thấy file STOP trong repo: người dùng yêu cầu dừng.",
             _HALT, "stop", *keep,
         )
-    # 2. vượt số vòng
+    # 2. Codex tự báo bị kẹt
+    if blocked_reason is not None:
+        return Decision("blocked", blocked_reason, _HALT, "self_reported", *keep)
+
+    # 3. vượt số vòng
     if round_no > max_rounds:
         return Decision(
             "blocked",
@@ -94,7 +101,7 @@ def decide(
     if result is None:
         raise ValueError("thiếu kết quả Verifier cho vòng cần kiểm chứng")
 
-    # 3. build/test fail (kể cả lỗi hạ tầng verifier)
+    # 4. build/test fail (kể cả lỗi hạ tầng verifier)
     if result.status != "pass":
         sig = result.signature
         count = prev_same_count + 1 if sig == prev_signature else 1
@@ -113,7 +120,7 @@ def decide(
             "fix_failure", sig, count,
         )
 
-    # 4. pass: còn task thì làm tiếp
+    # 5. pass: còn task thì làm tiếp
     task = next_task(result.tasks_md)
     if task is not None:
         return Decision(
@@ -128,7 +135,7 @@ def decide(
             "next_task", None, 0,
         )
 
-    # 5. pass và hết task
+    # 6. pass và hết task
     return Decision(
         "done",
         "Build và test pass, TASKS.md không còn task chưa xong.",

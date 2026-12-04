@@ -86,6 +86,18 @@ Biến mới (xem `.env.example`): `REPO_PATH`, `BUILD_CMD`, `TEST_CMD`, `TEST_T
   `tail -n 5 $DATA_DIR/history.jsonl | jq -c .`
 - Xóa `state.json` để bắt đầu lại phiên từ đầu (khi server đang tắt).
 
+### GĐ B.1 — Codex tự báo bị kẹt
+
+Gọi `report_and_wait` với `summary` dạng `BLOCKED: lý do`. Sau khi bỏ khoảng trắng
+ở hai đầu, summary phải bắt đầu đúng bằng `BLOCKED:` và khớp chữ hoa. Thứ tự ưu tiên
+là file `STOP`, báo cáo tự khai bị kẹt, rồi các luật GĐ B.
+
+Báo cáo tự khai trả `verdict="blocked"`, `rule="self_reported"` và
+`source="hard_rule"`. Trường `assessment` chứa tối đa 500 ký tự của lý do.
+Supervisor bỏ qua Verifier, ghi một dòng vào `history.jsonl` và đóng phiên.
+Nếu đặt `NOTIFY_URL`, Supervisor gửi kết quả bằng HTTP POST JSON. Lỗi webhook
+được ghi log và phiên vẫn đóng.
+
 ### Thử từ Codex bằng repo mẫu
 ```bash
 # 1) Trên Linux (user agent): tạo repo mẫu
@@ -104,6 +116,7 @@ git clone agent@100.x.x.x:/home/agent/sample/origin.git sample
 
 > Làm việc theo TASKS.md. Sau mỗi task: chạy test, đổi `- [ ]` thành `- [x]`, commit, `git push origin HEAD:main`,
 > rồi gọi tool `report_and_wait` (summary ngắn, commit là hash đầy đủ). Làm đúng `next_instruction` trả về.
+> Nếu bị kẹt, gọi tool với summary dạng `BLOCKED: lý do`.
 > Không kết thúc lượt và không hỏi tôi cho đến khi nhận `done` hoặc `blocked`. Bắt đầu bằng task đầu tiên.
 
 5) Kỳ vọng: 3 vòng `continue`, vòng thứ 3 (task cuối đã tick) trả `done`. Kiểm tra `history.jsonl`.

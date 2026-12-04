@@ -34,6 +34,7 @@ class Config:
     max_rounds: int = 10
     max_same_error: int = 3
     data_dir: str = "."          # nơi đặt history.jsonl và state.json (ngoài repo)
+    notify_url: str = ""
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -55,6 +56,7 @@ class Config:
             max_rounds=_int_env("MAX_ROUNDS", 10),
             max_same_error=_int_env("MAX_SAME_ERROR", 3),
             data_dir=os.environ.get("DATA_DIR", ".").strip() or ".",
+            notify_url=os.environ.get("NOTIFY_URL", "").strip(),
         )
 
     def validate_for_verifier(self) -> None:
