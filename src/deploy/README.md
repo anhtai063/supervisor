@@ -80,6 +80,10 @@ Biến mới (xem `.env.example`): `REPO_PATH`, `BUILD_CMD`, `TEST_CMD`, `TEST_T
 - Verifier lấy commit bằng `git fetch` trong `REPO_PATH`, nên **Codex phải push commit lên remote** trước khi báo cáo.
 - `BUILD_CMD`/`TEST_CMD` chạy không qua shell, trong worktree sạch, với môi trường đã bỏ `SUPERVISOR_TOKEN`,
   `LLM_KEY`, `NOTIFY_URL`. Dùng đường dẫn tuyệt đối tới công cụ trong venv của dự án.
+- Linux dùng cú pháp trích dẫn POSIX. Khi chạy Verifier cục bộ trên Windows, dùng dấu nháy kép
+  cho đường dẫn hoặc đối số có khoảng trắng, ví dụ `"C:\Program Files\Python\python.exe" -X utf8 -m pytest -q`.
+  Dùng executable trực tiếp; cấu hình Windows từ chối `.bat` và `.cmd`. Log build/test được đọc theo UTF-8.
+  Hướng dẫn triển khai service ở trên áp dụng cho Linux.
 - `TEST_TIMEOUT_SEC` áp dụng riêng cho build và test; hãy đặt `tool_timeout_sec` của Codex >= `2 * TEST_TIMEOUT_SEC + 180`.
 - **Dừng khẩn cấp:** `touch $REPO_PATH/STOP` trên Linux; lần báo cáo kế tiếp trả `blocked` (không chạy test). Xóa file để chạy lại.
 - Dữ liệu: `$DATA_DIR/history.jsonl` (mỗi vòng một dòng), `$DATA_DIR/state.json` (phiên hiện tại). Xem nhanh:

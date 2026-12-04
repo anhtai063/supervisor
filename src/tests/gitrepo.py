@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 import sys
 
@@ -16,17 +17,21 @@ if os.path.exists("SLEEP"):
 print("running tests")
 print("TOKEN=" + os.environ.get("SUPERVISOR_TOKEN", "<unset>"))
 if os.path.exists("FAIL"):
-    print(open("FAIL").read().rstrip())
+    print(open("FAIL", encoding="utf-8").read().rstrip())
     sys.exit(3)
 '''
 BUILD_PY = '''\
 import os, sys
 if os.path.exists("BUILD_FAIL"):
-    print("build error: " + open("BUILD_FAIL").read().rstrip())
+    print("build error: " + open("BUILD_FAIL", encoding="utf-8").read().rstrip())
     sys.exit(2)
 print("build ok")
 '''
 TASKS = "# Tasks\n- [ ] task A\n- [ ] task B\n"
+
+
+def command(*args):
+    return subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
 
 
 def git(cwd, *args, check=True) -> str:
@@ -80,8 +85,8 @@ class Sandbox:
         base = dict(
             token="test-token-123",
             repo_path=self.repo,
-            build_cmd=f"{sys.executable} build.py",
-            test_cmd=f"{sys.executable} check.py {self.marker}",
+            build_cmd=command(sys.executable, "-X", "utf8", "build.py"),
+            test_cmd=command(sys.executable, "-X", "utf8", "check.py", self.marker),
             test_timeout_sec=20,
             max_rounds=10,
             max_same_error=3,

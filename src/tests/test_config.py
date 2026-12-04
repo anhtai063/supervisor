@@ -59,5 +59,5 @@ def test_validate_for_verifier(tmp_path):
     with pytest.raises(RuntimeError, match="không phải thư mục"):
         Config(token="x", repo_path=str(tmp_path / "nope"), test_cmd="t").validate_for_verifier()
     with pytest.raises(RuntimeError, match="TEST_CMD không hợp lệ"):
-        Config(token="x", repo_path=str(tmp_path), test_cmd="a 'b").validate_for_verifier()
+        Config(token="x", repo_path=str(tmp_path), test_cmd='a "b').validate_for_verifier()
     Config(token="x", repo_path=str(tmp_path), test_cmd="pytest -q").validate_for_verifier()

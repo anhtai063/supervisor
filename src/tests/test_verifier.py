@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import threading
@@ -5,7 +6,7 @@ import time
 
 import pytest
 
-from tests.gitrepo import Sandbox
+from tests.gitrepo import Sandbox, command, git
 from verifier import VerifyResult, Verifier
 
 
@@ -152,13 +153,32 @@ def test_missing_tasks_md_is_error(sb):
 
 def test_tasks_md_symlink_outside_worktree_ignored(sb, tmp_path):
     secret = tmp_path / "outside.md"
-    secret.write_text("- [ ] bí mật\n")
-    os.remove(os.path.join(sb.dev, "TASKS.md"))
-    os.symlink(str(secret), os.path.join(sb.dev, "TASKS.md"))
-    sha = sb.commit({})
+    secret.write_text("- [ ] bí mật\n", encoding="utf-8")
+    target = os.path.join(sb.dev, "TASKS.md")
+    with open(target, "w", encoding="utf-8") as file:
+        file.write(secret.as_posix())
+    blob = git(sb.dev, "hash-object", "-w", "--", "TASKS.md")
+    # Commit a real Git symlink entry without requiring OS symlink privileges.
+    git(sb.dev, "update-index", "--cacheinfo", f"120000,{blob},TASKS.md")
+    git(sb.dev, "commit", "-qm", "external task symlink")
+    git(sb.dev, "push", "-q", "origin", "HEAD:main")
+    sha = git(sb.dev, "rev-parse", "HEAD")
     r = make_verifier(sb).verify(sha)
     assert (r.status, r.phase) == ("error", "tasks")
     assert r.tasks_md is None
+
+
+def test_argv_roundtrip_and_utf8_tasks(sb):
+    args = ["two words", 'with "quotes"', "C:\\dir with spaces\\",
+            "", "literal && echo injected; $(echo injected) | %TEMP%"]
+    sha = sb.commit({
+        "TASKS.md": "# Tasks\n- [ ] kiểm chứng tiếng Việt\n",
+        "argv.py": "import json, sys\nprint(json.dumps(sys.argv[1:]))\n",
+    })
+    result = make_verifier(sb, test_cmd=command(sys.executable, "argv.py", *args)).verify(sha)
+    assert result.status == "pass"
+    assert json.loads(result.log_tail) == args
+    assert result.tasks_md == "# Tasks\n- [ ] kiểm chứng tiếng Việt\n"
 
 
 def test_secrets_not_leaked_to_test_process(sb, monkeypatch):

@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import os
-import shlex
 from dataclasses import dataclass
 
 from dotenv import load_dotenv
+
+from command_args import split_command
 
 
 def _int_env(name: str, default: int, minimum: int = 1) -> int:
@@ -77,6 +78,6 @@ class Config:
         for name, cmd in (("BUILD_CMD", self.build_cmd), ("TEST_CMD", self.test_cmd)):
             if cmd:
                 try:
-                    shlex.split(cmd)
+                    split_command(cmd)
                 except ValueError as e:
                     raise RuntimeError(f"{name} không hợp lệ: {e}") from None

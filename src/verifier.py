@@ -1,6 +1,6 @@
 """Verifier: kiểm chứng một commit bằng build/test thật trong worktree sạch.
 
-Chỉ chạy BUILD_CMD và TEST_CMD từ cấu hình (shlex.split, không shell=True), cộng
+Chỉ chạy BUILD_CMD và TEST_CMD từ cấu hình dưới dạng argv, cộng
 vài lệnh git cố định. Không bao giờ tin test_output do Codex gửi.
 """
 from __future__ import annotations
@@ -9,7 +9,6 @@ import hashlib
 import logging
 import os
 import re
-import shlex
 import shutil
 import signal
 import subprocess
@@ -18,6 +17,8 @@ import threading
 import time
 from dataclasses import dataclass
 from typing import Optional
+
+from command_args import split_command
 
 log = logging.getLogger("supervisor.verifier")
 
@@ -158,7 +159,7 @@ class Verifier:
             if not cmd:
                 continue
             try:
-                args = shlex.split(cmd)
+                args = split_command(cmd)
             except ValueError as e:
                 return self._error("config", f"{phase.upper()}_CMD không hợp lệ: {e}")
             if not args:
@@ -174,6 +175,11 @@ class Verifier:
                 )
             last_ok_text = run.text
 
+        if os.name == "nt" and not os.path.islink(os.path.join(wt, "TASKS.md")):
+            # Git without core.symlinks checks out link targets as plain text.
+            entry = self._git(["ls-tree", sha, "--", "TASKS.md"])
+            if entry.exit_code != 0 or entry.timed_out or entry.text.startswith("120000 "):
+                return self._error("tasks", "Không thể kiểm chứng TASKS.md trong commit", sha)
         tasks = self._read_tasks(wt)
         if tasks is None:
             return self._error("tasks", "TASKS.md không có (hoặc không đọc được) trong commit", sha)
@@ -212,7 +218,8 @@ class Verifier:
             try:
                 proc = subprocess.Popen(
                     args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+                    stdout=out, stderr=subprocess.STDOUT, shell=False,
+                    start_new_session=os.name != "nt",
                 )
             except OSError as e:
                 return _Run(127, f"Không chạy được lệnh {args[0]!r}: {e}", False)
@@ -223,7 +230,10 @@ class Verifier:
                 timed_out = True
                 code = None
                 try:
-                    os.killpg(proc.pid, signal.SIGKILL)  # diệt cả nhóm tiến trình con
+                    if os.name == "nt":
+                        self._kill_windows_tree(proc)
+                    else:
+                        os.killpg(proc.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
                 proc.wait()
@@ -233,6 +243,24 @@ class Verifier:
             if size > _TAIL_BYTES:
                 text = text.split("\n", 1)[-1]  # bỏ dòng đầu có thể bị cắt dở
             return _Run(code, text, timed_out)
+
+    @staticmethod
+    def _kill_windows_tree(proc: subprocess.Popen) -> None:
+        system_root = os.environ.get("SystemRoot")
+        if system_root and os.path.isabs(system_root):
+            taskkill = os.path.join(system_root, "System32", "taskkill.exe")
+            try:
+                result = subprocess.run(
+                    [taskkill, "/PID", str(proc.pid), "/T", "/F"],
+                    shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, timeout=5, check=False,
+                )
+                if result.returncode == 0:
+                    return
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        log.warning("Không xác nhận được đã dừng toàn bộ cây tiến trình Windows")
+        proc.kill()
 
     # -- dọn dẹp (luôn chạy, không ném lỗi)
     def _cleanup(self, parent: str, wt: str) -> None:
