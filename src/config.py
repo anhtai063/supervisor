@@ -35,10 +35,14 @@ class Config:
     max_same_error: int = 3
     data_dir: str = "."          # nơi đặt history.jsonl và state.json (ngoài repo)
     notify_url: str = ""
+    llm_url: str = ""
+    llm_key: str = ""
+    llm_model_strong: str = "strong"
+    daily_strong_budget: int = 100
 
     @classmethod
     def from_env(cls) -> "Config":
-        load_dotenv()
+        load_dotenv(".env")
         token = os.environ.get("SUPERVISOR_TOKEN", "").strip()
         if not token:
             raise RuntimeError(
@@ -57,6 +61,10 @@ class Config:
             max_same_error=_int_env("MAX_SAME_ERROR", 3),
             data_dir=os.environ.get("DATA_DIR", ".").strip() or ".",
             notify_url=os.environ.get("NOTIFY_URL", "").strip(),
+            llm_url=os.environ.get("LLM_URL", "").strip(),
+            llm_key=os.environ.get("LLM_KEY", "").strip(),
+            llm_model_strong=os.environ.get("LLM_MODEL_STRONG", "strong").strip(),
+            daily_strong_budget=_int_env("DAILY_STRONG_BUDGET", 100, minimum=0),
         )
 
     def validate_for_verifier(self) -> None:

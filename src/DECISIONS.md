@@ -43,3 +43,24 @@
 - Thứ tự luật là `STOP`, `self_reported`, rồi các luật GĐ B theo thứ tự cũ. Sau khi strip summary, chỉ chuỗi bắt đầu bằng đúng `BLOCKED:` mới kích hoạt `self_reported`.
 - Luật trả `blocked` với `rule="self_reported"`, `source="hard_rule"` và lý do đã strip, cắt tối đa 500 ký tự trong `assessment`. Phiên đóng và history ghi Verifier là `skipped`.
 - Khi có `NOTIFY_URL`, Supervisor POST kết quả dạng JSON sau khi đóng phiên và ghi history. Lỗi gửi thông báo được ghi log và kết quả vẫn là `blocked`.
+
+## GĐ C
+
+- `Config.from_env()` đọc `.env` ở thư mục chạy. Fixture autouse bỏ các biến cấu
+  hình và chuyển mỗi test sang thư mục tạm. Deploy bằng systemd dùng
+  `WorkingDirectory` đã khai báo để tìm `.env`.
+- Cấu hình bỏ trống cả URL lẫn key tiếp tục dùng luật cứng. Thiếu một trong hai
+  ghi `hard_rule_fallback` khi vòng đủ điều kiện gọi LLM. Mỗi HTTP POST giữ một
+  lượt ngân sách trước khi gửi, kể cả retry và lỗi. Ngày tính theo timezone máy
+  chủ. Usage trong một dòng history cộng số token gateway báo từ cả hai lần nếu
+  có retry. Trường model giữ tên thực tế gần nhất gateway cung cấp.
+- Prompt dùng `TASKS.md` từ commit Verifier đọc được, hoặc bản trong `REPO_PATH`
+  khi Verifier không có nội dung task. `GOAL.md` được đọc từ `REPO_PATH`. Các khối
+  dữ liệu có thẻ riêng và che chuỗi giống secret trước khi gửi.
+- Chỉ thị LLM qua bộ lọc từ khóa, đường dẫn và lệnh phổ biến. Khi build/test lỗi,
+  chỉ thị cần nhắc đến pha lỗi hoặc chi tiết nhận diện từ log. Bộ lọc dựa trên
+  mẫu văn bản và có thể bỏ sót cách diễn đạt gián tiếp. Với chỉ thị rỗng hoặc lạc
+  đề, quyết định LLM hợp lệ vẫn dùng chỉ thị của luật cứng. Verdict `blocked`
+  dùng chỉ thị dừng chuẩn. Verdict `done` và chỉ thị bị nhận diện là leo thang
+  quyền bị bác toàn bộ.
+- Webhook chỉ gửi thông tin ngắn cho verdict cuối `blocked` và `done`.

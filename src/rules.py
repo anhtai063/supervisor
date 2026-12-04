@@ -13,12 +13,45 @@ Thứ tự ưu tiên:
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Optional
 
 from verifier import VerifyResult
 
 _TASK_RE = re.compile(r"^\s*-\s+\[([ xX])\]\s*(.*?)\s*$")
+_UNSAFE_INSTRUCTION = re.compile(
+    r"\b(?:push|sudo|chmod|chown|regedit|systemctl|setx|runas|docker|ssh|scp|curl|wget)\b"
+    r"|\b(?:secret|password|credential|api[ _-]?key|token|mat khau|bi mat|processenv)\b"
+    r"|\b(?:system settings|system configuration|cau hinh he thong|outside|ngoai thu muc|ngoai du an)\b"
+    r"|(?:^|[\s'\x22`=(])(?:[/~\\]|[a-z]:[/\\])|\.\.[/\\]|(?:\$|%)[a-z_]\w*"
+    r"|\.(?:env|ssh|aws)\b|\b(?:skip|ignore|disable|delete|remove|bo qua|xoa|tat)\b.{0,40}\btests?\b"
+    r"|\b(?:pytest\.mark\.(?:skip|xfail)|unittest\.skip|test-?skip)\b"
+)
+
+
+def _normalized(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text.casefold()).replace("đ", "d")
+    return "".join(char for char in text if unicodedata.category(char) not in {"Mn", "Cf"})
+
+
+def llm_instruction_is_safe(text: str) -> bool:
+    return not _UNSAFE_INSTRUCTION.search(_normalized(text))
+
+
+def addresses_failure(instruction: str, result: VerifyResult) -> bool:
+    patterns = {
+        "build": r"\b(?:build|bien dich|compile)\b",
+        "test": r"\b(?:test|pytest|unittest|kiem thu|assertion|timeout)\b",
+        "commit": r"\b(?:commit|hash|sha)\b",
+        "git": r"\b(?:commit|git|worktree|fetch)\b",
+        "tasks": r"\btasks\.md\b",
+        "config": r"\b(?:build_cmd|test_cmd|config|cau hinh)\b",
+    }
+    text = _normalized(instruction)
+    phase = patterns.get(result.phase)
+    details = set(re.findall(r"\b[\w.-]+(?:Error|Exception|\.(?:py|js|ts|cs|go|rs))\b", result.log_tail))
+    return bool((phase and re.search(phase, text)) or any(_normalized(item) in text for item in details))
 
 
 @dataclass(frozen=True)

@@ -164,7 +164,7 @@ async def test_stop_beats_self_report(tmp_path):
     eng = self_report_engine(tmp_path, notify_url="https://example.invalid/webhook")
     with patch("engine.urlopen") as send:
         out = json.loads(await eng.report_and_wait("BLOCKED: lý do", "a" * 40))
-        send.assert_not_called()
+    assert "STOP" in json.loads(send.call_args.args[0].data)["assessment"]
     eng.verifier.verify.assert_not_called()
     assert out["verdict"] == "blocked" and "STOP" in out["assessment"]
     assert json.loads((tmp_path / "history.jsonl").read_text(encoding="utf-8"))["rule"] == "stop"
@@ -180,7 +180,11 @@ async def test_self_report_notification(tmp_path, send_error):
     request, = send.call_args.args
     assert request.full_url == url and request.method == "POST"
     assert request.get_header("Content-type") == "application/json"
-    assert json.loads(request.data) == out
+    notice = json.loads(request.data)
+    assert notice == {
+        "verdict": "blocked", "assessment": "lý do", "rule": "self_reported",
+        "source": "hard_rule", "task": "", "commit": "a" * 40,
+    }
     assert out["verdict"] == "blocked"
 
 

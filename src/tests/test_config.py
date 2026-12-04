@@ -19,6 +19,19 @@ def test_defaults(monkeypatch, tmp_path):
     assert (c.host, c.port) == ("0.0.0.0", 8765)
 
 
+def test_foreign_dotenv_is_ignored(monkeypatch, tmp_path):
+    foreign = tmp_path / "checkout"
+    foreign.mkdir()
+    (foreign / ".env").write_text("SUPERVISOR_TOKEN=fake\nSUPERVISOR_PORT=9999\n")
+    monkeypatch.chdir(foreign)
+    with monkeypatch.context() as isolated:
+        isolated.chdir(tmp_path)
+        with pytest.raises(RuntimeError, match="Thiếu SUPERVISOR_TOKEN"):
+            Config.from_env()
+        isolated.setenv("SUPERVISOR_TOKEN", "x")
+        assert Config.from_env().port == 8765
+
+
 def test_gdb_defaults_and_env(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SUPERVISOR_TOKEN", "x")

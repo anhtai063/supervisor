@@ -1,4 +1,4 @@
-# Deploy Supervisor MCP (GĐ A + GĐ B)
+# Deploy Supervisor MCP (GĐ A, B và C)
 
 ## Chạy thử cục bộ
 ```bash
@@ -95,8 +95,24 @@ là file `STOP`, báo cáo tự khai bị kẹt, rồi các luật GĐ B.
 Báo cáo tự khai trả `verdict="blocked"`, `rule="self_reported"` và
 `source="hard_rule"`. Trường `assessment` chứa tối đa 500 ký tự của lý do.
 Supervisor bỏ qua Verifier, ghi một dòng vào `history.jsonl` và đóng phiên.
-Nếu đặt `NOTIFY_URL`, Supervisor gửi kết quả bằng HTTP POST JSON. Lỗi webhook
-được ghi log và phiên vẫn đóng.
+
+### GĐ C — Supervisor LLM
+
+Đặt `LLM_URL`, `LLM_KEY` và `LLM_MODEL_STRONG` trong môi trường hoặc trong `.env`
+ở thư mục chạy server. Xem `.env.example`. Để trống cả URL lẫn key để dùng luật cứng.
+LLM chỉ tham gia khi luật cứng trả `continue`. Đề xuất `done` bị bác và chỉ thị
+không phù hợp có thể được thay bằng chỉ thị của luật cứng.
+
+Mỗi lần gọi gateway có timeout 120 giây. Nếu JSON không hợp lệ, Supervisor thử
+lại một lần khi còn ngân sách. Với LLM bật, đặt `tool_timeout_sec` tối thiểu
+`2 * TEST_TIMEOUT_SEC + 180 + 240` giây (1020 giây với timeout test mặc định).
+`DAILY_STRONG_BUDGET` mặc định 100 lượt gọi mỗi ngày theo giờ máy chủ, tính cả
+retry và lần gọi lỗi. Bộ đếm nằm trong `state.json`. History ghi nguồn quyết định,
+lý do fallback, model gateway trả về và số token thực tế khi gateway có báo usage.
+
+Nếu đặt `NOTIFY_URL`, Supervisor gửi POST JSON khi kết quả cuối là `blocked` hoặc
+`done`. Payload có verdict, lý do, task đang mở nếu tìm được và hash commit nếu
+hợp lệ. Kết quả `self_reported` có thêm rule và source. Lỗi webhook được ghi log.
 
 ### Thử từ Codex bằng repo mẫu
 ```bash

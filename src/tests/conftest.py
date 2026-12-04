@@ -1,5 +1,6 @@
 import contextlib
 import dataclasses
+import os
 import socket
 import threading
 import time
@@ -12,6 +13,18 @@ from config import Config
 from server import build_app
 
 TOKEN = "test-token-123"
+
+
+@pytest.fixture(autouse=True)
+def isolate_config(monkeypatch, tmp_path):
+    names = {
+        "REPO_PATH", "BUILD_CMD", "TEST_CMD", "TEST_TIMEOUT_SEC", "DATA_DIR",
+        "MAX_ROUNDS", "MAX_SAME_ERROR", "DAILY_STRONG_BUDGET", "NOTIFY_URL",
+    }
+    for name in os.environ.copy():
+        if name in names or name.startswith(("SUPERVISOR_", "LLM_")):
+            monkeypatch.delenv(name)
+    monkeypatch.chdir(tmp_path)
 
 
 def _free_port() -> int:
