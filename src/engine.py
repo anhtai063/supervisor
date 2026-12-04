@@ -18,6 +18,7 @@ from verifier import COMMIT_RE, VerifyResult, Verifier
 
 log = logging.getLogger("supervisor.engine")
 _BLOCKED_PREFIX = "BLOCKED:"
+_HISTORY_TEXT_LIMIT = 600
 
 
 class Engine:
@@ -76,7 +77,6 @@ class Engine:
                 tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
             d, metadata = await self._refine(d, result, summary, test_output, tasks_md)
         self.state.record(ctx, d.last_signature, d.same_count, keep_open=(d.verdict == "continue"))
-        self._log_history(ctx, commit, result, d, metadata)
         response = {
             "verdict": d.verdict, "assessment": d.assessment, "next_instruction": d.next_instruction,
         }
@@ -84,6 +84,8 @@ class Engine:
             response.update(rule=d.rule, source="hard_rule")
         for key in ("assessment", "next_instruction"):
             response[key] = self._hide_llm_key(response[key])
+        metadata["final_instruction"] = self._history_text(response["next_instruction"])
+        self._log_history(ctx, commit, result, d, metadata)
         if not tasks_md and cfg.notify_url and d.verdict in {"blocked", "done"}:
             tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
         task = rules.next_task(tasks_md)
@@ -91,6 +93,9 @@ class Engine:
 
     def _hide_llm_key(self, text: str) -> str:
         return text.replace(self.cfg.llm_key, "[REDACTED]") if self.cfg.llm_key else text
+
+    def _history_text(self, text: str) -> str:
+        return llm.mask(text, self.cfg)[:_HISTORY_TEXT_LIMIT]
 
     async def _refine(self, decision, result, summary, test_output, tasks_md):
         cfg = self.cfg
@@ -103,6 +108,8 @@ class Engine:
             for attempt in range(2):
                 if not self.state.reserve_strong_call(cfg.daily_strong_budget):
                     raise llm.LLMError("daily_strong_budget")
+                metadata.setdefault("assessment", None)
+                metadata.setdefault("next_instruction", None)
                 reply = await asyncio.wait_for(asyncio.to_thread(llm.complete, cfg, prompt), llm.TIMEOUT)
                 if reply.model is not None:
                     metadata["model"] = reply.model
@@ -110,7 +117,13 @@ class Engine:
                     usage[key] = usage.get(key, 0) + value
                 if usage:
                     metadata["usage"] = usage
-                proposal = llm.parse(reply.text)
+                fields = llm.decode_object(reply.text)
+                if fields is not None:
+                    for key in ("assessment", "next_instruction"):
+                        value = fields.get(key)
+                        if isinstance(value, str):
+                            metadata[key] = self._history_text(value)
+                proposal = llm.validate_proposal(fields)
                 if proposal is not None:
                     break
                 if attempt:
@@ -129,6 +142,7 @@ class Engine:
         if verdict == "done" or not rules.llm_instruction_is_safe(instruction):
             metadata["fallback_reason"] = "rejected_verdict" if verdict == "done" else "unsafe_instruction"
             metadata["llm_verdict"] = verdict
+            metadata["overruled_by"] = decision.rule
             return decision, metadata
         if verdict == "blocked":
             instruction = rules._HALT

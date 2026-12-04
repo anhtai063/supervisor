@@ -64,3 +64,15 @@
   dùng chỉ thị dừng chuẩn. Verdict `done` và chỉ thị bị nhận diện là leo thang
   quyền bị bác toàn bộ.
 - Webhook chỉ gửi thông tin ngắn cho verdict cuối `blocked` và `done`.
+
+## Vá GĐ C.1
+
+- Mỗi vòng ghi `final_instruction` từ chỉ thị thực tế trả cho Codex. Khi gọi LLM,
+  history ghi thêm `assessment` và `next_instruction` từ phản hồi, kể cả khi bị
+  bác hoặc fallback. Qua các lần thử, giữ giá trị chuỗi đọc được gần nhất cho
+  từng trường, hoặc `null` nếu chưa có. Cả ba trường được che secret trước khi cắt
+  tối đa 600 ký tự. Giới hạn này chỉ áp dụng cho history.
+- Đề xuất LLM bị bác toàn bộ ghi `llm_verdict` gốc và `overruled_by` bằng tên
+  luật cứng đã quyết định vòng đó. `fallback_reason` giữ lý do đã có của GĐ C.
+- `tools/show_history.py` dùng thư viện chuẩn và đọc được các bản ghi cũ có
+  thiếu trường. `--last` mặc định là 5.

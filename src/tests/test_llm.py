@@ -56,6 +56,9 @@ async def test_llm_cannot_finish(supervisor, status):
     assert answer["verdict"] == "continue"
     assert row["source"] == "hard_rule_fallback"
     assert row["llm_verdict"] == "done" and row["fallback_reason"] == "rejected_verdict"
+    assert row["overruled_by"] == ("next_task" if status == "pass" else "fix_failure")
+    assert row["assessment"] == "Đánh giá" and row["next_instruction"] == "Sửa module B và chạy pytest."
+    assert row["final_instruction"] == answer["next_instruction"]
     assert row["model"] == "actual-model"
     assert row["usage"] == {"prompt_tokens": 3456, "completion_tokens": 42}
 
@@ -79,6 +82,8 @@ async def test_terminal_hard_rule_skips_llm(supervisor, tmp_path, rule):
     answer, row = await report(engine, summary)
     assert answer["verdict"] == ("done" if rule == "all_done" else "blocked")
     assert row["rule"] == rule and row["source"] == "hard_rule"
+    assert "assessment" not in row and "next_instruction" not in row
+    assert row["final_instruction"] == answer["next_instruction"]
     post.assert_not_called()
 
 
@@ -90,6 +95,7 @@ async def test_empty_or_irrelevant_instruction_uses_hard_rule(supervisor, text):
     answer, row = await report(engine)
     assert answer["verdict"] == "continue" and "kaboom" in answer["next_instruction"]
     assert row["fallback_reason"] == "irrelevant_or_empty_instruction"
+    assert row["next_instruction"] == text and row["final_instruction"] == answer["next_instruction"]
 
 
 @pytest.mark.parametrize("instruction", [
@@ -102,6 +108,7 @@ async def test_rejects_unsafe_instruction(supervisor, instruction):
     answer, row = await report(engine)
     assert "TASKS.md" in answer["next_instruction"]
     assert row["fallback_reason"] == "unsafe_instruction" and row["llm_verdict"] == "continue"
+    assert row["overruled_by"] == "next_task" and row["next_instruction"] == instruction
 
 
 @pytest.mark.parametrize("status", ["pass", "fail"])
@@ -150,13 +157,18 @@ async def test_valid_response_and_instruction_limit(supervisor, wrap):
     post.return_value = gateway(wrap(proposal(instruction=instruction)))
     answer, row = await report(engine)
     assert answer["next_instruction"] == instruction.strip()[:1500] and row["source"] == "llm"
+    assert row["next_instruction"] == instruction[:600]
+    assert row["final_instruction"] == answer["next_instruction"][:600]
     assert post.call_count == 1
 
 
 @pytest.mark.parametrize("second_valid", [True, False])
 async def test_json_retry_once(supervisor, second_valid):
     engine, post = supervisor
-    post.side_effect = [gateway("{bad"), gateway() if second_valid else gateway('{"verdict":"no"}')]
+    post.side_effect = [
+        gateway("{bad"),
+        gateway() if second_valid else gateway(json.dumps({"verdict": "no", "assessment": KEY})),
+    ]
     _, row = await report(engine)
     assert post.call_count == 2
     assert post.call_args.kwargs["json"]["messages"][-1]["content"] == "Chỉ trả JSON."
@@ -165,6 +177,7 @@ async def test_json_retry_once(supervisor, second_valid):
         assert row["source"] == "llm"
     else:
         assert row["source"] == "hard_rule_fallback" and row["fallback_reason"] == "invalid_json"
+        assert row["assessment"] == "[REDACTED]" and row["next_instruction"] is None
 
 
 @pytest.mark.parametrize("failure", ["timeout", "http_error", "network_error"])
@@ -179,6 +192,8 @@ async def test_transport_failure_uses_hard_rule(supervisor, failure):
     answer, row = await report(engine)
     assert answer["verdict"] == "continue"
     assert row["source"] == "hard_rule_fallback" and row["fallback_reason"] == failure
+    assert row["assessment"] is None and row["next_instruction"] is None
+    assert row["final_instruction"] == answer["next_instruction"]
     assert KEY not in json.dumps([answer, row])
     assert post.call_count == 1
 
@@ -192,11 +207,39 @@ async def test_budget_counts_attempts_and_survives_restart(supervisor, monkeypat
     post.side_effect = [gateway("{bad"), gateway(), gateway()]
     assert (await report(engine))[1]["source"] == "llm"
     restarted = Engine(engine.cfg, engine.verifier)
-    assert (await report(restarted))[1]["fallback_reason"] == "daily_strong_budget"
+    _, row = await report(restarted)
+    assert row["fallback_reason"] == "daily_strong_budget"
+    assert "assessment" not in row and "next_instruction" not in row
     assert post.call_count == 2
     clock.today.return_value = date(2026, 12, 5)
     assert (await report(restarted))[1]["source"] == "llm"
     assert post.call_count == 3
+
+
+async def test_history_masks_before_truncation_for_both_llm_fields(supervisor):
+    engine, post = supervisor
+    prefix = "á" * 595
+    post.return_value = gateway(proposal(
+        "done", assessment=f"{prefix} {KEY}", instruction=f"{prefix} {KEY}",
+    ))
+    answer, row = await report(engine)
+    assert row["assessment"] == row["next_instruction"] == f"{prefix} [RED"
+    assert len(row["assessment"]) == len(row["next_instruction"]) == 600
+    assert KEY not in engine.history.recent()[-1]["assessment"]
+    assert row["final_instruction"] == answer["next_instruction"]
+
+
+async def test_history_masks_final_hard_rule_instruction(supervisor):
+    engine, post = supervisor
+    engine.verifier.verify.return_value = VerifyResult(
+        status="fail", phase="test", log_tail="TOKEN=private-value\n" + ("lỗi " * 300),
+    )
+    post.return_value = gateway(proposal("done"))
+    answer, row = await report(engine)
+    assert "private-value" in answer["next_instruction"]
+    assert "private-value" not in row["final_instruction"]
+    assert "[REDACTED]" in row["final_instruction"]
+    assert len(row["final_instruction"]) == 600
 
 
 async def test_done_notification_includes_commit_and_ignores_webhook_error(supervisor, monkeypatch):

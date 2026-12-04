@@ -110,6 +110,19 @@ lại một lần khi còn ngân sách. Với LLM bật, đặt `tool_timeout_se
 retry và lần gọi lỗi. Bộ đếm nằm trong `state.json`. History ghi nguồn quyết định,
 lý do fallback, model gateway trả về và số token thực tế khi gateway có báo usage.
 
+Từ GĐ C.1, history ghi `assessment` và `next_instruction` của LLM khi có gọi
+gateway. Trường không lấy được có giá trị `null`. Khi đề xuất bị bác, xem
+`llm_verdict` và `overruled_by`. So sánh với `final_instruction`, bản lưu của chỉ
+thị thực tế trả cho Codex. Ba trường văn bản được che secret trước khi cắt còn
+tối đa 600 ký tự.
+
+Từ thư mục `src`, xem 5 vòng gần nhất hoặc chọn số vòng bằng `--last`.
+
+```bash
+python ../tools/show_history.py "$DATA_DIR/history.jsonl"
+python ../tools/show_history.py "$DATA_DIR/history.jsonl" --last 10
+```
+
 Nếu đặt `NOTIFY_URL`, Supervisor gửi POST JSON khi kết quả cuối là `blocked` hoặc
 `done`. Payload có verdict, lý do, task đang mở nếu tìm được và hash commit nếu
 hợp lệ. Kết quả `self_reported` có thêm rule và source. Lỗi webhook được ghi log.

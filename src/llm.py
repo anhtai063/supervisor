@@ -123,7 +123,7 @@ def complete(cfg: Config, prompt: list[dict[str, str]]) -> Reply:
                  mask(model, cfg) if isinstance(model, str) else None, usage)
 
 
-def parse(text: str) -> dict[str, str] | None:
+def decode_object(text: str) -> dict | None:
     decoder = json.JSONDecoder()
     offset = 0
     objects = []
@@ -135,10 +135,11 @@ def parse(text: str) -> dict[str, str] | None:
             continue
         objects.append(value)
         offset = end
-    if len(objects) != 1:
-        return None
-    value = objects[0]
-    if (set(value) == {"verdict", "assessment", "next_instruction"}
+    return objects[0] if len(objects) == 1 else None
+
+
+def validate_proposal(value: dict | None) -> dict[str, str] | None:
+    if (value is not None and set(value) == {"verdict", "assessment", "next_instruction"}
         and all(isinstance(field, str) for field in value.values())
         and value["verdict"] in {"continue", "blocked", "done"}):
         return value

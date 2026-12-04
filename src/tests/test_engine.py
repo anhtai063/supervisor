@@ -224,7 +224,10 @@ async def test_history_record_shape(sb):
     sha = sb.commit({})
     await call(engine(sb), sha)
     (rec,) = sb.history()
-    assert set(rec) == {"ts", "session", "round", "commit", "verifier", "verdict", "rule", "source"}
+    assert set(rec) == {
+        "ts", "session", "round", "commit", "verifier", "verdict", "rule", "source",
+        "final_instruction",
+    }
     assert rec["source"] == "hard_rule" and rec["commit"] == sha
     assert rec["verifier"]["status"] == "pass" and rec["verifier"]["resolved_commit"] == sha
     assert "T" in rec["ts"] and rec["ts"].endswith("+00:00")
