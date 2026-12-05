@@ -34,7 +34,7 @@ class Config:
     test_timeout_sec: int = 300  # áp dụng riêng cho từng lệnh (build, test)
     max_rounds: int = 10
     max_same_error: int = 3
-    data_dir: str = "."          # nơi đặt history.jsonl và state.json (ngoài repo)
+    data_dir: str = "."          # nơi đặt Supervisor SQLite (ngoài repo)
     notify_url: str = ""
     llm_url: str = ""
     llm_key: str = ""

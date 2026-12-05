@@ -58,6 +58,8 @@ def start_server(config: Config):
 
 
 @pytest.fixture(scope="session")
-def server_url():
-    with start_server(Config(token=TOKEN, host="127.0.0.1", port=0)) as (base, _):
+def server_url(tmp_path_factory):
+    data_dir = tmp_path_factory.mktemp("transport-server-data")
+    with start_server(Config(token=TOKEN, host="127.0.0.1", port=0,
+                             data_dir=str(data_dir))) as (base, _):
         yield base

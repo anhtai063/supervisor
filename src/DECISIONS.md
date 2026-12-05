@@ -76,3 +76,43 @@
   luật cứng đã quyết định vòng đó. `fallback_reason` giữ lý do đã có của GĐ C.
 - `tools/show_history.py` dùng thư viện chuẩn và đọc được các bản ghi cũ có
   thiếu trường. `--last` mặc định là 5.
+
+## Reliability ADR — Approved
+
+| ADR | Quyết định đã duyệt | Wave |
+|---|---|---|
+| 01 | SQLite làm nguồn chính. Ghi state, round và history trong một transaction. Rollback journal DELETE, synchronous FULL, foreign_keys ON và một service owner. Kiểm schema version/checksum khi mở. | R1 |
+| 02 | Request lifecycle bền vững với request ID, replay, fencing và recovery theo approval. R1 dùng marker nội bộ chỉ để xác minh một transaction ghi. | R2 |
+| 03 | Durable outbox với ID bền vững. Single dispatch khi receiver chưa hỗ trợ dedup. | R2 |
+| 04 | Coverage theo workflow manifest ổn định và bằng chứng trực tiếp ở immutable Git snapshot. | R3 |
+| 05 | Attempt ledger và prompt alignment theo Safety Validation hiện tại. Chỉ lưu dữ liệu allowlist. R1 giữ budget counter UTC và dùng mẫu cố định trong history. | R1 và R4 |
+
+Chi tiết phê duyệt, điều kiện theo Wave và rủi ro chuyển tiếp nằm trong
+[Architecture Baseline](../ARCHITECTURE_BASELINE.md).
+
+### R1.1 — DEC-R1-001 và DEC-R1-002
+
+- Schema SQLite phiên bản 2 giữ bảy bảng R1. Migration `002_cutover_guard.sql` bổ sung cutoff có offset, ngày UTC an toàn đầu tiên, ngày local và count legacy vào `legacy_imports`. Binary kiểm version và checksum theo thứ tự migration. Schema v1 trước nghiệm thu thiếu cutoff đáng tin cậy và bị từ chối tại startup/import/backup/restore. Hai migration chạy trong một transaction trên staging mới. DB v1 đã có write cần đối soát offline có phê duyệt để bảo toàn dữ liệu.
+- `llm_budget_days` chỉ đếm reservation mới. Guard dùng cutoff loại trừ được Ops xác minh sau drain và giữ đến UTC midnight đầu tiên tại hoặc sau cutoff. Kiểm guard trong cùng write transaction với reservation, giữ fallback v1 khi guard từ chối.
+- Authority mới được công bố sau commit và kiểm schema/integrity/FK. Backup chỉ trả thành công sau giao thức công bố và đồng bộ được platform hỗ trợ. Log Verifier dùng mã, pha, exit code và timeout. MCP v1 giữ diagnostic trả trực tiếp theo hợp đồng hiện hành.
+
+Chi tiết cutover, tương thích và recovery nằm trong [runbook R1](deploy/R1_STORAGE_RUNBOOK.md).
+## R1.3 — Approved
+
+- **DEC-R1-003 · Structured Diagnostic Boundary.** Subprocess và exception là nguồn chưa tin cậy. Chỉ dùng mã cố định, pha, mã thoát, timeout và mẫu hướng xử lý. Raw subprocess output chỉ dùng nội bộ để nhận dạng lỗi lặp. MCP Bearer không cấp quyền đọc credential hạ tầng. Kho task được đọc trước build/test để tránh biến output của process thành chỉ thị.
+- **DEC-R1-004 · Positive Backup Confirmation.** Archive format 2 bổ sung manifest có snapshot identity và ledger receipt độc lập trong mỗi snapshot. Ledger được dựng rỗng trong staging, đồng bộ và publish cùng snapshot. Chỉ chốt receipt sau tất cả checkpoint đồng bộ publication. Dùng SQLite rollback DELETE với synchronous EXTRA cho riêng receipt. Restore/prune kiểm metadata, positive row và snapshot bytes. Không suy ra eligibility từ sự vắng mặt của marker hay sự tồn tại của ledger file. Giữ nguyên schema v2 của authority.
+- **Legacy và recovery.** Kiểm mọi legacy record theo hard-rule và đường LLM thực tế của commit `344506ea42c10f9265c3448ca45a4f67e2e974cc`, gồm repeat transitions. Authority khởi động bằng probe read-only. Với journal hot, xác minh clone có cùng DB/journal và provenance v2, rồi kiểm lại identity/digest trước khi cho SQLite recover source trong ranh giới một active owner và ACL thư mục.
+
+[Runbook R1](deploy/R1_STORAGE_RUNBOOK.md) · [R1.3 report](../R1_SECOND_REMEDIATION_REPORT.md)
+
+## R1.7 — Technical acceptance và roadmap
+
+| Quyết định | Phạm vi đã duyệt |
+|---|---|
+| DEC-R1-005 | R1 technical acceptance **ACCEPTED** dựa trên R1.6. R1 production readiness **PENDING**. R1 deployment **NOT AUTHORIZED**. |
+| DEC-R1-006 | Phê duyệt một local commit R1 sau final regression và kiểm tra staged inventory. Push và deployment cần phê duyệt riêng. |
+| DEC-R1-007 | Audit Evidence Preservation Exception. Giữ nguyên bytes R1_INDEPENDENT_REVIEW.md (SHA-256 8f88f89d2ee4cd77cefdbeb8adbedf0d577928f732c291a8618632ed4d6204c9). Chỉ chấp thuận trailing whitespace tại dòng 11 trong staged whitespace check. |
+| DEC-ROADMAP-001 | Supervisor Dogfooding Pilot **APPROVED AFTER DEPLOYMENT GATES**. Chạy sau deployment được phê duyệt và MCP smoke đạt. |
+| DEC-ROADMAP-002 | Phê duyệt định hướng Supervisor-assisted development cho R2–R6, theo approval và acceptance của từng Wave. R2 implementation **BLOCKED UNTIL DOGFOODING GATE**. |
+
+[Xem hồ sơ nghiệm thu R1](../R1_ACCEPTANCE_REPORT.md).

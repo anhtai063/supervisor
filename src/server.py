@@ -58,6 +58,8 @@ def build_app(config: Config):
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
+    # The standard HTTP client INFO message includes the configured gateway URL.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     config = Config.from_env()
     config.validate_for_verifier()
     log.info("Supervisor MCP nghe tại %s:%s (endpoint /mcp)", config.host, config.port)

@@ -86,9 +86,8 @@ Biến mới (xem `.env.example`): `REPO_PATH`, `BUILD_CMD`, `TEST_CMD`, `TEST_T
   Hướng dẫn triển khai service ở trên áp dụng cho Linux.
 - `TEST_TIMEOUT_SEC` áp dụng riêng cho build và test; hãy đặt `tool_timeout_sec` của Codex >= `2 * TEST_TIMEOUT_SEC + 180`.
 - **Dừng khẩn cấp:** `touch $REPO_PATH/STOP` trên Linux; lần báo cáo kế tiếp trả `blocked` (không chạy test). Xóa file để chạy lại.
-- Dữ liệu: `$DATA_DIR/history.jsonl` (mỗi vòng một dòng), `$DATA_DIR/state.json` (phiên hiện tại). Xem nhanh:
-  `tail -n 5 $DATA_DIR/history.jsonl | jq -c .`
-- Xóa `state.json` để bắt đầu lại phiên từ đầu (khi server đang tắt).
+- Dữ liệu R1 nằm trong `$DATA_DIR/supervisor.sqlite3`. Đọc hướng dẫn
+  [migration, export, backup và rollback](R1_STORAGE_RUNBOOK.md) trước cutover.
 
 ### GĐ B.1 — Codex tự báo bị kẹt
 
@@ -98,7 +97,7 @@ là file `STOP`, báo cáo tự khai bị kẹt, rồi các luật GĐ B.
 
 Báo cáo tự khai trả `verdict="blocked"`, `rule="self_reported"` và
 `source="hard_rule"`. Trường `assessment` chứa tối đa 500 ký tự của lý do.
-Supervisor bỏ qua Verifier, ghi một dòng vào `history.jsonl` và đóng phiên.
+Supervisor bỏ qua Verifier, chốt một round trong SQLite và đóng phiên.
 
 ### GĐ C — Supervisor LLM
 
@@ -110,21 +109,19 @@ không phù hợp có thể được thay bằng chỉ thị của luật cứng
 Mỗi lần gọi gateway có timeout 120 giây. Nếu JSON không hợp lệ, Supervisor thử
 lại một lần khi còn ngân sách. Với LLM bật, đặt `tool_timeout_sec` tối thiểu
 `2 * TEST_TIMEOUT_SEC + 180 + 240` giây (1020 giây với timeout test mặc định).
-`DAILY_STRONG_BUDGET` mặc định 100 lượt gọi mỗi ngày theo giờ máy chủ, tính cả
-retry và lần gọi lỗi. Bộ đếm nằm trong `state.json`. History ghi nguồn quyết định,
-lý do fallback, model gateway trả về và số token thực tế khi gateway có báo usage.
+`DAILY_STRONG_BUDGET` mặc định 100 lượt gọi mỗi ngày UTC, tính cả
+retry và lần gọi lỗi. Bộ đếm nằm trong SQLite. History ghi nguồn quyết định,
+lý do fallback và số token thực tế khi gateway có báo usage.
 
-Từ GĐ C.1, history ghi `assessment` và `next_instruction` của LLM khi có gọi
-gateway. Trường không lấy được có giá trị `null`. Khi đề xuất bị bác, xem
-`llm_verdict` và `overruled_by`. So sánh với `final_instruction`, bản lưu của chỉ
-thị thực tế trả cho Codex. Ba trường văn bản được che secret trước khi cắt còn
-tối đa 600 ký tự.
+Khi đề xuất bị bác, xem `llm_verdict` và `overruled_by`. R1 ghi chỉ thị mẫu
+trong `final_instruction` và bỏ preview tự do của gateway khỏi history.
 
 Từ thư mục `src`, xem 5 vòng gần nhất hoặc chọn số vòng bằng `--last`.
 
 ```bash
-python ../tools/show_history.py "$DATA_DIR/history.jsonl"
-python ../tools/show_history.py "$DATA_DIR/history.jsonl" --last 10
+python storage_admin.py export "$DATA_DIR" "$DATA_DIR/history.export.jsonl"
+python ../tools/show_history.py "$DATA_DIR/history.export.jsonl"
+python ../tools/show_history.py "$DATA_DIR/history.export.jsonl" --last 10
 ```
 
 Nếu đặt `NOTIFY_URL`, Supervisor gửi POST JSON khi kết quả cuối là `blocked` hoặc
@@ -152,7 +149,7 @@ git clone agent@100.x.x.x:/home/agent/sample/origin.git sample
 > Nếu bị kẹt, gọi tool với summary dạng `BLOCKED: lý do`.
 > Không kết thúc lượt và không hỏi tôi cho đến khi nhận `done` hoặc `blocked`. Bắt đầu bằng task đầu tiên.
 
-5) Kỳ vọng: 3 vòng `continue`, vòng thứ 3 (task cuối đã tick) trả `done`. Kiểm tra `history.jsonl`.
+5) Kỳ vọng: vòng thứ 3 (task cuối đã tick) trả `done`. Kiểm tra JSONL đã export.
 Thử thêm: cố ý làm hỏng test để thấy `continue` kèm đuôi log; lặp lỗi y hệt 3 lần để thấy `blocked`;
 `touch ~/sample/repo/STOP` để thử dừng khẩn cấp.
 

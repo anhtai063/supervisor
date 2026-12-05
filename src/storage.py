@@ -1,0 +1,378 @@
+"""SQLite round persistence for the single configured MCP v1 workflow."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import stat
+from contextlib import ExitStack, closing, contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from history import safe_history, signature as safe_signature
+
+DB_NAME = "supervisor.sqlite3"
+LEGACY_NAMES = ("state.json", "history.jsonl")
+VERSION = 2
+BUSY_MS = 1000
+# Normalize checkout line endings so the same migration has the same checksum on both hosts.
+_MIGRATION_DIR = Path(__file__).with_name("migrations")
+_MIGRATIONS = tuple((_MIGRATION_DIR / name).read_text(encoding="utf-8")
+                    for name in ("001_r1.sql", "002_cutover_guard.sql"))
+_CHECKSUMS = [(version, hashlib.sha256(sql.encode("utf-8")).hexdigest())
+              for version, sql in enumerate(_MIGRATIONS, 1)]
+_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
+           "legacy_imports", "llm_budget_days"}
+
+
+class StorageError(RuntimeError):
+    """Stable operator-facing errors without SQL parameters or untrusted input."""
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def utc_day() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def publish_new(staged: Path, destination: Path) -> None:
+    """Publish a completed file on the same filesystem without replacing authority."""
+    if os.name == "nt":
+        staged.rename(destination)  # Windows rename refuses to replace the destination.
+    else:
+        destination.hardlink_to(staged)
+        fd = os.open(destination.parent, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def _open_sqlite(path: Path, mode: str) -> sqlite3.Connection:
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=" + mode, uri=True,
+                         isolation_level=None, timeout=BUSY_MS / 1000)
+
+
+def connect(path: Path, mode: str = "rw") -> sqlite3.Connection:
+    return _configure(_open_sqlite(path, mode))
+
+
+def _configure(db: sqlite3.Connection) -> sqlite3.Connection:
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA synchronous=FULL")
+        if db.execute("PRAGMA journal_mode").fetchone()[0] != "delete":
+            raise StorageError("unsupported SQLite journal mode")
+        return db
+    except BaseException:
+        db.close()
+        raise
+
+
+def user_tables(db: sqlite3.Connection) -> set[str]:
+    return {row[0] for row in db.execute(
+        "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+    )}
+
+
+def validate_schema(db: sqlite3.Connection) -> None:
+    if db.execute("PRAGMA user_version").fetchone()[0] != VERSION or user_tables(db) != _TABLES:
+        raise StorageError("incompatible SQLite schema")
+    rows = [tuple(row) for row in db.execute(
+        "SELECT version, checksum FROM schema_migrations ORDER BY version"
+    )]
+    if rows != _CHECKSUMS:
+        raise StorageError("SQLite migration checksum mismatch")
+
+
+def validate_contents(db: sqlite3.Connection) -> None:
+    validate_schema(db)
+    if [row[0] for row in db.execute("PRAGMA integrity_check")] != ["ok"]:
+        raise StorageError("SQLite integrity_check failed")
+    if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+        raise StorageError("SQLite foreign_key_check failed")
+
+
+def validate_database(path: Path) -> None:
+    with closing(connect(path, "ro")) as db:
+        validate_contents(db)
+
+
+def initialize(db: sqlite3.Connection) -> None:
+    if not db.execute("PRAGMA user_version").fetchone()[0] and not user_tables(db):
+        for (version, checksum), sql in zip(_CHECKSUMS, _MIGRATIONS, strict=True):
+            for statement in sql.split(";"):
+                if statement.strip():
+                    db.execute(statement)
+            db.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)", (version, checksum, utc_now()))
+        db.execute(f"PRAGMA user_version={VERSION}")
+    validate_schema(db)
+
+
+def _has_legacy_files(root: Path) -> bool:
+    return any((root / name).exists() or (root / name).is_symlink() for name in LEGACY_NAMES)
+
+
+def _file_identity(path: Path) -> tuple | None:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise StorageError("unsupported SQLite authority artifact")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _authority_artifacts(path: Path) -> tuple:
+    database = _file_identity(path)
+    journal = _file_identity(path.with_name(path.name + "-journal"))
+    for suffix in ("-wal", "-shm"):
+        if _file_identity(path.with_name(path.name + suffix)) is not None:
+            raise StorageError("unsupported SQLite authority sidecar")
+    if database is None and journal is not None:
+        raise StorageError("incomplete SQLite authority artifacts")
+    return database, journal
+
+
+def _fingerprint(path: Path) -> str:
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def _validate_authority(db: sqlite3.Connection, root: Path) -> None:
+    validate_contents(db)
+    if _has_legacy_files(root) and not db.execute("SELECT 1 FROM legacy_imports").fetchone():
+        raise StorageError("legacy files require explicit migration")
+
+
+def _recover_authority(path: Path, artifacts: tuple) -> None:
+    journal = path.with_name(path.name + "-journal")
+
+    def check() -> None:
+        if (_authority_artifacts(path) != artifacts or
+                (_fingerprint(path), _fingerprint(journal)) != fingerprints or
+                _authority_artifacts(path) != artifacts):
+            raise StorageError("SQLite authority changed during recovery preflight")
+
+    fingerprints = _fingerprint(path), _fingerprint(journal)
+    with journal.open("rb") as source:
+        # Supervisor never uses ATTACH. Refuse journals with a possible
+        # super-journal pointer before SQLite can follow it on the clone.
+        source.seek(-8, os.SEEK_END)
+        if source.read(8) == bytes.fromhex("d9d505f920a163d7"):
+            raise StorageError("unsupported SQLite super-journal")
+    with TemporaryDirectory(prefix="supervisor-authority-check-") as work:
+        clone = Path(work) / path.name
+        clone_journal = clone.with_name(journal.name)
+        shutil.copyfile(path, clone)
+        shutil.copyfile(journal, clone_journal)
+        if (_fingerprint(clone), _fingerprint(clone_journal)) != fingerprints:
+            raise StorageError("SQLite authority changed while staging recovery")
+        check()
+        with closing(connect(clone)) as db:
+            _validate_authority(db, path.parent)
+    check()
+    # Opening SQLite binds the database handle. Recheck the named pair before
+    # any SQLite statement can initiate recovery. DATA_DIR is owner-only.
+    with closing(_open_sqlite(path, "rw")) as db:
+        check()
+        _configure(db)
+        _validate_authority(db, path.parent)
+
+
+def _preflight_authority(path: Path, artifacts: tuple) -> None:
+    with ExitStack() as reader:
+        try:
+            db = reader.enter_context(closing(connect(path, "ro")))
+            db.execute("BEGIN")
+            _validate_authority(db, path.parent)
+        except sqlite3.Error as exc:
+            if artifacts[1] is None or getattr(exc, "sqlite_errorcode", None) != sqlite3.SQLITE_READONLY_ROLLBACK:
+                raise
+            # Recovery needs SQLite's EXCLUSIVE lock. Close the probe first.
+            reader.close()
+            _recover_authority(path, artifacts)
+        else:
+            # Keep the validated read snapshot locked while testing whether
+            # SQLite can obtain RESERVED. Journal existence alone cannot
+            # distinguish a crashed transaction from a live writer.
+            _check_idle_authority(path, artifacts)
+
+
+def _check_idle_authority(path: Path, artifacts: tuple) -> None:
+    def check_identity() -> None:
+        if _authority_artifacts(path) != artifacts:
+            raise StorageError("SQLite authority artifacts changed during preflight")
+
+    check_identity()
+    with closing(_open_sqlite(path, "rw")) as db:
+        check_identity()
+        _configure(db)
+        try:
+            db.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as exc:
+            if (getattr(exc, "sqlite_errorcode", 0) & 0xff) == sqlite3.SQLITE_BUSY:
+                raise StorageError("SQLite authority writer is active") from None
+            raise
+        # A lock probe performs no data writes or journal removal.
+        check_identity()
+        db.rollback()
+
+
+def _initialize_new(root: Path, authority: Path) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".supervisor-init-", dir=root) as work:
+        staged = Path(work) / DB_NAME
+        with closing(connect(staged, "rwc")) as db:
+            db.execute("BEGIN IMMEDIATE")
+            initialize(db)
+            db.commit()
+            validate_contents(db)
+        if _has_legacy_files(root):
+            raise StorageError("legacy files require explicit migration")
+        try:
+            publish_new(staged, authority)
+        except FileExistsError:
+            # Startup subsequently validates the winning authority.
+            pass
+
+
+@dataclass(frozen=True)
+class RoundContext:
+    session: int
+    round_no: int
+    prev_signature: str | None
+    prev_same_count: int
+    revision: int
+
+
+class Storage:
+    def __init__(self, data_dir: str | Path):
+        root = Path(data_dir)
+        self.path = root / DB_NAME
+        try:
+            artifacts = _authority_artifacts(self.path)
+            if artifacts[0] is None:
+                if _has_legacy_files(root):
+                    raise StorageError("legacy files require explicit migration")
+                _initialize_new(root, self.path)
+                artifacts = _authority_artifacts(self.path)
+            _preflight_authority(self.path, artifacts)
+        except (OSError, sqlite3.Error):
+            raise StorageError("cannot open Supervisor storage") from None
+
+    @contextmanager
+    def _read(self):
+        try:
+            with closing(connect(self.path, "ro")) as db:
+                yield db
+        except sqlite3.Error:
+            raise StorageError("cannot read Supervisor storage") from None
+
+    @staticmethod
+    def _context(db: sqlite3.Connection) -> RoundContext:
+        row = db.execute(
+            "SELECT * FROM sessions WHERE workflow_id=1 ORDER BY session_no DESC LIMIT 1"
+        ).fetchone()
+        if row is None:
+            return RoundContext(1, 1, None, 0, 0)
+        if not row["is_open"]:
+            return RoundContext(row["session_no"] + 1, 1, None, 0, row["revision"])
+        return RoundContext(row["session_no"], row["last_round"] + 1,
+                            row["last_signature"], row["same_count"], row["revision"])
+
+    def next_round(self) -> RoundContext:
+        with self._read() as db:
+            return self._context(db)
+
+    def recent(self, limit: int = 5) -> list[dict]:
+        with self._read() as db:
+            rows = list(db.execute(
+                "SELECT history_json FROM rounds WHERE workflow_id=1 ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ))
+        return [json.loads(row[0]) for row in reversed(rows)]
+
+    @staticmethod
+    def _commit(db: sqlite3.Connection) -> None:
+        db.commit()
+
+    @staticmethod
+    def _write_session(db, ctx, signature, same_count, keep_open):
+        db.execute(
+            """INSERT INTO sessions VALUES (1, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(workflow_id, session_no) DO UPDATE SET
+               last_round=excluded.last_round, last_signature=excluded.last_signature,
+               same_count=excluded.same_count, is_open=excluded.is_open, revision=excluded.revision""",
+            (ctx.session, ctx.round_no, signature, same_count, keep_open, ctx.revision + 1),
+        )
+
+    def finalize(self, ctx: RoundContext, signature: str | None, same_count: int,
+                 record: dict) -> None:
+        write_id = uuid4().hex
+        record = safe_history(record)
+        if (record["session"], record["round"]) != (ctx.session, ctx.round_no):
+            raise StorageError("history/context mismatch")
+        verdict = record["verdict"]
+        payload = json.dumps(record, separators=(",", ":"), allow_nan=False)
+        committing = False
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                if self._context(db) != ctx:
+                    raise StorageError("stale Supervisor round context")
+                db.execute(
+                    "INSERT INTO rounds(workflow_id, session_no, round_no, write_id, verdict, "
+                    "history_json, origin) VALUES (1, ?, ?, ?, ?, ?, 'live')",
+                    (ctx.session, ctx.round_no, write_id, verdict, payload),
+                )
+                self._write_session(db, ctx, safe_signature(signature), same_count, verdict == "continue")
+                committing = True
+                self._commit(db)
+        except sqlite3.Error:
+            # Closing first rolls back any uncommitted write. Only this call's
+            # marker can prove that an ambiguous commit reached durable storage.
+            if committing and self._has_write(write_id, ctx, verdict, payload):
+                return
+            raise StorageError("Supervisor round was not confirmed durable") from None
+
+    def _has_write(self, write_id, ctx, verdict, payload) -> bool:
+        with self._read() as db:
+            return db.execute(
+                """SELECT 1 FROM rounds AS r JOIN sessions AS s USING(workflow_id, session_no)
+                   WHERE r.write_id=? AND r.workflow_id=1 AND r.session_no=? AND r.round_no=?
+                   AND r.verdict=? AND r.history_json=? AND s.last_round>=? AND s.revision>=?""",
+                (write_id, ctx.session, ctx.round_no, verdict, payload, ctx.round_no, ctx.revision + 1),
+            ).fetchone() is not None
+
+    def reserve_strong_call(self, limit: int) -> bool:
+        if limit <= 0:
+            return False
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                day = utc_day()
+                if db.execute(
+                    "SELECT 1 FROM legacy_imports "
+                    "WHERE first_safe_utc_day IS NULL OR first_safe_utc_day > ?", (day,)
+                ).fetchone():
+                    return False
+                row = db.execute("SELECT calls FROM llm_budget_days WHERE day=?", (day,)).fetchone()
+                if row and row[0] >= limit:
+                    return False
+                db.execute(
+                    "INSERT INTO llm_budget_days VALUES (?, 1) "
+                    "ON CONFLICT(day) DO UPDATE SET calls=calls+1", (day,)
+                )
+                self._commit(db)
+                return True
+        except sqlite3.Error:
+            raise StorageError("Supervisor budget reservation was not confirmed") from None

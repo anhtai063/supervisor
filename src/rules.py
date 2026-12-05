@@ -49,9 +49,8 @@ def addresses_failure(instruction: str, result: VerifyResult) -> bool:
         "config": r"\b(?:build_cmd|test_cmd|config|cau hinh)\b",
     }
     text = _normalized(instruction)
-    phase = patterns.get(result.phase)
-    details = set(re.findall(r"\b[\w.-]+(?:Error|Exception|\.(?:py|js|ts|cs|go|rs))\b", result.log_tail))
-    return bool((phase and re.search(phase, text)) or any(_normalized(item) in text for item in details))
+    phase = patterns.get(result.diagnostic()["phase"])
+    return bool(phase and re.search(phase, text))
 
 
 @dataclass(frozen=True)
@@ -143,7 +142,7 @@ def decide(
             return Decision(
                 "blocked",
                 f"Cùng một lỗi lặp {count} vòng liên tiếp (giới hạn {max_same_error}): {what}.",
-                f"{_HALT}\n\nLỗi cuối cùng:\n{result.log_tail}",
+                f"{_HALT}\n\n{_diagnostic_summary(result)}",
                 "repeat_error", sig, count,
             )
         return Decision(
@@ -181,12 +180,26 @@ def _describe_failure(r: VerifyResult) -> str:
     if r.status == "error":
         return "Verifier không kiểm chứng được commit"
     if r.timed_out:
-        return f"bước {r.phase} vượt quá thời gian cho phép"
-    return f"bước {r.phase} lỗi (mã thoát {r.exit_code})"
+        return f"bước {r.diagnostic()['phase']} vượt quá thời gian cho phép"
+    return f"bước {r.diagnostic()['phase']} lỗi (mã thoát {r.diagnostic()['exit_code']})"
+
+
+def _diagnostic_summary(result: VerifyResult) -> str:
+    return " · ".join(f"{key}={value}" for key, value in result.diagnostic().items()
+                      if value is not None)
 
 
 def _fix_instruction(r: VerifyResult) -> str:
-    if r.status == "error":
+    phase = r.diagnostic()["phase"]
+    if phase == "commit":
+        head = "Commit không hợp lệ. Gửi hash có 7 đến 40 ký tự hex thường."
+    elif phase == "config":
+        head = "Kiểm tra cấu hình BUILD_CMD và TEST_CMD với người vận hành."
+    elif phase == "tasks":
+        head = "Kiểm tra TASKS.md trong commit rồi gửi lại báo cáo."
+    elif phase == "internal":
+        head = "Báo người vận hành kiểm tra Verifier theo mã lỗi bên dưới."
+    elif r.status == "error":
         head = (
             "Verifier không kiểm chứng được commit của bạn. Kiểm tra commit đã được push "
             "lên remote chưa, hash có đúng không (7 đến 40 ký tự hex thường), và TASKS.md "
@@ -194,12 +207,12 @@ def _fix_instruction(r: VerifyResult) -> str:
         )
     elif r.timed_out:
         head = (
-            f"Bước {r.phase} bị dừng vì quá thời gian. Tìm chỗ treo hoặc chạy quá chậm, sửa, "
+            f"Bước {phase} bị dừng vì quá thời gian. Tìm chỗ treo hoặc chạy quá chậm, sửa, "
             "chạy lại, commit và push, rồi gọi lại report_and_wait."
         )
     else:
         head = (
-            f"Bước {r.phase} thất bại (mã thoát {r.exit_code}). Sửa đúng lỗi dưới đây, chạy lại "
+            f"Bước {phase} thất bại. Tái hiện bước đó để tìm lỗi, sửa rồi chạy lại "
             "test cho đến khi pass, commit và push, rồi gọi lại report_and_wait."
         )
-    return f"{head}\n\n--- đuôi log ---\n{r.log_tail}"
+    return f"{head}\n\n{_diagnostic_summary(r)}"

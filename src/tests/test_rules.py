@@ -65,7 +65,7 @@ def test_decide_requires_result_when_verifying():
 def test_fail_gives_fix_instruction_with_log():
     d = decide(res("fail", "test", 3, log="AssertionError: boom"))
     assert d.verdict == "continue" and d.rule == "fix_failure"
-    assert "AssertionError: boom" in d.next_instruction
+    assert "AssertionError: boom" not in d.next_instruction
     assert "test" in d.next_instruction and "3" in d.next_instruction
     assert d.same_count == 1 and d.last_signature == "s1"
 
@@ -83,7 +83,7 @@ def test_same_error_blocks_at_limit():
     assert (d1.verdict, d2.verdict, d2.same_count) == ("continue", "continue", 2)
     d3 = decide(res("fail", sig="A"), max_same=3, prev_sig="A", prev_count=2)
     assert (d3.verdict, d3.rule, d3.same_count) == ("blocked", "repeat_error", 3)
-    assert "LOG" in d3.next_instruction  # đuôi log để người đọc
+    assert "LOG" not in d3.next_instruction and "phase=test" in d3.next_instruction
 
 
 def test_different_signature_resets_count():

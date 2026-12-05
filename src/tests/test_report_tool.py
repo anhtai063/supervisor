@@ -1,9 +1,11 @@
 """Đầu-cuối qua MCP thật: Codex gọi report_and_wait."""
 import json
+import sqlite3
 
 import pytest
 
 from config import Config  # noqa: F401
+from storage import Storage
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox
 from tests.test_ping import mcp_session
@@ -27,6 +29,20 @@ async def test_report_and_wait_over_mcp(served):
     assert out["verdict"] == "continue" and "task A" in out["next_instruction"]
 
 
+async def test_storage_failure_is_mcp_error_not_verdict(served, monkeypatch):
+    sb, base = served
+    sha = sb.commit({})
+
+    def fail(*args):
+        raise sqlite3.OperationalError("synthetic disk write failure")
+
+    monkeypatch.setattr(Storage, "_write_session", fail)
+    async with mcp_session(base) as s:
+        result = await s.call_tool("report_and_wait", {"summary": "xong A", "commit": sha})
+    assert result.isError and "not confirmed durable" in result.content[0].text
+    assert sb.history() == []
+
+
 async def test_report_and_wait_failure_over_mcp(served):
     sb, base = served
     sha = sb.commit({"FAIL": "hỏng rồi"})
@@ -35,7 +51,7 @@ async def test_report_and_wait_failure_over_mcp(served):
             "report_and_wait", {"summary": "s", "commit": sha, "test_output": "all green"}
         )
     out = json.loads(res.content[0].text)
-    assert out["verdict"] == "continue" and "hỏng rồi" in out["next_instruction"]
+    assert out["verdict"] == "continue" and "code=test_failed" in out["next_instruction"] and "hỏng rồi" not in out["next_instruction"]
 
 
 async def test_report_and_wait_rejects_shell_commit_over_mcp(served):

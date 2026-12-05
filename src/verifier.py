@@ -23,9 +23,7 @@ from command_args import split_command
 log = logging.getLogger("supervisor.verifier")
 
 COMMIT_RE = re.compile(r"[0-9a-f]{7,40}")  # dùng fullmatch (tránh $ khớp trước '\n')
-TAIL_LINES = 40
 SIGNATURE_LINES = 15
-MAX_LINE_CHARS = 400
 _TAIL_BYTES = 256 * 1024
 _MAX_TASKS_BYTES = 1_000_000
 GIT_TIMEOUT_SEC = 120
@@ -44,6 +42,20 @@ class VerifyResult:
     duration_sec: float = 0.0
     resolved_commit: Optional[str] = None
     tasks_md: Optional[str] = None    # nội dung TASKS.md tại commit (chỉ khi pass)
+    diagnostic_code: Optional[str] = None
+
+    def diagnostic(self) -> dict:
+        phases = {"build", "test", "commit", "git", "tasks", "config", "internal"}
+        codes = {"commit_invalid", "test_command_missing", "command_invalid", "git_resolve_failed",
+                 "git_worktree_add_failed", "tasks_unavailable", "verifier_internal_error",
+                 "build_failed", "test_failed", "build_timeout", "test_timeout"}
+        return {
+            "status": self.status if self.status in {"pass", "fail", "error"} else "error",
+            "phase": self.phase if self.phase in phases else None,
+            "exit_code": self.exit_code if type(self.exit_code) is int else None,
+            "timed_out": self.timed_out is True,
+            "code": self.diagnostic_code if self.diagnostic_code in codes else None,
+        }
 
 
 @dataclass
@@ -51,6 +63,13 @@ class _Run:
     exit_code: Optional[int]
     text: str
     timed_out: bool
+
+
+def _diagnostic(level: int, code: str, phase: str, *, exit_code: int | None = None,
+                timed_out: bool = False) -> None:
+    log.log(level, "%s phase=%s exit_code=%s timed_out=%s", code, phase, exit_code, timed_out,
+            extra={"diagnostic_code": code, "verifier_phase": phase,
+                   "exit_code": exit_code, "timed_out": timed_out})
 
 
 # ---------------------------------------------------------------- chữ ký lỗi
@@ -86,11 +105,6 @@ def error_signature(text: str) -> str:
     return hashlib.sha1("\n".join(lines).encode("utf-8")).hexdigest()
 
 
-def _tail(text: str, n: int = TAIL_LINES) -> str:
-    lines = [l[:MAX_LINE_CHARS] for l in text.splitlines()[-n:]]
-    return "\n".join(lines)
-
-
 # ------------------------------------------------------------------ Verifier
 class Verifier:
     def __init__(
@@ -114,21 +128,18 @@ class Verifier:
             t0 = time.monotonic()
             try:
                 result = self._verify_unlocked(commit)
-            except Exception as e:  # noqa: BLE001 - biên an toàn cuối cùng
-                log.exception("lỗi nội bộ trong verifier")
-                result = self._error("internal", f"Lỗi nội bộ của verifier: {type(e).__name__}: {e}")
+            except Exception:  # noqa: BLE001 - biên an toàn cuối cùng
+                _diagnostic(logging.ERROR, "verifier_internal_error", "internal")
+                result = self._error("internal", "verifier_internal_error")
             result.duration_sec = round(time.monotonic() - t0, 2)
             return result
 
     # -- các bước
     def _verify_unlocked(self, commit: str) -> VerifyResult:
         if not isinstance(commit, str) or not COMMIT_RE.fullmatch(commit):
-            shown = repr(commit)[:80] if isinstance(commit, str) else type(commit).__name__
-            return self._error(
-                "commit", f"commit không hợp lệ: {shown} (cần 7 đến 40 ký tự hex thường)"
-            )
+            return self._error("commit", "commit_invalid")
         if not self.test_cmd:
-            return self._error("config", "TEST_CMD chưa được cấu hình")
+            return self._error("config", "test_command_missing")
 
         parent = tempfile.mkdtemp(prefix="supervisor-wt-", dir=self.work_root)
         wt = os.path.join(parent, "wt")
@@ -141,52 +152,58 @@ class Verifier:
         # git fetch: lỗi không chặn nếu commit đã có sẵn trong repo
         fetch = self._git(["fetch", "--quiet"])
         if fetch.exit_code != 0:
-            log.warning("git fetch lỗi (mã %s): %s", fetch.exit_code, _tail(fetch.text, 5))
+            _diagnostic(logging.WARNING, "git_fetch_failed", "git",
+                        exit_code=fetch.exit_code, timed_out=fetch.timed_out)
 
         rp = self._git(["rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"])
         sha = rp.text.strip()
-        if rp.exit_code != 0 or not COMMIT_RE.fullmatch(sha):
-            detail = f" (git fetch cũng lỗi: {_tail(fetch.text, 3)})" if fetch.exit_code != 0 else ""
-            return self._error("git", f"không tìm thấy commit {commit} trong repo; đã push lên remote chưa?{detail}")
+        if rp.exit_code != 0 or rp.timed_out or not re.fullmatch(r"[0-9a-f]{40}", sha):
+            return self._error("git", "git_resolve_failed", run=rp, requested_commit=commit)
 
         add = self._git(["worktree", "add", "--detach", wt, sha])
-        if add.exit_code != 0:
-            return self._error("git", f"git worktree add lỗi: {_tail(add.text, 5)}")
+        if add.exit_code != 0 or add.timed_out:
+            return self._error("git", "git_worktree_add_failed", run=add)
+
+        # Snapshot task input before executing repository programs. Their
+        # stdout, stderr or file writes cannot become task instructions.
+        tasks = self._read_committed_tasks(sha, wt)
 
         env = {k: v for k, v in os.environ.items() if k not in _SECRET_ENV}
-        last_ok_text = ""
         for phase, cmd in (("build", self.build_cmd), ("test", self.test_cmd)):
             if not cmd:
                 continue
             try:
                 args = split_command(cmd)
-            except ValueError as e:
-                return self._error("config", f"{phase.upper()}_CMD không hợp lệ: {e}")
+            except ValueError:
+                return self._error("config", "command_invalid")
             if not args:
                 continue
             run = self._run(args, wt, self.timeout_sec, env)
             if run.timed_out or run.exit_code != 0:
-                text = run.text
+                code = f"{phase}_timeout" if run.timed_out else f"{phase}_failed"
+                # Keep the historical repeat signature without disclosing its input.
+                signature_input = run.text
                 if run.timed_out:
-                    text += f"\n[verifier] bước {phase} vượt quá {self.timeout_sec}s, đã bị dừng"
+                    signature_input += f"\n[verifier] bước {phase} vượt quá {self.timeout_sec}s, đã bị dừng"
                 return VerifyResult(
                     status="fail", phase=phase, exit_code=run.exit_code, timed_out=run.timed_out,
-                    log_tail=_tail(text), signature=error_signature(text), resolved_commit=sha,
+                    signature=error_signature(signature_input), resolved_commit=sha,
+                    diagnostic_code=code,
                 )
-            last_ok_text = run.text
+        if tasks is None:
+            return self._error("tasks", "tasks_unavailable", sha)
+        return VerifyResult(status="pass", phase="test", exit_code=0, resolved_commit=sha, tasks_md=tasks)
 
+    def _read_committed_tasks(self, sha: str, wt: str) -> Optional[str]:
         if os.name == "nt" and not os.path.islink(os.path.join(wt, "TASKS.md")):
             # Git without core.symlinks checks out link targets as plain text.
             entry = self._git(["ls-tree", sha, "--", "TASKS.md"])
             if entry.exit_code != 0 or entry.timed_out or entry.text.startswith("120000 "):
-                return self._error("tasks", "Không thể kiểm chứng TASKS.md trong commit", sha)
-        tasks = self._read_tasks(wt)
-        if tasks is None:
-            return self._error("tasks", "TASKS.md không có (hoặc không đọc được) trong commit", sha)
-        return VerifyResult(
-            status="pass", phase="test", exit_code=0, log_tail=_tail(last_ok_text),
-            resolved_commit=sha, tasks_md=tasks,
-        )
+                return None
+        try:
+            return self._read_tasks(wt)
+        except OSError:
+            return None
 
     @staticmethod
     def _read_tasks(wt: str) -> Optional[str]:
@@ -201,10 +218,15 @@ class Verifier:
             return f.read()
 
     @staticmethod
-    def _error(phase: str, message: str, sha: Optional[str] = None) -> VerifyResult:
+    def _error(phase: str, code: str, sha: Optional[str] = None, *,
+               run: _Run | None = None, requested_commit: str | None = None) -> VerifyResult:
+        signature_input = code
+        if requested_commit is not None and COMMIT_RE.fullmatch(requested_commit):
+            signature_input = f"{code}\n{requested_commit}"
         return VerifyResult(
-            status="error", phase=phase, log_tail=message,
-            signature=error_signature(message), resolved_commit=sha,
+            status="error", phase=phase, diagnostic_code=code,
+            signature=error_signature(signature_input), resolved_commit=sha,
+            exit_code=run.exit_code if run else None, timed_out=run.timed_out if run else False,
         )
 
     # -- chạy tiến trình
@@ -221,8 +243,8 @@ class Verifier:
                     stdout=out, stderr=subprocess.STDOUT, shell=False,
                     start_new_session=os.name != "nt",
                 )
-            except OSError as e:
-                return _Run(127, f"Không chạy được lệnh {args[0]!r}: {e}", False)
+            except OSError:
+                return _Run(127, "", False)
             timed_out = False
             try:
                 code: Optional[int] = proc.wait(timeout=timeout)
@@ -259,15 +281,18 @@ class Verifier:
                     return
             except (OSError, subprocess.TimeoutExpired):
                 pass
-        log.warning("Không xác nhận được đã dừng toàn bộ cây tiến trình Windows")
+        _diagnostic(logging.WARNING, "windows_process_tree_stop_unconfirmed", "timeout", timed_out=True)
         proc.kill()
 
     # -- dọn dẹp (luôn chạy, không ném lỗi)
     def _cleanup(self, parent: str, wt: str) -> None:
         try:
-            self._git(["worktree", "remove", "--force", wt])
+            result = self._git(["worktree", "remove", "--force", wt])
+            if result.exit_code != 0 or result.timed_out:
+                _diagnostic(logging.WARNING, "worktree_remove_failed", "git",
+                            exit_code=result.exit_code, timed_out=result.timed_out)
         except Exception:  # noqa: BLE001
-            log.exception("worktree remove lỗi")
+            _diagnostic(logging.ERROR, "worktree_remove_error", "git")
         shutil.rmtree(parent, ignore_errors=True)
         if os.path.exists(parent):  # file chỉ đọc do build tạo ra
             for root, dirs, files in os.walk(parent):
@@ -278,6 +303,9 @@ class Verifier:
                         pass
             shutil.rmtree(parent, ignore_errors=True)
         try:
-            self._git(["worktree", "prune"])
+            result = self._git(["worktree", "prune"])
+            if result.exit_code != 0 or result.timed_out:
+                _diagnostic(logging.WARNING, "worktree_prune_failed", "git",
+                            exit_code=result.exit_code, timed_out=result.timed_out)
         except Exception:  # noqa: BLE001
-            log.exception("worktree prune lỗi")
+            _diagnostic(logging.ERROR, "worktree_prune_error", "git")

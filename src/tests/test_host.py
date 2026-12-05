@@ -26,8 +26,10 @@ def _init(base, host, port):
 
 
 @pytest.fixture(scope="module")
-def wildcard_server():
-    with start_server(Config(token=TOKEN, host="0.0.0.0", port=0)) as (base, port):
+def wildcard_server(tmp_path_factory):
+    data_dir = tmp_path_factory.mktemp("wildcard-server-data")
+    with start_server(Config(token=TOKEN, host="0.0.0.0", port=0,
+                             data_dir=str(data_dir))) as (base, port):
         yield base, port
 
 
@@ -37,8 +39,9 @@ def test_bind_all_accepts_tailnet_hosts(wildcard_server, host):
     assert _init(base, host, port).status_code == 200
 
 
-def test_loopback_bind_blocks_foreign_host():
-    with start_server(Config(token=TOKEN, host="127.0.0.1", port=0)) as (base, port):
+def test_loopback_bind_blocks_foreign_host(tmp_path):
+    with start_server(Config(token=TOKEN, host="127.0.0.1", port=0,
+                             data_dir=str(tmp_path))) as (base, port):
         assert _init(base, "127.0.0.1", port).status_code == 200
         assert _init(base, "linux.tailnet.ts.net", port).status_code == 421
         assert _init(base, "100.101.102.103", port).status_code == 421

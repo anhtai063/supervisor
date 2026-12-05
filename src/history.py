@@ -1,41 +1,80 @@
-"""Ghi mỗi vòng một dòng JSON vào history.jsonl (append-only)."""
+"""Allowlisted history fields shared by live rounds and legacy import."""
 from __future__ import annotations
 
-import json
-import os
-import threading
-from collections import deque
-from datetime import datetime, timezone
+import math
+import re
+
+VERDICTS = {"continue", "blocked", "done"}
+RULES = {"stop", "self_reported", "max_rounds", "repeat_error", "fix_failure", "next_task", "all_done"}
+SOURCES = {"hard_rule", "hard_rule_fallback", "llm"}
+STATUSES = {"pass", "fail", "error", "skipped"}
+PHASES = {"build", "test", "commit", "git", "tasks", "config", "internal"}
+FALLBACKS = {"llm_config", "daily_strong_budget", "invalid_json", "timeout", "http_error",
+             "network_error", "local_io", "rejected_verdict", "unsafe_instruction",
+             "irrelevant_or_empty_instruction"}
+_OID = re.compile(r"[0-9a-f]{7,40}")
+_SIGNATURE = re.compile(r"[0-9a-f]{40}")
 
 
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+def code(value, allowed):
+    return value if isinstance(value, str) and value in allowed else None
 
 
-class History:
-    def __init__(self, path: str):
-        self.path = path
-        self._lock = threading.Lock()
+def oid(value):
+    return value if isinstance(value, str) and _OID.fullmatch(value) else None
 
-    def append(self, record: dict) -> None:
-        line = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
-        with self._lock:
-            os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
-            with open(self.path, "a", encoding="utf-8") as f:
-                f.write(line + "\n")
-                f.flush()
 
-    def recent(self, limit: int = 5) -> list[dict]:
-        records = deque(maxlen=limit)
-        try:
-            with self._lock, open(self.path, encoding="utf-8") as f:
-                for line in f:
-                    try:
-                        record = json.loads(line)
-                    except ValueError:
-                        continue
-                    if isinstance(record, dict):
-                        records.append(record)
-        except OSError:
-            pass
-        return list(records)
+def signature(value):
+    return value if isinstance(value, str) and _SIGNATURE.fullmatch(value) else None
+
+
+def count(value):
+    return value if type(value) is int and 0 <= value <= 2**63 - 1 else None
+
+
+def safe_history(record: dict) -> dict:
+    verifier = record["verifier"]
+    verdict = record["verdict"]
+    rule = record["rule"]
+    source = record["source"]
+    status = verifier["status"]
+    resolved = oid(verifier.get("resolved_commit"))
+    requested = oid(record.get("commit"))
+    if verdict == "blocked":
+        instruction = "Dừng làm việc và báo người dùng."
+    elif verdict == "done":
+        instruction = "Kết thúc lượt và báo hoàn thành."
+    elif source == "llm" and not record.get("fallback_reason"):
+        instruction = "Tiếp tục theo chỉ thị đã trả trong MCP."
+    elif rule == "fix_failure":
+        instruction = "Sửa lỗi kiểm chứng rồi gửi báo cáo mới."
+    else:
+        instruction = "Tiếp tục task kế tiếp rồi gửi báo cáo."
+    safe = {
+        "ts": record["ts"], "session": record["session"], "round": record["round"],
+        "commit": requested if resolved and requested and resolved.startswith(requested) else None,
+        "verifier": {"status": status},
+        "verdict": verdict, "rule": rule, "source": source, "final_instruction": instruction,
+    }
+    if status != "skipped":
+        exit_code = verifier.get("exit_code")
+        duration = verifier.get("duration_sec")
+        safe["verifier"].update(
+            phase=code(verifier.get("phase"), PHASES),
+            exit_code=exit_code if type(exit_code) is int and -(2**31) <= exit_code < 2**32 else None,
+            timed_out=verifier.get("timed_out") is True,
+            signature=signature(verifier.get("signature")),
+            duration_sec=duration if type(duration) in (int, float) and 0 <= duration <= 10**9
+            and math.isfinite(duration) else None,
+            resolved_commit=resolved,
+        )
+    for field, allowed in (("fallback_reason", FALLBACKS), ("llm_verdict", VERDICTS),
+                           ("overruled_by", RULES)):
+        if (value := code(record.get(field), allowed)) is not None:
+            safe[field] = value
+    if isinstance(usage := record.get("usage"), dict):
+        values = {key: value for key in ("prompt_tokens", "completion_tokens")
+                  if (value := count(usage.get(key))) is not None}
+        if values:
+            safe["usage"] = values
+    return safe

@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from config import Config
+from storage import DB_NAME, Storage
 
 CHECK_PY = '''\
 import os, sys, time
@@ -96,9 +97,6 @@ class Sandbox:
         return Config(**base)
 
     def history(self) -> list[dict]:
-        import json
-        path = os.path.join(self.data, "history.jsonl")
-        if not os.path.exists(path):
+        if not os.path.exists(os.path.join(self.data, DB_NAME)):
             return []
-        with open(path, encoding="utf-8") as f:
-            return [json.loads(l) for l in f if l.strip()]
+        return Storage(self.data).recent(limit=-1)

@@ -57,9 +57,7 @@ def messages(cfg: Config, summary: str, test_output: str, result: VerifyResult,
         system += "\n" + block("tasks", mask(tasks_md, cfg)[:12000])
     tasks = parse_tasks(tasks_md)
     done = sum(task.done for task in tasks)
-    log = f"status={result.status}, phase={result.phase}, exit_code={result.exit_code}\n"
-    # Mask trước khi cắt để không gửi một phần của secret ở ranh giới.
-    log += mask(result.log_tail, cfg)[-3000:]
+    diagnostic = "\n".join(f"{key}={value}" for key, value in result.diagnostic().items())
     history = [
         {key: record.get(key) for key in ("session", "round", "verdict", "rule", "source")}
         for record in recent
@@ -67,7 +65,7 @@ def messages(cfg: Config, summary: str, test_output: str, result: VerifyResult,
     task = next((task.text for task in tasks if not task.done), "")
     user = "\n".join((
         block("report", mask(summary, cfg)[:6000] + "\n" + mask(test_output, cfg)[-3000:]),
-        block("log", log),
+        block("verifier_diagnostic", diagnostic),
         block("history", json.dumps(history, ensure_ascii=False)),
         f"Task đã xong {done}, còn {len(tasks) - done}.",
         block("task", task),

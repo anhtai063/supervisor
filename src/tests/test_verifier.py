@@ -1,4 +1,3 @@
-import json
 import os
 import sys
 import threading
@@ -7,7 +6,7 @@ import time
 import pytest
 
 from tests.gitrepo import Sandbox, command, git
-from verifier import VerifyResult, Verifier
+from verifier import VerifyResult, Verifier, error_signature
 
 
 @pytest.fixture
@@ -31,7 +30,7 @@ def test_pass(sb):
     assert r.status == "pass" and r.exit_code == 0
     assert r.resolved_commit == sha
     assert "- [ ] task A" in r.tasks_md
-    assert "running tests" in r.log_tail
+    assert r.log_tail == ""
     assert os.path.exists(sb.marker)
     assert_clean(sb)
 
@@ -45,8 +44,8 @@ def test_test_fail_reports_exit_code_and_tail(sb):
     sha = sb.commit({"FAIL": "boom here"})
     r = make_verifier(sb).verify(sha)
     assert (r.status, r.phase, r.exit_code, r.timed_out) == ("fail", "test", 3, False)
-    assert "boom here" in r.log_tail
-    assert r.signature
+    assert r.diagnostic_code == "test_failed" and "boom here" not in r.log_tail
+    assert r.signature == error_signature("running tests\nTOKEN=<unset>\nboom here\n")
     assert_clean(sb)
 
 
@@ -54,7 +53,7 @@ def test_build_fail_skips_tests(sb):
     sha = sb.commit({"BUILD_FAIL": "no compile"})
     r = make_verifier(sb).verify(sha)
     assert (r.status, r.phase, r.exit_code) == ("fail", "build", 2)
-    assert "no compile" in r.log_tail
+    assert r.diagnostic_code == "build_failed" and "no compile" not in r.log_tail
     assert not os.path.exists(sb.marker), "test không được chạy khi build fail"
     assert_clean(sb)
 
@@ -71,7 +70,7 @@ def test_timeout_kills_and_cleans(sb):
     r = make_verifier(sb, test_timeout_sec=1).verify(sha)
     assert time.monotonic() - t0 < 15
     assert (r.status, r.phase, r.timed_out, r.exit_code) == ("fail", "test", True, None)
-    assert "vượt quá 1s" in r.log_tail
+    assert r.diagnostic_code == "test_timeout"
     assert_clean(sb)
 
 
@@ -88,7 +87,7 @@ def test_worktree_cleaned_when_run_raises(sb, monkeypatch):
     monkeypatch.setattr(v, "_run", boom)
     r = v.verify(sha)
     assert (r.status, r.phase) == ("error", "internal")
-    assert "nổ giữa chừng" in r.log_tail
+    assert r.diagnostic_code == "verifier_internal_error" and "nổ giữa chừng" not in r.log_tail
     assert_clean(sb)
 
 
@@ -129,7 +128,7 @@ def test_unpushed_commit_not_found(sb):
     subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "local"], cwd=sb.dev, check=True)
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=sb.dev, capture_output=True, text=True).stdout.strip()
     r = make_verifier(sb).verify(sha)
-    assert r.status == "error" and "push" in r.log_tail
+    assert r.status == "error" and r.diagnostic_code == "git_resolve_failed"
 
 
 def test_fetch_failure_is_not_fatal_if_commit_is_local(sb):
@@ -173,21 +172,19 @@ def test_argv_roundtrip_and_utf8_tasks(sb):
             "", "literal && echo injected; $(echo injected) | %TEMP%"]
     sha = sb.commit({
         "TASKS.md": "# Tasks\n- [ ] kiểm chứng tiếng Việt\n",
-        "argv.py": "import json, sys\nprint(json.dumps(sys.argv[1:]))\n",
+        "argv.py": f"import sys\nassert sys.argv[1:] == {args!r}\n",
     })
     result = make_verifier(sb, test_cmd=command(sys.executable, "argv.py", *args)).verify(sha)
     assert result.status == "pass"
-    assert json.loads(result.log_tail) == args
     assert result.tasks_md == "# Tasks\n- [ ] kiểm chứng tiếng Việt\n"
 
 
 def test_secrets_not_leaked_to_test_process(sb, monkeypatch):
     monkeypatch.setenv("SUPERVISOR_TOKEN", "super-secret")
     monkeypatch.setenv("LLM_KEY", "llm-secret")
-    sha = sb.commit({"FAIL": "x"})  # fail để thấy log
-    r = make_verifier(sb).verify(sha)
-    assert "super-secret" not in r.log_tail and "llm-secret" not in r.log_tail
-    assert "TOKEN=<unset>" in r.log_tail
+    sha = sb.commit({"secrets.py": "import os\nassert not {'SUPERVISOR_TOKEN', 'LLM_KEY'} & os.environ.keys()\n"})
+    r = make_verifier(sb, test_cmd=command(sys.executable, "secrets.py")).verify(sha)
+    assert r.status == "pass" and r.log_tail == ""
 
 
 def test_only_one_verification_at_a_time(sb, monkeypatch):

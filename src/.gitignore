@@ -5,3 +5,6 @@ __pycache__/
 history.jsonl
 state.json
 state.json.tmp
+supervisor.sqlite3
+supervisor.sqlite3-journal
+history.export.jsonl

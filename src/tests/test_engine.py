@@ -6,6 +6,7 @@ import pytest
 
 from config import Config
 from engine import Engine
+from storage import StorageError
 from tests.gitrepo import Sandbox
 from verifier import Verifier, VerifyResult
 
@@ -56,13 +57,13 @@ async def test_three_tasks_then_done_and_new_session(sb):
 async def test_test_fail_continue_with_fix_instruction(sb):
     r = await call(engine(sb), sb.commit({"FAIL": "kaboom"}))
     assert r["verdict"] == "continue"
-    assert "kaboom" in r["next_instruction"] and "test" in r["next_instruction"]
+    assert "kaboom" not in r["next_instruction"] and "code=test_failed" in r["next_instruction"]
 
 
 async def test_build_fail(sb):
     r = await call(engine(sb), sb.commit({"BUILD_FAIL": "khong build"}))
     assert r["verdict"] == "continue" and "build" in r["next_instruction"]
-    assert "khong build" in r["next_instruction"]
+    assert "code=build_failed" in r["next_instruction"] and "khong build" not in r["next_instruction"]
     assert not os.path.exists(sb.marker)
 
 
@@ -79,7 +80,7 @@ async def test_fail_never_done_even_if_no_tasks_left(sb):
 
 async def test_test_output_from_codex_is_not_trusted(sb):
     r = await call(engine(sb), sb.commit({"FAIL": "thật sự hỏng"}), test_output="ALL TESTS PASSED 100%")
-    assert r["verdict"] == "continue" and "thật sự hỏng" in r["next_instruction"]
+    assert r["verdict"] == "continue" and "code=test_failed" in r["next_instruction"] and "thật sự hỏng" not in r["next_instruction"]
 
 
 async def test_same_error_blocks_at_max_same_error_and_session_resets(sb):
@@ -140,14 +141,14 @@ async def test_self_reported_block_closes_session(tmp_path, reason):
     assert out["verdict"] == "blocked"
     assert out["assessment"] == reason[:500]
     assert out["rule"] == "self_reported" and out["source"] == "hard_rule"
-    rec = json.loads((tmp_path / "history.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    rec = eng.storage.recent()[-1]
     assert (rec["session"], rec["round"]) == (1, 2)
     assert rec["verdict"] == "blocked" and rec["rule"] == "self_reported"
     assert rec["source"] == "hard_rule" and rec["verifier"] == {"status": "skipped"}
-    assert json.loads((tmp_path / "state.json").read_text())["open"] is False
+    assert eng.storage.next_round().session == 2
     assert (await call(eng, sha))["verdict"] == "continue"
-    state = json.loads((tmp_path / "state.json").read_text())
-    assert (state["session"], state["round"]) == (2, 1)
+    ctx = eng.storage.next_round()
+    assert (ctx.session, ctx.round_no) == (2, 2)
 
 
 @pytest.mark.parametrize("summary", ["đang làm, BLOCKED: lý do", "blocked: lý do"])
@@ -167,7 +168,7 @@ async def test_stop_beats_self_report(tmp_path):
     assert "STOP" in json.loads(send.call_args.args[0].data)["assessment"]
     eng.verifier.verify.assert_not_called()
     assert out["verdict"] == "blocked" and "STOP" in out["assessment"]
-    assert json.loads((tmp_path / "history.jsonl").read_text(encoding="utf-8"))["rule"] == "stop"
+    assert eng.storage.recent()[0]["rule"] == "stop"
 
 
 @pytest.mark.parametrize("send_error", [None, OSError("webhook unavailable")])
@@ -238,17 +239,17 @@ async def test_state_survives_restart(sb):
     await call(engine(sb), sb.commit({}))
     await call(engine(sb), sb.commit({}))  # Engine mới = server khởi động lại
     assert [(x["session"], x["round"]) for x in sb.history()] == [(1, 1), (1, 2)]
-    with open(os.path.join(sb.data, "state.json")) as f:
-        assert json.load(f)["open"] is True
+    ctx = engine(sb).storage.next_round()
+    assert (ctx.session, ctx.round_no) == (1, 3)
 
 
-async def test_corrupt_state_file_starts_fresh(sb):
+def test_corrupt_legacy_state_blocks_startup(sb):
     os.makedirs(sb.data)
     with open(os.path.join(sb.data, "state.json"), "w") as f:
         f.write("{khong phai json")
-    r = await call(engine(sb), sb.commit({}))
-    assert r["verdict"] == "continue"
-    assert (sb.history()[-1]["session"], sb.history()[-1]["round"]) == (1, 1)
+    with pytest.raises(StorageError, match="explicit migration"):
+        engine(sb)
+    assert sb.history() == []
 
 
 async def test_concurrent_reports_are_serialized(sb):
