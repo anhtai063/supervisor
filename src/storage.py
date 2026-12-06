@@ -8,6 +8,7 @@ import re
 import shutil
 import sqlite3
 import stat
+import time
 from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -20,7 +21,7 @@ from task_manifest import ManifestError, TaskEvidence, TaskManifest, WorkflowTas
 
 DB_NAME = "supervisor.sqlite3"
 LEGACY_NAMES = ("state.json", "history.jsonl")
-VERSION = 8
+VERSION = 9
 BUSY_MS = 1000
 # Normalize checkout line endings so the same migration has the same checksum on both hosts.
 _MIGRATION_DIR = Path(__file__).with_name("migrations")
@@ -28,7 +29,7 @@ _MIGRATIONS = tuple((_MIGRATION_DIR / name).read_text(encoding="utf-8")
                     for name in ("001_r1.sql", "002_cutover_guard.sql", "003_request_registry.sql",
                                  "004_execution_queue.sql", "005_notification_outbox.sql",
                                  "006_task_manifest.sql", "007_coverage_evidence.sql",
-                                 "008_llm_attempt_ledger.sql"))
+                                 "008_llm_attempt_ledger.sql", "009_decision_queue.sql"))
 _CHECKSUMS = [(version, hashlib.sha256(sql.encode("utf-8")).hexdigest())
               for version, sql in enumerate(_MIGRATIONS, 1)]
 _R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
@@ -41,7 +42,7 @@ _LLM_OUTCOME_CATEGORIES = {
 _REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 for _version, _added in enumerate((
     {"requests"}, {"request_queue"}, {"notification_outbox"}, {"task_manifests", "manifest_tasks"},
-    {"coverage_evidence"}, {"llm_attempts"},
+    {"coverage_evidence"}, {"llm_attempts"}, {"decision_queue"},
 ), start=3):
     _TABLES[_version] = _TABLES[_version - 1] | _added
 
@@ -64,6 +65,10 @@ def utc_now() -> str:
 
 def utc_day() -> str:
     return datetime.now(timezone.utc).date().isoformat()
+
+
+def _epoch_ms() -> int:
+    return time.time_ns() // 1_000_000
 
 
 def publish_new(staged: Path, destination: Path) -> None:
@@ -579,9 +584,80 @@ class Storage:
                     "UPDATE llm_attempts SET outcome=CASE outcome WHEN 'reserved' THEN 'not_sent' ELSE 'unknown' END, "
                     "finished_at=? WHERE outcome IN ('reserved', 'dispatching')", (utc_now(),),
                 )
+                db.execute(
+                    "UPDATE decision_queue SET state=CASE WHEN expires_ms<=? THEN 'expired' ELSE 'ambiguous' END "
+                    "WHERE state='pending'", (_epoch_ms(),),
+                )
                 db.commit()
         except sqlite3.Error:
             raise StorageError("startup request reconciliation was not confirmed") from None
+
+    def enqueue_decision(self, workflow_id: int, key: str, provider: str, timeout_ms: int,
+                         *, request_id: str | None = None) -> str:
+        if not _REQUEST_ID.fullmatch(key) or type(timeout_ms) is not int or not 1 <= timeout_ms <= 300_000:
+            raise StorageError("invalid decision reservation")
+        decision_id = uuid4().hex
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                now = _epoch_ms()
+                db.execute(
+                    "INSERT INTO decision_queue(decision_id, workflow_id, request_id, idempotency_key, provider, "
+                    "state, created_ms, expires_ms) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?) "
+                    "ON CONFLICT(workflow_id, idempotency_key) DO NOTHING",
+                    (decision_id, workflow_id, request_id, key, provider, now, now + timeout_ms),
+                )
+                row = db.execute(
+                    "SELECT decision_id, provider, request_id FROM decision_queue "
+                    "WHERE workflow_id=? AND idempotency_key=?", (workflow_id, key),
+                ).fetchone()
+                if (row["provider"], row["request_id"]) != (provider, request_id):
+                    raise StorageError("decision idempotency conflict")
+                db.commit()
+                return row["decision_id"]
+        except sqlite3.Error:
+            raise StorageError("decision reservation was not confirmed") from None
+
+    def decision_status(self, workflow_id: int, decision_id: str) -> dict | None:
+        with self._read() as db:
+            row = db.execute(
+                "SELECT decision_id, provider, state, expires_ms, action FROM decision_queue "
+                "WHERE workflow_id=? AND decision_id=?", (workflow_id, decision_id),
+            ).fetchone()
+        if row is None:
+            return None
+        result = dict(row)
+        if result["state"] == "pending" and result["expires_ms"] <= _epoch_ms():
+            result["state"] = "expired"
+        return result
+
+    def submit_decision(self, workflow_id: int, decision_id: str, provider: str,
+                        submission_id: str, action: str) -> None:
+        if not _REQUEST_ID.fullmatch(submission_id):
+            raise StorageError("invalid decision submission ID")
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute(
+                    "SELECT state, expires_ms, submission_id, action FROM decision_queue "
+                    "WHERE workflow_id=? AND decision_id=? AND provider=?",
+                    (workflow_id, decision_id, provider),
+                ).fetchone()
+                if row is None:
+                    raise StorageError("unknown decision correlation")
+                if row["state"] == "decided":
+                    if (row["submission_id"], row["action"]) == (submission_id, action):
+                        return
+                    raise StorageError("decision already settled")
+                if row["state"] != "pending" or row["expires_ms"] <= _epoch_ms():
+                    raise StorageError("decision is no longer pending")
+                db.execute(
+                    "UPDATE decision_queue SET state='decided', submission_id=?, action=? WHERE decision_id=?",
+                    (submission_id, action, decision_id),
+                )
+                db.commit()
+        except sqlite3.Error:
+            raise StorageError("decision submission was not confirmed") from None
 
     def pending_notifications(self, destination_digest: str) -> list[str]:
         with self._read() as db:
