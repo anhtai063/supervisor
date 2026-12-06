@@ -20,6 +20,9 @@ from typing import Optional
 
 from command_args import split_command
 
+if os.name == "nt":
+    from windows_job import launch as launch_windows
+
 log = logging.getLogger("supervisor.verifier")
 
 COMMIT_RE = re.compile(r"[0-9a-f]{7,40}")  # dùng fullmatch (tránh $ khớp trước '\n')
@@ -237,52 +240,35 @@ class Verifier:
     def _run(self, args: list[str], cwd: Optional[str], timeout: float, env: dict) -> _Run:
         """Chạy args (không shell), gộp stdout+stderr vào file tạm, chỉ đọc phần đuôi."""
         with tempfile.TemporaryFile() as out:
-            try:
-                proc = subprocess.Popen(
-                    args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                    stdout=out, stderr=subprocess.STDOUT, shell=False,
-                    start_new_session=os.name != "nt",
-                )
-            except OSError:
-                return _Run(127, "", False)
             timed_out = False
             try:
-                code: Optional[int] = proc.wait(timeout=timeout)
+                if os.name == "nt":
+                    with launch_windows(args, cwd=cwd, env=env, out=out) as proc:
+                        code = proc.wait(timeout=timeout)
+                else:
+                    with subprocess.Popen(
+                        args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                        stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+                    ) as proc:
+                        try:
+                            code = proc.wait(timeout=timeout)
+                        except subprocess.TimeoutExpired:
+                            try:
+                                os.killpg(proc.pid, signal.SIGKILL)
+                            except ProcessLookupError:
+                                pass
+                            raise
+            except OSError:
+                return _Run(127, "", False)
             except subprocess.TimeoutExpired:
                 timed_out = True
                 code = None
-                try:
-                    if os.name == "nt":
-                        self._kill_windows_tree(proc)
-                    else:
-                        os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                proc.wait()
             size = out.seek(0, os.SEEK_END)
             out.seek(max(0, size - _TAIL_BYTES))
             text = out.read().decode("utf-8", errors="replace")
             if size > _TAIL_BYTES:
                 text = text.split("\n", 1)[-1]  # bỏ dòng đầu có thể bị cắt dở
             return _Run(code, text, timed_out)
-
-    @staticmethod
-    def _kill_windows_tree(proc: subprocess.Popen) -> None:
-        system_root = os.environ.get("SystemRoot")
-        if system_root and os.path.isabs(system_root):
-            taskkill = os.path.join(system_root, "System32", "taskkill.exe")
-            try:
-                result = subprocess.run(
-                    [taskkill, "/PID", str(proc.pid), "/T", "/F"],
-                    shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL, timeout=5, check=False,
-                )
-                if result.returncode == 0:
-                    return
-            except (OSError, subprocess.TimeoutExpired):
-                pass
-        _diagnostic(logging.WARNING, "windows_process_tree_stop_unconfirmed", "timeout", timed_out=True)
-        proc.kill()
 
     # -- dọn dẹp (luôn chạy, không ném lỗi)
     def _cleanup(self, parent: str, wt: str) -> None:

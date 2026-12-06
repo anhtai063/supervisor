@@ -13,6 +13,7 @@ from starlette.routing import Mount
 from auth import BearerAuthMiddleware
 from config import Config
 from engine import Engine
+from runtime_owner import runtime_owner
 
 log = logging.getLogger("supervisor")
 
@@ -68,8 +69,15 @@ def build_app(config: Config):
 
     @asynccontextmanager
     async def lifespan(app):
-        async with legacy.router.lifespan_context(legacy), v2.router.lifespan_context(v2):
-            yield
+        with runtime_owner(engine.storage.path.parent):
+            # No authorization is inferred from the presence of a queued
+            # request. A new authenticated call can claim never-started work.
+            await asyncio.to_thread(engine.storage.reconcile_startup)
+            try:
+                async with legacy.router.lifespan_context(legacy), v2.router.lifespan_context(v2):
+                    yield
+            finally:
+                await engine.drain()
 
     app = Starlette(routes=[Mount("/v2", app=v2), Mount("", app=legacy)], lifespan=lifespan)
     return BearerAuthMiddleware(app, config.token)

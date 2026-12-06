@@ -1,4 +1,5 @@
 # Local Supervisor runtime data
+.supervisor-runtime.lock
 history.jsonl
 state.json
 state.json.tmp

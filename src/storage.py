@@ -440,6 +440,19 @@ class Storage:
         except sqlite3.Error:
             raise StorageError("request reconciliation was not confirmed") from None
 
+    def reconcile_startup(self) -> None:
+        """Run only while holding the exclusive service runtime lock."""
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("UPDATE request_queue SET owner=NULL, fence=fence+1 WHERE owner IS NOT NULL")
+                db.execute(
+                    "UPDATE requests SET state='reconcile', updated_at=? WHERE state='running'", (utc_now(),),
+                )
+                db.commit()
+        except sqlite3.Error:
+            raise StorageError("startup request reconciliation was not confirmed") from None
+
     @staticmethod
     def _commit(db: sqlite3.Connection) -> None:
         db.commit()

@@ -30,6 +30,7 @@ class Engine:
         self.storage = Storage(config.data_dir)
         self.worker_id = uuid4().hex
         self._lock = asyncio.Lock()  # tuần tự hóa cả vòng (state + verify)
+        self._executions: set[asyncio.Task[str]] = set()
 
     def _stop_exists(self) -> bool:
         return bool(self.cfg.repo_path) and os.path.exists(os.path.join(self.cfg.repo_path, "STOP"))
@@ -47,6 +48,25 @@ class Engine:
         payload = json.dumps([summary, commit, test_output], separators=(",", ":")).encode()
         fingerprint = hashlib.sha256(payload).hexdigest()
         executable = (commit if COMMIT_RE.fullmatch(commit) else "", summary.strip().startswith(_BLOCKED_PREFIX))
+        execution = asyncio.create_task(
+            self._execute_report(request_id, fingerprint, executable, summary, test_output),
+        )
+        self._executions.add(execution)
+        execution.add_done_callback(self._execution_finished)
+        return await asyncio.shield(execution)
+
+    def _execution_finished(self, execution: asyncio.Task[str]) -> None:
+        self._executions.discard(execution)
+        if not execution.cancelled():
+            # Consume exceptions when the client disconnected before delivery.
+            execution.exception()
+
+    async def drain(self) -> None:
+        if self._executions:
+            await asyncio.gather(*(asyncio.shield(task) for task in self._executions), return_exceptions=True)
+
+    async def _execute_report(self, request_id: str, fingerprint: str, executable: tuple[str, bool],
+                              summary: str, test_output: str) -> str:
         async with self._lock:
             request = await asyncio.to_thread(
                 self.storage.register_request, request_id, fingerprint, executable=executable,
@@ -58,8 +78,14 @@ class Engine:
             if claim is None:
                 raise StorageError("request execution is unconfirmed; reconcile before retrying")
             blocked_reason = "Client reported a blocker." if claim.self_blocked else None
-            response, task = await self._round(claim.commit_oid, blocked_reason, summary, test_output, claim=claim)
-        await self._notify_report(response, task, commit)
+            try:
+                response, task = await self._round(claim.commit_oid, blocked_reason, summary, test_output, claim=claim)
+            except Exception:
+                # If the durable commit already happened, the fence is gone
+                # and this is a no-op. Ambiguous work is never re-executed.
+                await asyncio.to_thread(self.storage.reconcile_claim, claim)
+                raise
+        await self._notify_report(response, task, claim.commit_oid)
         return json.dumps(response, ensure_ascii=False)
 
     async def _run_report(self, summary: str, commit: str, test_output: str) -> tuple[dict[str, str], str]:
