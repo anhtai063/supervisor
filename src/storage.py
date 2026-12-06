@@ -43,6 +43,10 @@ class RequestConflict(StorageError):
     """The request ID is already bound to a different fingerprint."""
 
 
+class _AuthorityChanged(StorageError):
+    """The named SQLite artifacts changed during startup validation."""
+
+
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -148,7 +152,7 @@ def _file_identity(path: Path) -> tuple | None:
         return None
     if not stat.S_ISREG(info.st_mode):
         raise StorageError("unsupported SQLite authority artifact")
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_nlink
 
 
 def _authority_artifacts(path: Path) -> tuple:
@@ -233,7 +237,7 @@ def _preflight_authority(path: Path, artifacts: tuple) -> int:
 def _check_idle_authority(path: Path, artifacts: tuple) -> None:
     def check_identity() -> None:
         if _authority_artifacts(path) != artifacts:
-            raise StorageError("SQLite authority artifacts changed during preflight")
+            raise _AuthorityChanged("SQLite authority artifacts changed during preflight")
 
     check_identity()
     with closing(_open_sqlite(path, "rw")) as db:
@@ -248,6 +252,21 @@ def _check_idle_authority(path: Path, artifacts: tuple) -> None:
         # A lock probe performs no data writes or journal removal.
         check_identity()
         db.rollback()
+
+
+def _preflight_published_authority(path: Path, artifacts: tuple) -> int:
+    try:
+        return _preflight_authority(path, artifacts)
+    except _AuthorityChanged:
+        current = _authority_artifacts(path)
+        before, after = artifacts[0], current[0]
+        # POSIX publication briefly leaves both the staged and published
+        # names linked to one inode. Revalidate from scratch after staging
+        # cleanup changes ctime and nlink, without accepting a replacement.
+        if (before is None or after is None or before[:4] != after[:4] or
+                (before[-1], after[-1]) != (2, 1) or artifacts[1] is not None or current[1] is not None):
+            raise
+        return _preflight_authority(path, current)
 
 
 def _initialize_new(root: Path, authority: Path) -> None:
@@ -304,7 +323,7 @@ class Storage:
                     raise StorageError("legacy files require explicit migration")
                 _initialize_new(root, self.path)
                 artifacts = _authority_artifacts(self.path)
-            if _preflight_authority(self.path, artifacts) < VERSION:
+            if _preflight_published_authority(self.path, artifacts) < VERSION:
                 with closing(connect(self.path)) as db:
                     db.execute("BEGIN IMMEDIATE")
                     previous = _validate_authority(db, root)

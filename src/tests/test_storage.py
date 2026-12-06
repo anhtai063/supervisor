@@ -127,6 +127,22 @@ def test_competing_initializers_keep_winning_authority(tmp_path, monkeypatch):
     assert restarted.recent() == first.recent() and not restarted.reserve_strong_call(1)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX publication uses a staging hardlink")
+def test_startup_revalidates_after_staging_hardlink_is_removed(tmp_path, monkeypatch):
+    first = Storage(tmp_path)
+    staged = tmp_path / "staged"
+    staged.hardlink_to(first.path)
+    check_idle = storage._check_idle_authority
+
+    def unlink_during_preflight(path, artifacts):
+        staged.unlink(missing_ok=True)
+        check_idle(path, artifacts)
+
+    monkeypatch.setattr(storage, "_check_idle_authority", unlink_during_preflight)
+    restarted = Storage(tmp_path)
+    assert restarted.next_round() == first.next_round()
+
+
 @pytest.mark.parametrize("contents", [b"", b"unrecognized database"])
 def test_unknown_authority_is_preserved(tmp_path, contents):
     authority = tmp_path / DB_NAME
