@@ -103,7 +103,7 @@ Chi tiết cutover, tương thích và recovery nằm trong [runbook R1](deploy/
 - **DEC-R1-004 · Positive Backup Confirmation.** Archive format 2 bổ sung manifest có snapshot identity và ledger receipt độc lập trong mỗi snapshot. Ledger được dựng rỗng trong staging, đồng bộ và publish cùng snapshot. Chỉ chốt receipt sau tất cả checkpoint đồng bộ publication. Dùng SQLite rollback DELETE với synchronous EXTRA cho riêng receipt. Restore/prune kiểm metadata, positive row và snapshot bytes. Không suy ra eligibility từ sự vắng mặt của marker hay sự tồn tại của ledger file. Giữ nguyên schema v2 của authority.
 - **Legacy và recovery.** Kiểm mọi legacy record theo hard-rule và đường LLM thực tế của commit `344506ea42c10f9265c3448ca45a4f67e2e974cc`, gồm repeat transitions. Authority khởi động bằng probe read-only. Với journal hot, xác minh clone có cùng DB/journal và provenance v2, rồi kiểm lại identity/digest trước khi cho SQLite recover source trong ranh giới một active owner và ACL thư mục.
 
-[Runbook R1](deploy/R1_STORAGE_RUNBOOK.md) · [R1.3 report](../R1_SECOND_REMEDIATION_REPORT.md)
+[Runbook R1](deploy/R1_STORAGE_RUNBOOK.md) · [R1.3 report](https://github.com/anhtai063/supervisor/blob/f838648cc1ae5eba37294b58aad0e8512e023fd2/R1_SECOND_REMEDIATION_REPORT.md)
 
 ## R1.7 — Technical acceptance và roadmap
 
@@ -111,8 +111,8 @@ Chi tiết cutover, tương thích và recovery nằm trong [runbook R1](deploy/
 |---|---|
 | DEC-R1-005 | R1 technical acceptance **ACCEPTED** dựa trên R1.6. R1 production readiness **PENDING**. R1 deployment **NOT AUTHORIZED**. |
 | DEC-R1-006 | Phê duyệt một local commit R1 sau final regression và kiểm tra staged inventory. Push và deployment cần phê duyệt riêng. |
-| DEC-R1-007 | Audit Evidence Preservation Exception. Giữ nguyên bytes R1_INDEPENDENT_REVIEW.md (SHA-256 8f88f89d2ee4cd77cefdbeb8adbedf0d577928f732c291a8618632ed4d6204c9). Chỉ chấp thuận trailing whitespace tại dòng 11 trong staged whitespace check. |
+| DEC-R1-007 | Audit Evidence Preservation Exception. Giữ nguyên bytes [R1_INDEPENDENT_REVIEW.md](https://github.com/anhtai063/supervisor/blob/f838648cc1ae5eba37294b58aad0e8512e023fd2/R1_INDEPENDENT_REVIEW.md) (SHA-256 8f88f89d2ee4cd77cefdbeb8adbedf0d577928f732c291a8618632ed4d6204c9). Chỉ chấp thuận trailing whitespace tại dòng 11 trong staged whitespace check. |
 | DEC-ROADMAP-001 | Supervisor Dogfooding Pilot **APPROVED AFTER DEPLOYMENT GATES**. Chạy sau deployment được phê duyệt và MCP smoke đạt. |
 | DEC-ROADMAP-002 | Phê duyệt định hướng Supervisor-assisted development cho R2–R6, theo approval và acceptance của từng Wave. R2 implementation **BLOCKED UNTIL DOGFOODING GATE**. |
 
-[Xem hồ sơ nghiệm thu R1](../R1_ACCEPTANCE_REPORT.md).
+[Xem hồ sơ nghiệm thu R1](https://github.com/anhtai063/supervisor/blob/f838648cc1ae5eba37294b58aad0e8512e023fd2/R1_ACCEPTANCE_REPORT.md).

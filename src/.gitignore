@@ -1,10 +1,9 @@
-.env
-.venv/
-__pycache__/
-.pytest_cache/
+# Local Supervisor runtime data
 history.jsonl
 state.json
 state.json.tmp
 supervisor.sqlite3
 supervisor.sqlite3-journal
+supervisor.sqlite3-wal
+supervisor.sqlite3-shm
 history.export.jsonl
