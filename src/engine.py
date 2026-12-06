@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -12,7 +13,7 @@ from urllib.request import Request, urlopen
 import rules
 import llm
 from config import Config
-from storage import Storage, utc_now
+from storage import Storage, StorageError, utc_now
 from verifier import COMMIT_RE, VerifyResult, Verifier
 
 log = logging.getLogger("supervisor.engine")
@@ -32,12 +33,40 @@ class Engine:
         return bool(self.cfg.repo_path) and os.path.exists(os.path.join(self.cfg.repo_path, "STOP"))
 
     async def report_and_wait(self, summary: str, commit: str, test_output: str = "") -> str:
+        async with self._lock:
+            response, task = await self._run_report(summary, commit, test_output)
+        await self._notify_report(response, task, commit)
+        return json.dumps(response, ensure_ascii=False)
+
+    async def report_and_wait_v2(self, request_id: str, summary: str, commit: str,
+                                 test_output: str = "") -> str:
+        # JSON framing prevents field-boundary collisions. Persist only the
+        # digest and the approved response fields, never the submitted payload.
+        payload = json.dumps([summary, commit, test_output], separators=(",", ":")).encode()
+        fingerprint = hashlib.sha256(payload).hexdigest()
+        async with self._lock:
+            request = await asyncio.to_thread(self.storage.register_request, request_id, fingerprint)
+            if request.state == "finalized":
+                assert request.response_json is not None
+                return request.response_json
+            claimed = await asyncio.to_thread(
+                self.storage.transition_request, request_id, "registered", "running",
+            )
+            if not claimed:
+                raise StorageError("request execution is unconfirmed; reconcile before retrying")
+            response, task = await self._run_report(summary, commit, test_output, request_id=request_id)
+        await self._notify_report(response, task, commit)
+        return json.dumps(response, ensure_ascii=False)
+
+    async def _run_report(self, summary: str, commit: str, test_output: str, *,
+                          request_id: str | None = None) -> tuple[dict[str, str], str]:
         summary = summary.strip()
         blocked_reason = None
         if summary.startswith(_BLOCKED_PREFIX):
             blocked_reason = summary[len(_BLOCKED_PREFIX):].strip()[:500]
-        async with self._lock:
-            response, task = await self._round(commit, blocked_reason, summary, test_output)
+        return await self._round(commit, blocked_reason, summary, test_output, request_id=request_id)
+
+    async def _notify_report(self, response: dict[str, str], task: str, commit: str) -> None:
         if response["verdict"] in {"blocked", "done"} and self.cfg.notify_url:
             payload = {
                 **{key: value for key, value in response.items() if key != "next_instruction"},
@@ -46,10 +75,9 @@ class Engine:
                 "commit": self._hide_llm_key(commit) if COMMIT_RE.fullmatch(commit) else "",
             }
             await asyncio.to_thread(self._notify, payload)
-        return json.dumps(response, ensure_ascii=False)
 
     async def _round(self, commit: str, blocked_reason: str | None, summary: str,
-                     test_output: str) -> tuple[dict[str, str], str]:
+                     test_output: str, *, request_id: str | None = None) -> tuple[dict[str, str], str]:
         cfg = self.cfg
         ctx = await asyncio.to_thread(self.storage.next_round)
         stop = self._stop_exists()
@@ -67,6 +95,7 @@ class Engine:
             prev_signature=ctx.prev_signature, prev_same_count=ctx.prev_same_count,
             blocked_reason=blocked_reason,
         )
+        hard_decision = d
         metadata = {"source": "hard_rule"}
         tasks_md = (result.tasks_md or "") if result else ""
         if d.verdict == "continue" and result and (cfg.llm_url or cfg.llm_key):
@@ -81,8 +110,22 @@ class Engine:
         for key in ("assessment", "next_instruction"):
             response[key] = self._hide_llm_key(response[key])
         record = self._history_record(ctx, commit, result, d, metadata)
-        await asyncio.to_thread(self.storage.finalize, ctx, d.last_signature,
-                                d.same_count, record)
+        if request_id is None:
+            await asyncio.to_thread(self.storage.finalize, ctx, d.last_signature, d.same_count, record)
+        else:
+            if d.rule == "self_reported":
+                response["assessment"] = "Client reported a blocker."
+            elif metadata["source"] == "llm":
+                if d.verdict == "blocked":
+                    response["assessment"] = "Review blocked the request."
+                    response["next_instruction"] = rules._HALT
+                else:
+                    response["assessment"] = hard_decision.assessment
+                    response["next_instruction"] = hard_decision.next_instruction
+            for key in ("assessment", "next_instruction"):
+                response[key] = llm.mask(response[key], cfg)
+            await asyncio.to_thread(self.storage.finalize, ctx, d.last_signature, d.same_count,
+                                    record, request_id=request_id, response=response)
         if not tasks_md and cfg.notify_url and d.verdict in {"blocked", "done"}:
             tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
         task = rules.next_task(tasks_md)

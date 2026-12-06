@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 
 import uvicorn
 from mcp.server.fastmcp import FastMCP
+from starlette.applications import Starlette
+from starlette.routing import Mount
 
 from auth import BearerAuthMiddleware
 from config import Config
@@ -51,9 +54,25 @@ def build_mcp(config: Config, engine: Engine | None = None) -> FastMCP:
 
 
 def build_app(config: Config):
-    """ASGI app đã bọc xác thực. Endpoint MCP: /mcp"""
-    mcp = build_mcp(config)
-    return BearerAuthMiddleware(mcp.streamable_http_app(), config.token)
+    """Authenticated MCP v1 at /mcp and v2 at /v2/mcp."""
+    engine = Engine(config)
+    legacy = build_mcp(config, engine).streamable_http_app()
+    v2_mcp = FastMCP("supervisor-v2", host=config.host, port=config.port)
+
+    @v2_mcp.tool()
+    async def report_and_wait(request_id: str, summary: str, commit: str, test_output: str = "") -> str:
+        """Report a commit with a workflow-unique request ID. Reuse the ID only for identical payloads."""
+        return await engine.report_and_wait_v2(request_id, summary, commit, test_output)
+
+    v2 = v2_mcp.streamable_http_app()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        async with legacy.router.lifespan_context(legacy), v2.router.lifespan_context(v2):
+            yield
+
+    app = Starlette(routes=[Mount("/v2", app=v2), Mount("", app=legacy)], lifespan=lifespan)
+    return BearerAuthMiddleware(app, config.token)
 
 
 def main() -> None:

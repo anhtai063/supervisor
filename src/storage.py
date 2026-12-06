@@ -353,6 +353,8 @@ class Storage:
                     "SELECT fingerprint, state, response_json FROM requests WHERE workflow_id=1 AND request_id=?",
                     (request_id,),
                 ).fetchone()
+                # Finalized rows retain both the replay result and the ID
+                # reservation for the lifetime of the workflow.
                 if row["fingerprint"] != fingerprint:
                     raise RequestConflict("request ID already has a different payload")
                 db.commit()
