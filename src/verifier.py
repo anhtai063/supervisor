@@ -33,7 +33,7 @@ _TAIL_BYTES = 256 * 1024
 _MAX_TASKS_BYTES = 1_000_000
 GIT_TIMEOUT_SEC = 120
 # Bí mật của chính Supervisor, không cho lọt vào môi trường chạy build/test.
-_SECRET_ENV = ("SUPERVISOR_TOKEN", "LLM_KEY", "NOTIFY_URL")
+_SECRET_ENV = ("SUPERVISOR_TOKEN", "LLM_KEY", "NOTIFY_URL", "SUPERVISOR_DECISION_API_KEY")
 
 
 @dataclass

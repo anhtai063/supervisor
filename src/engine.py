@@ -311,14 +311,19 @@ class Engine:
                 provider = select_provider(cfg.decision_mode)
             if provider is None:
                 raise llm.LLMError("provider_unavailable")
-            if not cfg.llm_url or not cfg.llm_key:
+            if cfg.decision_mode == "external_api" and not (
+                cfg.decision_api_url and cfg.decision_api_key and cfg.decision_api_model
+            ):
+                raise llm.LLMError("provider_unavailable")
+            if cfg.decision_mode == "internal_llm" and (not cfg.llm_url or not cfg.llm_key):
                 raise llm.LLMError("llm_config")
             recent = await asyncio.to_thread(self.storage.recent)
             prompt = llm.messages(cfg, summary, test_output, result, recent, tasks_md)
             for attempt in (1, 2):
                 attempt_id = await asyncio.to_thread(
                     self.storage.reserve_llm_attempt, cfg.daily_strong_budget, round_token, request_id,
-                    attempt, retry_parent, "strong" if cfg.llm_model_strong == "strong" else "unknown",
+                    attempt, retry_parent,
+                    "strong" if cfg.decision_mode == "internal_llm" and cfg.llm_model_strong == "strong" else "unknown",
                     llm.PROMPT_VERSION, rules.FILTER_VERSION,
                 )
                 if attempt_id is None:
@@ -417,6 +422,6 @@ class Engine:
 
     def _history_oid(self, value):
         if value and not any(secret and secret in value for secret in
-                             (self.cfg.llm_key, self.cfg.token, self.cfg.notify_url)):
+                             (self.cfg.llm_key, self.cfg.token, self.cfg.notify_url, self.cfg.decision_api_key)):
             return value
         return None

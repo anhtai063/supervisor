@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -44,12 +45,26 @@ class Config:
     daily_strong_budget: int = 100
     coverage_mode: str = "observe"
     decision_mode: str = "internal_llm"
+    decision_api_url: str = ""
+    decision_api_key: str = ""
+    decision_api_model: str = ""
 
     def __post_init__(self) -> None:
         if self.coverage_mode not in {"observe", "enforce"}:
             raise RuntimeError("SUPERVISOR_COVERAGE_MODE must be observe or enforce")
         if self.decision_mode not in DECISION_MODES:
             raise RuntimeError("SUPERVISOR_DECISION_MODE must be internal_llm, external_api, or external_mcp")
+        if self.decision_mode == "external_api" and self.decision_api_url:
+            try:
+                endpoint = urlsplit(self.decision_api_url)
+                allowed = endpoint.scheme == "https" or (
+                    endpoint.scheme == "http" and endpoint.hostname in {"127.0.0.1", "::1", "localhost"}
+                )
+                if (not allowed or not endpoint.hostname or endpoint.username or endpoint.password or
+                        endpoint.query or endpoint.fragment):
+                    raise ValueError
+            except ValueError:
+                raise RuntimeError("invalid SUPERVISOR_DECISION_API_URL") from None
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -78,6 +93,9 @@ class Config:
             daily_strong_budget=_int_env("DAILY_STRONG_BUDGET", 100, minimum=0),
             coverage_mode=os.environ.get("SUPERVISOR_COVERAGE_MODE", "observe").strip(),
             decision_mode=os.environ.get("SUPERVISOR_DECISION_MODE", "internal_llm").strip(),
+            decision_api_url=os.environ.get("SUPERVISOR_DECISION_API_URL", "").strip(),
+            decision_api_key=os.environ.get("SUPERVISOR_DECISION_API_KEY", "").strip(),
+            decision_api_model=os.environ.get("SUPERVISOR_DECISION_API_MODEL", "").strip(),
         )
 
     def validate_for_verifier(self) -> None:

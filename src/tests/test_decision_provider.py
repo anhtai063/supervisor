@@ -6,6 +6,8 @@ import pytest
 from config import Config
 from engine import Engine
 from llm import Reply
+from llm_metrics import metrics
+from tests.test_r6_acceptance import serve_gateway
 from verifier import VerifyResult
 
 
@@ -62,7 +64,9 @@ async def test_single_selected_provider_timeout_keeps_hard_rule(tmp_path, monkey
     provider = Mock()
     provider.propose = AsyncMock(side_effect=TimeoutError)
     config = Config(token="fixture", data_dir=str(tmp_path), llm_url="https://fixture.invalid",
-                    llm_key="fixture-key", decision_mode="external_api")
+                    llm_key="fixture-key", decision_mode="external_api",
+                    decision_api_url="https://provider.invalid", decision_api_key="external-key",
+                    decision_api_model="fixture-model")
     verifier = Mock()
     verifier.verify.return_value = VerifyResult("pass", tasks_md="- [ ] fixture")
     engine = Engine(config, verifier, decision_provider=provider)
@@ -70,3 +74,21 @@ async def test_single_selected_provider_timeout_keeps_hard_rule(tmp_path, monkey
     assert engine.storage.recent()[-1]["fallback_reason"] == "timeout"
     internal.assert_not_called()
     provider.propose.assert_awaited_once()
+
+
+async def test_external_api_loopback_uses_its_own_config_and_ledger(tmp_path, monkeypatch):
+    internal = Mock(side_effect=AssertionError("internal provider was not selected"))
+    monkeypatch.setattr("llm.complete", internal)
+    with serve_gateway() as (url, posts):
+        config = Config(token="fixture", data_dir=str(tmp_path), decision_mode="external_api",
+                        decision_api_url=url, decision_api_key="fixture-api-secret", decision_api_model="api-model")
+        verifier = Mock()
+        verifier.verify.return_value = VerifyResult("pass", tasks_md="- [ ] fixture")
+        engine = Engine(config, verifier)
+        answer = json.loads(await engine.report_and_wait("fixture", "a" * 40))
+    assert answer["verdict"] == "continue"
+    assert posts == [("/chat/completions", "api-model")] * 2
+    assert engine.storage.recent()[-1]["usage"] == {"prompt_tokens": 14, "completion_tokens": 6}
+    assert sum(row["charged"] for row in metrics(tmp_path)["utc_budget"].values()) == 2
+    assert b"fixture-api-secret" not in engine.storage.path.read_bytes()
+    internal.assert_not_called()

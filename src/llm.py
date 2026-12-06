@@ -24,7 +24,8 @@ _SECRET = re.compile(
 
 
 def mask(text: str, cfg: Config) -> str:
-    for secret in sorted((cfg.llm_key, cfg.token, cfg.notify_url), key=len, reverse=True):
+    for secret in sorted((cfg.llm_key, cfg.token, cfg.notify_url, cfg.decision_api_key, cfg.decision_api_url),
+                         key=len, reverse=True):
         if secret:
             text = text.replace(secret, "[REDACTED]")
     return _SECRET.sub("[REDACTED]", text)
@@ -103,13 +104,17 @@ def complete(cfg: Config, prompt: list[dict[str, str]]) -> Reply:
         data = response.json()
     except (ValueError, RecursionError):
         return Reply("", None, {})
+    return parse_reply(data, cfg)
+
+
+def parse_reply(data: object, cfg: Config) -> Reply:
     if not isinstance(data, dict):
         return Reply("", None, {})
     model = data.get("model")
     usage = data.get("usage")
     usage = {
         key: usage[key] for key in ("prompt_tokens", "completion_tokens")
-        if isinstance(usage, dict) and type(usage.get(key)) is int and usage[key] >= 0
+        if isinstance(usage, dict) and type(usage.get(key)) is int and 0 <= usage[key] <= 2**63-1
     }
     try:
         content = data["choices"][0]["message"]["content"]
