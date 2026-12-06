@@ -5,7 +5,8 @@ import math
 import re
 
 VERDICTS = {"continue", "blocked", "done"}
-RULES = {"stop", "self_reported", "max_rounds", "repeat_error", "fix_failure", "next_task", "all_done"}
+RULES = {"stop", "self_reported", "max_rounds", "repeat_error", "fix_failure", "next_task", "all_done",
+         "coverage_gap", "coverage_invalid"}
 SOURCES = {"hard_rule", "hard_rule_fallback", "llm"}
 STATUSES = {"pass", "fail", "error", "skipped"}
 PHASES = {"build", "test", "commit", "git", "tasks", "config", "internal"}

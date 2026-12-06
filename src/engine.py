@@ -15,7 +15,7 @@ import rules
 import llm
 from config import Config
 from storage import ExecutionClaim, Storage, StorageError, utc_now
-from task_manifest import ManifestError, TaskEvidence, TaskSelection
+from task_manifest import ManifestError, TaskEvidence, TaskManifest, TaskSelection
 from verifier import COMMIT_RE, VerifyResult, Verifier
 
 log = logging.getLogger("supervisor.engine")
@@ -144,12 +144,12 @@ class Engine:
 
         result: VerifyResult | None = None
         evidence = None
+        manifest = None
         if rules.needs_verification(
             stop=stop, round_no=ctx.round_no, max_rounds=cfg.max_rounds,
             blocked_reason=blocked_reason,
         ):
             task = None
-            manifest = None
             if selection is not None:
                 manifest = await asyncio.to_thread(self.storage.approved_manifest, 1)
                 if manifest is None:
@@ -168,10 +168,28 @@ class Engine:
             prev_signature=ctx.prev_signature, prev_same_count=ctx.prev_same_count,
             blocked_reason=blocked_reason,
         )
+        coverage_scope = None
+        if d.rule == "all_done" and claim is not None and cfg.coverage_mode == "enforce":
+            try:
+                if manifest is None:
+                    manifest = await asyncio.to_thread(self.storage.approved_manifest, 1)
+                if (manifest is None or result is None or result.resolved_commit != commit or
+                        result.phase != "test" or result.exit_code != 0 or result.timed_out):
+                    raise ManifestError("completion requires a canonical SHA and approved manifest")
+                coverage_scope = (manifest.revision, manifest.digest)
+                missing = await asyncio.to_thread(self._missing_coverage, manifest, commit, evidence)
+                if missing:
+                    d = replace(d, verdict="continue", rule="coverage_gap",
+                                assessment="Missing PASS evidence for: " + ", ".join(missing),
+                                next_instruction="Report the original completion commit for each missing task.")
+            except ManifestError:
+                d = replace(d, verdict="blocked", rule="coverage_invalid",
+                            assessment="Cannot establish coverage for the approved manifest and commit.",
+                            next_instruction=rules._HALT)
         hard_decision = d
         metadata = {"source": "hard_rule"}
         tasks_md = (result.tasks_md or "") if result else ""
-        if d.verdict == "continue" and result and (cfg.llm_url or cfg.llm_key):
+        if d.verdict == "continue" and d.rule != "coverage_gap" and result and (cfg.llm_url or cfg.llm_key):
             if not tasks_md:
                 tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
             d, metadata = await self._refine(d, result, summary, test_output, tasks_md)
@@ -220,9 +238,21 @@ class Engine:
         write_id = await asyncio.to_thread(
             self.storage.finalize, ctx, d.last_signature, d.same_count, record,
             request_id=claim.request_id if claim else None, response=response if claim else None,
-            claim=claim, notification=notice, evidence=evidence,
+            claim=claim, notification=notice, evidence=evidence, coverage_scope=coverage_scope,
         )
         return response, (write_id, cfg.notify_url, live_payload) if notice is not None else None
+
+    def _missing_coverage(self, manifest: TaskManifest, commit: str, evidence: TaskEvidence | None) -> list[str]:
+        markers = self.verifier.coverage_snapshot(manifest, commit)
+        required = {(task.task_id, task.revision) for task in manifest.tasks if task.required}
+        profile = self.verifier.coverage_profile()
+        if evidence is not None:
+            required.discard((evidence.task_id, evidence.task_revision))
+        for task_id, revision, sha in self.storage.evidence_commits(1, manifest.revision, profile):
+            marker = (task_id, revision)
+            if marker in required and marker in markers and self.verifier.marker_on_lineage(sha, commit, marker):
+                required.remove(marker)
+        return sorted(task_id for task_id, _ in required)
 
     def _hide_llm_key(self, text: str) -> str:
         return text.replace(self.cfg.llm_key, "[REDACTED]") if self.cfg.llm_key else text

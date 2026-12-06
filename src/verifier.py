@@ -68,6 +68,7 @@ class _Run:
     exit_code: Optional[int]
     text: str
     timed_out: bool
+    truncated: bool = False
 
 
 def _diagnostic(level: int, code: str, phase: str, *, exit_code: int | None = None,
@@ -129,7 +130,7 @@ class Verifier:
 
     def _coverage_git(self, args: list[str], error: str) -> str:
         result = self._git(args)
-        if result.exit_code != 0 or result.timed_out:
+        if result.exit_code != 0 or result.timed_out or result.truncated:
             raise ManifestError(error)
         return result.text.rstrip("\r\n")
 
@@ -189,6 +190,26 @@ class Verifier:
     def coverage_profile(self) -> str:
         settings = ["direct-marker-v1", self.build_cmd, self.test_cmd, self.timeout_sec]
         return hashlib.sha256(json.dumps(settings, separators=(",", ":")).encode()).hexdigest()
+
+    def marker_on_lineage(self, commit: str, candidate: str, marker: tuple[str, int]) -> bool:
+        if not FULL_OID.fullmatch(commit) or not FULL_OID.fullmatch(candidate):
+            raise ManifestError("invalid evidence commit SHA")
+        ancestry = self._git(["merge-base", "--is-ancestor", commit, candidate])
+        if ancestry.exit_code == 1 and not ancestry.timed_out:
+            return False
+        if ancestry.exit_code != 0 or ancestry.timed_out:
+            raise ManifestError("cannot verify evidence lineage")
+        changes = self._coverage_git(
+            ["log", "--format=%H", f"{commit}..{candidate}", "--", "TASK_COMPLETIONS.md"],
+            "cannot verify completion marker continuity",
+        )
+        for sha in changes.splitlines():
+            if not FULL_OID.fullmatch(sha):
+                raise ManifestError("invalid completion marker history")
+            blob = self._coverage_blob(sha, "TASK_COMPLETIONS.md")
+            if blob is None or marker not in parse_markers(blob):
+                return False
+        return True
 
     def verify(self, commit: str) -> VerifyResult:
         """Không bao giờ ném ngoại lệ: mọi lỗi thành VerifyResult(status="error")."""
@@ -333,7 +354,7 @@ class Verifier:
             text = out.read().decode("utf-8", errors="replace")
             if size > _TAIL_BYTES:
                 text = text.split("\n", 1)[-1]  # bỏ dòng đầu có thể bị cắt dở
-            return _Run(code, text, timed_out)
+            return _Run(code, text, timed_out, size > _TAIL_BYTES)
 
     # -- dọn dẹp (luôn chạy, không ném lỗi)
     def _cleanup(self, parent: str, wt: str) -> None:

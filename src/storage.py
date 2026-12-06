@@ -428,6 +428,14 @@ class Storage:
                 raise StorageError("approved manifest digest mismatch")
             return manifest
 
+    def evidence_commits(self, workflow_id: int, revision: int, profile: str) -> list[tuple[str, int, str]]:
+        with self._read() as db:
+            return [tuple(row) for row in db.execute(
+                "SELECT task_id, task_revision, commit_oid FROM coverage_evidence "
+                "WHERE workflow_id=? AND manifest_revision=? AND verification_profile=?",
+                (workflow_id, revision, profile),
+            )]
+
     def register_request(self, request_id: str, fingerprint: str, *,
                          executable: tuple[str, bool] | None = None) -> RequestRecord:
         if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id):
@@ -589,7 +597,7 @@ class Storage:
                  record: dict, *, request_id: str | None = None,
                  response: dict[str, str] | None = None, claim: ExecutionClaim | None = None,
                  notification: tuple[str, dict[str, str]] | None = None,
-                 evidence: TaskEvidence | None = None) -> str:
+                 evidence: TaskEvidence | None = None, coverage_scope: tuple[int, str] | None = None) -> str:
         write_id = uuid4().hex
         record = safe_history(record)
         if (record["session"], record["round"]) != (ctx.session, ctx.round_no):
@@ -631,12 +639,16 @@ class Storage:
                     if cursor.rowcount != 1:
                         raise StorageError("request is not running")
                 self._write_session(db, ctx, safe_signature(signature), same_count, verdict == "continue")
-                if evidence is not None:
+                expected_manifest = (
+                    (evidence.manifest_revision, evidence.manifest_digest) if evidence is not None else coverage_scope
+                )
+                if expected_manifest is not None:
                     active = db.execute(
                         "SELECT revision, digest FROM task_manifests WHERE workflow_id=1 ORDER BY revision DESC LIMIT 1",
                     ).fetchone()
-                    if active is None or tuple(active) != (evidence.manifest_revision, evidence.manifest_digest):
+                    if active is None or tuple(active) != expected_manifest:
                         raise StorageError("approved manifest changed during verification")
+                if evidence is not None:
                     db.execute(
                         "INSERT INTO coverage_evidence VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?) "
                         "ON CONFLICT(workflow_id, manifest_revision, task_id, task_revision, commit_oid, "

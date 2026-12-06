@@ -40,6 +40,7 @@ class Config:
     llm_key: str = ""
     llm_model_strong: str = "strong"
     daily_strong_budget: int = 100
+    coverage_mode: str = "observe"
 
     @classmethod
     def from_env(cls) -> "Config":
