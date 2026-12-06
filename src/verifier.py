@@ -6,6 +6,7 @@ vài lệnh git cố định. Không bao giờ tin test_output do Codex gửi.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import re
@@ -184,6 +185,10 @@ class Verifier:
         if previous - markers or markers - previous != {(task.task_id, task.revision)}:
             raise ManifestError("commit must introduce exactly one direct marker for the selected task")
         return task
+
+    def coverage_profile(self) -> str:
+        settings = ["direct-marker-v1", self.build_cmd, self.test_cmd, self.timeout_sec]
+        return hashlib.sha256(json.dumps(settings, separators=(",", ":")).encode()).hexdigest()
 
     def verify(self, commit: str) -> VerifyResult:
         """Không bao giờ ném ngoại lệ: mọi lỗi thành VerifyResult(status="error")."""

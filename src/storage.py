@@ -16,18 +16,18 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from history import safe_history, signature as safe_signature
-from task_manifest import ManifestError, TaskManifest, WorkflowTask, parse_manifest
+from task_manifest import ManifestError, TaskEvidence, TaskManifest, WorkflowTask, parse_manifest
 
 DB_NAME = "supervisor.sqlite3"
 LEGACY_NAMES = ("state.json", "history.jsonl")
-VERSION = 6
+VERSION = 7
 BUSY_MS = 1000
 # Normalize checkout line endings so the same migration has the same checksum on both hosts.
 _MIGRATION_DIR = Path(__file__).with_name("migrations")
 _MIGRATIONS = tuple((_MIGRATION_DIR / name).read_text(encoding="utf-8")
                     for name in ("001_r1.sql", "002_cutover_guard.sql", "003_request_registry.sql",
                                  "004_execution_queue.sql", "005_notification_outbox.sql",
-                                 "006_task_manifest.sql"))
+                                 "006_task_manifest.sql", "007_coverage_evidence.sql"))
 _CHECKSUMS = [(version, hashlib.sha256(sql.encode("utf-8")).hexdigest())
               for version, sql in enumerate(_MIGRATIONS, 1)]
 _R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
@@ -35,6 +35,7 @@ _R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rou
 _TABLES = {2: _R1_TABLES}
 for _version, _added in enumerate((
     {"requests"}, {"request_queue"}, {"notification_outbox"}, {"task_manifests", "manifest_tasks"},
+    {"coverage_evidence"},
 ), start=3):
     _TABLES[_version] = _TABLES[_version - 1] | _added
 
@@ -587,7 +588,8 @@ class Storage:
     def finalize(self, ctx: RoundContext, signature: str | None, same_count: int,
                  record: dict, *, request_id: str | None = None,
                  response: dict[str, str] | None = None, claim: ExecutionClaim | None = None,
-                 notification: tuple[str, dict[str, str]] | None = None) -> str:
+                 notification: tuple[str, dict[str, str]] | None = None,
+                 evidence: TaskEvidence | None = None) -> str:
         write_id = uuid4().hex
         record = safe_history(record)
         if (record["session"], record["round"]) != (ctx.session, ctx.round_no):
@@ -595,6 +597,12 @@ class Storage:
         verdict = record["verdict"]
         if request_id is not None and (response is None or response.get("verdict") != verdict):
             raise StorageError("request response does not match round verdict")
+        if evidence is not None:
+            result = record["verifier"]
+            if (claim is None or result["status"] != "pass" or result.get("phase") != "test" or
+                    result.get("exit_code") != 0 or result.get("timed_out") or
+                    record["commit"] != evidence.commit_oid or result.get("resolved_commit") != evidence.commit_oid):
+                raise StorageError("coverage evidence requires matching v2 verifier PASS")
         payload = json.dumps(record, separators=(",", ":"), allow_nan=False)
         committing = False
         try:
@@ -623,6 +631,19 @@ class Storage:
                     if cursor.rowcount != 1:
                         raise StorageError("request is not running")
                 self._write_session(db, ctx, safe_signature(signature), same_count, verdict == "continue")
+                if evidence is not None:
+                    active = db.execute(
+                        "SELECT revision, digest FROM task_manifests WHERE workflow_id=1 ORDER BY revision DESC LIMIT 1",
+                    ).fetchone()
+                    if active is None or tuple(active) != (evidence.manifest_revision, evidence.manifest_digest):
+                        raise StorageError("approved manifest changed during verification")
+                    db.execute(
+                        "INSERT INTO coverage_evidence VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(workflow_id, manifest_revision, task_id, task_revision, commit_oid, "
+                        "verification_profile) DO NOTHING",
+                        (evidence.manifest_revision, evidence.task_id, evidence.task_revision, evidence.commit_oid,
+                         evidence.profile, ctx.session, ctx.round_no, utc_now()),
+                    )
                 if notification is not None:
                     destination_digest, notice = notification
                     db.execute(

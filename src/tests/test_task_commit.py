@@ -1,8 +1,10 @@
 import json
+import sqlite3
+from contextlib import closing
 
 import pytest
 
-from storage import Storage
+from storage import Storage, StorageError, connect
 from task_manifest import ManifestError, TaskSelection, parse_manifest
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, git
@@ -26,8 +28,9 @@ def pilot(tmp_path):
 
 
 async def test_scoped_mcp_report_validates_direct_marker_and_fingerprints_task(pilot):
-    sb, cfg, _, _, spec = pilot
-    Storage(cfg.data_dir).approve_manifest(1, spec)
+    sb, cfg, verifier, _, spec = pilot
+    store = Storage(cfg.data_dir)
+    store.approve_manifest(1, spec)
     commit = sb.commit({SPEC: spec, MARKERS: "# Task Completions\n- T01@1\n"})
     with start_server(cfg) as (base, _):
         async with mcp_session(base + "/v2") as session:
@@ -36,8 +39,54 @@ async def test_scoped_mcp_report_validates_direct_marker_and_fingerprints_task(p
             first = await session.call_tool("report_and_wait", report)
             assert not first.isError
             assert json.loads(first.content[0].text)["verdict"] == "continue"
+            replay = await session.call_tool("report_and_wait", report)
+            assert replay.content[0].text == first.content[0].text
             different_task = await session.call_tool("report_and_wait", {**report, "task_id": "T02"})
             assert different_task.isError and "different payload" in different_task.content[0].text
+    with closing(connect(store.path, "ro")) as db:
+        rows = db.execute(
+            "SELECT workflow_id, manifest_revision, task_id, task_revision, commit_oid, verification_profile, "
+            "requests.response_json FROM coverage_evidence JOIN requests USING(workflow_id, session_no, round_no)",
+        ).fetchall()
+        assert [tuple(row) for row in rows] == [
+            (1, 1, "T01", 1, commit, verifier.coverage_profile(), first.content[0].text),
+        ]
+    assert len(store.recent()) == 1
+
+
+@pytest.mark.parametrize("failure", ["test", "transaction"])
+async def test_failed_verification_or_transaction_never_creates_evidence(pilot, monkeypatch, failure):
+    from engine import Engine
+
+    sb, cfg, verifier, _, spec = pilot
+    engine = Engine(cfg, verifier)
+    store = engine.storage
+    store.approve_manifest(1, spec)
+    files = {SPEC: spec, MARKERS: "# Task Completions\n- T01@1\n"}
+    if failure == "test":
+        files["FAIL"] = "server test failed"
+    commit = sb.commit(files)
+
+    def report():
+        return engine.report_and_wait_v2("attempt", "done", commit, test_output="pretend PASS",
+                                         task_id="T01", manifest_revision=1)
+
+    if failure == "transaction":
+        def fail_commit(db):
+            assert db.execute("SELECT count(*) FROM coverage_evidence").fetchone()[0] == 1
+            raise sqlite3.OperationalError("synthetic transaction failure")
+
+        monkeypatch.setattr(store, "_commit", fail_commit)
+        with pytest.raises(StorageError, match="not confirmed durable"):
+            await report()
+    else:
+        assert json.loads(await report())["verdict"] == "continue"
+    with closing(connect(store.path, "ro")) as db:
+        assert db.execute("SELECT count(*) FROM coverage_evidence").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM rounds").fetchone()[0] == (failure == "test")
+        assert db.execute("SELECT state FROM requests").fetchone()[0] == (
+            "finalized" if failure == "test" else "reconcile"
+        )
 
 
 def test_rejects_wrong_revision_sha_inherited_and_multiple_markers(pilot):

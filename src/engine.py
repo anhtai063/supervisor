@@ -15,7 +15,7 @@ import rules
 import llm
 from config import Config
 from storage import ExecutionClaim, Storage, StorageError, utc_now
-from task_manifest import ManifestError, TaskSelection
+from task_manifest import ManifestError, TaskEvidence, TaskSelection
 from verifier import COMMIT_RE, VerifyResult, Verifier
 
 log = logging.getLogger("supervisor.engine")
@@ -143,16 +143,24 @@ class Engine:
         stop = self._stop_exists()
 
         result: VerifyResult | None = None
+        evidence = None
         if rules.needs_verification(
             stop=stop, round_no=ctx.round_no, max_rounds=cfg.max_rounds,
             blocked_reason=blocked_reason,
         ):
+            task = None
+            manifest = None
             if selection is not None:
                 manifest = await asyncio.to_thread(self.storage.approved_manifest, 1)
                 if manifest is None:
                     raise ManifestError("workflow has no approved task manifest")
-                await asyncio.to_thread(self.verifier.validate_task_commit, manifest, selection, commit)
+                task = await asyncio.to_thread(self.verifier.validate_task_commit, manifest, selection, commit)
             result = await asyncio.to_thread(self.verifier.verify, commit)
+            if (task is not None and manifest is not None and result.status == "pass" and
+                    result.phase == "test" and result.exit_code == 0 and not result.timed_out and
+                    result.resolved_commit == commit and self._history_oid(commit) == commit):
+                evidence = TaskEvidence(manifest.revision, manifest.digest, task.task_id, task.revision,
+                                        commit, self.verifier.coverage_profile())
 
         d = rules.decide(
             stop=stop, round_no=ctx.round_no, max_rounds=cfg.max_rounds,
@@ -212,7 +220,7 @@ class Engine:
         write_id = await asyncio.to_thread(
             self.storage.finalize, ctx, d.last_signature, d.same_count, record,
             request_id=claim.request_id if claim else None, response=response if claim else None,
-            claim=claim, notification=notice,
+            claim=claim, notification=notice, evidence=evidence,
         )
         return response, (write_id, cfg.notify_url, live_payload) if notice is not None else None
 

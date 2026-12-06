@@ -32,6 +32,16 @@ class TaskSelection:
 
 
 @dataclass(frozen=True)
+class TaskEvidence:
+    manifest_revision: int
+    manifest_digest: str
+    task_id: str
+    task_revision: int
+    commit_oid: str
+    profile: str
+
+
+@dataclass(frozen=True)
 class TaskManifest:
     revision: int
     baseline: str
