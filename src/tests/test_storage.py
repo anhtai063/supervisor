@@ -835,7 +835,7 @@ async def test_no_transaction_during_external_io_and_secret_sentinel(tmp_path, m
         return llm.Reply(json.dumps({"verdict": "blocked", "assessment": sentinel,
                                      "next_instruction": ""}), sentinel, {})
 
-    def notify(payload):
+    def notify(payload, *_):
         probe("webhook")
         assert engine.storage.recent()[-1]["verdict"] == "blocked"
 

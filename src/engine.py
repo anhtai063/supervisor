@@ -8,7 +8,7 @@ import logging
 import os
 from dataclasses import replace
 from http.client import HTTPException
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 import rules
@@ -19,6 +19,14 @@ from verifier import COMMIT_RE, VerifyResult, Verifier
 
 log = logging.getLogger("supervisor.engine")
 _BLOCKED_PREFIX = "BLOCKED:"
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urlopen = build_opener(_NoRedirect).open
 
 
 class Engine:
@@ -37,8 +45,9 @@ class Engine:
 
     async def report_and_wait(self, summary: str, commit: str, test_output: str = "") -> str:
         async with self._lock:
-            response, task = await self._run_report(summary, commit, test_output)
-        await self._notify_report(response, task, commit)
+            response, delivery = await self._run_report(summary, commit, test_output)
+        if delivery is not None:
+            await asyncio.to_thread(self._dispatch, *delivery)
         return json.dumps(response, ensure_ascii=False)
 
     async def report_and_wait_v2(self, request_id: str, summary: str, commit: str,
@@ -79,34 +88,46 @@ class Engine:
                 raise StorageError("request execution is unconfirmed; reconcile before retrying")
             blocked_reason = "Client reported a blocker." if claim.self_blocked else None
             try:
-                response, task = await self._round(claim.commit_oid, blocked_reason, summary, test_output, claim=claim)
+                response, delivery = await self._round(
+                    claim.commit_oid, blocked_reason, summary, test_output, claim=claim,
+                )
             except Exception:
                 # If the durable commit already happened, the fence is gone
                 # and this is a no-op. Ambiguous work is never re-executed.
                 await asyncio.to_thread(self.storage.reconcile_claim, claim)
                 raise
-        await self._notify_report(response, task, claim.commit_oid)
+        if delivery is not None:
+            await asyncio.to_thread(self._dispatch, *delivery)
         return json.dumps(response, ensure_ascii=False)
 
-    async def _run_report(self, summary: str, commit: str, test_output: str) -> tuple[dict[str, str], str]:
+    async def _run_report(self, summary: str, commit: str, test_output: str):
         summary = summary.strip()
         blocked_reason = None
         if summary.startswith(_BLOCKED_PREFIX):
             blocked_reason = summary[len(_BLOCKED_PREFIX):].strip()[:500]
         return await self._round(commit, blocked_reason, summary, test_output)
 
-    async def _notify_report(self, response: dict[str, str], task: str, commit: str) -> None:
-        if response["verdict"] in {"blocked", "done"} and self.cfg.notify_url:
-            payload = {
-                **{key: value for key, value in response.items() if key != "next_instruction"},
-                "assessment": llm.mask(response["assessment"], self.cfg)[:500],
-                "task": llm.mask(task, self.cfg)[:200],
-                "commit": self._hide_llm_key(commit) if COMMIT_RE.fullmatch(commit) else "",
-            }
-            await asyncio.to_thread(self._notify, payload)
+    def flush_notifications(self) -> None:
+        url = self.cfg.notify_url
+        if url:
+            for delivery_id in self.storage.pending_notifications(self._destination_digest(url)):
+                self._dispatch(delivery_id, url)
+
+    @staticmethod
+    def _destination_digest(url: str) -> str:
+        return hashlib.sha256(url.encode()).hexdigest()
+
+    def _dispatch(self, delivery_id: str, url: str, live_payload: dict[str, str] | None = None) -> None:
+        try:
+            stored = self.storage.claim_notification(delivery_id, self._destination_digest(url))
+            if stored is not None:
+                delivered = self._notify(live_payload if live_payload is not None else stored, delivery_id, url)
+                self.storage.finish_notification(delivery_id, delivered)
+        except StorageError:
+            log.warning("notification state could not be confirmed")
 
     async def _round(self, commit: str, blocked_reason: str | None, summary: str,
-                     test_output: str, *, claim: ExecutionClaim | None = None) -> tuple[dict[str, str], str]:
+                     test_output: str, *, claim: ExecutionClaim | None = None):
         cfg = self.cfg
         ctx = await asyncio.to_thread(self.storage.next_round)
         stop = self._stop_exists()
@@ -139,9 +160,7 @@ class Engine:
         for key in ("assessment", "next_instruction"):
             response[key] = self._hide_llm_key(response[key])
         record = self._history_record(ctx, commit, result, d, metadata)
-        if claim is None:
-            await asyncio.to_thread(self.storage.finalize, ctx, d.last_signature, d.same_count, record)
-        else:
+        if claim is not None:
             if d.rule == "self_reported":
                 response["assessment"] = "Client reported a blocker."
             elif metadata["source"] == "llm":
@@ -153,12 +172,34 @@ class Engine:
                     response["next_instruction"] = hard_decision.next_instruction
             for key in ("assessment", "next_instruction"):
                 response[key] = llm.mask(response[key], cfg)
-            await asyncio.to_thread(self.storage.finalize, ctx, d.last_signature, d.same_count,
-                                    record, request_id=claim.request_id, response=response, claim=claim)
-        if not tasks_md and cfg.notify_url and d.verdict in {"blocked", "done"}:
-            tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
-        task = rules.next_task(tasks_md)
-        return response, task.text if task else ""
+        notice = None
+        live_payload = None
+        if cfg.notify_url and d.verdict in {"blocked", "done"}:
+            if not tasks_md:
+                tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
+            task = rules.next_task(tasks_md)
+            live_payload = {
+                **{key: value for key, value in response.items() if key != "next_instruction"},
+                "assessment": llm.mask(response["assessment"], cfg)[:500],
+                "task": llm.mask(task.text, cfg)[:200] if task else "",
+                "commit": self._hide_llm_key(commit) if COMMIT_RE.fullmatch(commit) else "",
+            }
+            durable_payload = {
+                **live_payload,
+                "task": "",
+                "commit": (self._history_oid(commit) or "") if COMMIT_RE.fullmatch(commit) else "",
+            }
+            if d.rule == "self_reported":
+                durable_payload["assessment"] = "Client reported a blocker."
+            elif metadata["source"] == "llm":
+                durable_payload["assessment"] = "Review blocked the request."
+            notice = (self._destination_digest(cfg.notify_url), durable_payload)
+        write_id = await asyncio.to_thread(
+            self.storage.finalize, ctx, d.last_signature, d.same_count, record,
+            request_id=claim.request_id if claim else None, response=response if claim else None,
+            claim=claim, notification=notice,
+        )
+        return response, (write_id, cfg.notify_url, live_payload) if notice is not None else None
 
     def _hide_llm_key(self, text: str) -> str:
         return text.replace(self.cfg.llm_key, "[REDACTED]") if self.cfg.llm_key else text
@@ -213,18 +254,19 @@ class Engine:
         return replace(decision, verdict=verdict, next_instruction=instruction,
                        assessment=llm.mask(assessment, cfg)[:1500] or decision.assessment), metadata
 
-    def _notify(self, response: dict[str, str]) -> None:
+    def _notify(self, response: dict[str, str], delivery_id: str, url: str) -> bool:
         try:
             request = Request(
-                self.cfg.notify_url,
+                url,
                 data=json.dumps(response, ensure_ascii=False).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
+                headers={"Content-Type": "application/json", "Idempotency-Key": delivery_id},
                 method="POST",
             )
             with urlopen(request, timeout=5):
-                pass
+                return True
         except (OSError, ValueError, HTTPException):
             log.warning("không gửi được thông báo qua NOTIFY_URL")
+            return False
 
     def _history_record(self, ctx, commit, result, d, metadata) -> dict:
         if result is None:

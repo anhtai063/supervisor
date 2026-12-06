@@ -19,19 +19,20 @@ from history import safe_history, signature as safe_signature
 
 DB_NAME = "supervisor.sqlite3"
 LEGACY_NAMES = ("state.json", "history.jsonl")
-VERSION = 4
+VERSION = 5
 BUSY_MS = 1000
 # Normalize checkout line endings so the same migration has the same checksum on both hosts.
 _MIGRATION_DIR = Path(__file__).with_name("migrations")
 _MIGRATIONS = tuple((_MIGRATION_DIR / name).read_text(encoding="utf-8")
                     for name in ("001_r1.sql", "002_cutover_guard.sql", "003_request_registry.sql",
-                                 "004_execution_queue.sql"))
+                                 "004_execution_queue.sql", "005_notification_outbox.sql"))
 _CHECKSUMS = [(version, hashlib.sha256(sql.encode("utf-8")).hexdigest())
               for version, sql in enumerate(_MIGRATIONS, 1)]
 _R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
               "legacy_imports", "llm_budget_days"}
 _TABLES = {2: _R1_TABLES, 3: _R1_TABLES | {"requests"},
-           4: _R1_TABLES | {"requests", "request_queue"}}
+           4: _R1_TABLES | {"requests", "request_queue"},
+           5: _R1_TABLES | {"requests", "request_queue", "notification_outbox"}}
 
 
 class StorageError(RuntimeError):
@@ -449,9 +450,45 @@ class Storage:
                 db.execute(
                     "UPDATE requests SET state='reconcile', updated_at=? WHERE state='running'", (utc_now(),),
                 )
+                db.execute(
+                    "UPDATE notification_outbox SET state='ambiguous', updated_at=? WHERE state='sending'",
+                    (utc_now(),),
+                )
                 db.commit()
         except sqlite3.Error:
             raise StorageError("startup request reconciliation was not confirmed") from None
+
+    def pending_notifications(self, destination_digest: str) -> list[str]:
+        with self._read() as db:
+            return [row[0] for row in db.execute(
+                "SELECT delivery_id FROM notification_outbox WHERE destination_digest=? AND state='pending' "
+                "ORDER BY rowid", (destination_digest,),
+            )]
+
+    def claim_notification(self, delivery_id: str, destination_digest: str) -> dict[str, str] | None:
+        try:
+            with closing(connect(self.path)) as db:
+                # The claim is committed before external I/O. A crash after
+                # this point is ambiguous, even if no byte reached the receiver.
+                with closing(db.execute(
+                    "UPDATE notification_outbox SET state='sending', updated_at=? "
+                    "WHERE delivery_id=? AND destination_digest=? AND state='pending' RETURNING payload_json",
+                    (utc_now(), delivery_id, destination_digest),
+                )) as cursor:
+                    row = cursor.fetchone()
+                return json.loads(row[0]) if row is not None else None
+        except sqlite3.Error:
+            raise StorageError("notification claim was not confirmed") from None
+
+    def finish_notification(self, delivery_id: str, delivered: bool) -> None:
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute(
+                    "UPDATE notification_outbox SET state=?, updated_at=? WHERE delivery_id=? AND state='sending'",
+                    ("delivered" if delivered else "ambiguous", utc_now(), delivery_id),
+                )
+        except sqlite3.Error:
+            raise StorageError("notification outcome was not confirmed") from None
 
     @staticmethod
     def _commit(db: sqlite3.Connection) -> None:
@@ -469,7 +506,8 @@ class Storage:
 
     def finalize(self, ctx: RoundContext, signature: str | None, same_count: int,
                  record: dict, *, request_id: str | None = None,
-                 response: dict[str, str] | None = None, claim: ExecutionClaim | None = None) -> None:
+                 response: dict[str, str] | None = None, claim: ExecutionClaim | None = None,
+                 notification: tuple[str, dict[str, str]] | None = None) -> str:
         write_id = uuid4().hex
         record = safe_history(record)
         if (record["session"], record["round"]) != (ctx.session, ctx.round_no):
@@ -505,14 +543,21 @@ class Storage:
                     if cursor.rowcount != 1:
                         raise StorageError("request is not running")
                 self._write_session(db, ctx, safe_signature(signature), same_count, verdict == "continue")
+                if notification is not None:
+                    destination_digest, notice = notification
+                    db.execute(
+                        "INSERT INTO notification_outbox VALUES (?, ?, ?, 'pending', ?)",
+                        (write_id, destination_digest, json.dumps(notice, ensure_ascii=False), utc_now()),
+                    )
                 committing = True
                 self._commit(db)
         except sqlite3.Error:
             # Closing first rolls back any uncommitted write. Only this call's
             # marker can prove that an ambiguous commit reached durable storage.
             if committing and self._has_write(write_id, ctx, verdict, payload):
-                return
+                return write_id
             raise StorageError("Supervisor round was not confirmed durable") from None
+        return write_id
 
     def _has_write(self, write_id, ctx, verdict, payload) -> bool:
         with self._read() as db:

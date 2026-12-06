@@ -73,6 +73,7 @@ def build_app(config: Config):
             # No authorization is inferred from the presence of a queued
             # request. A new authenticated call can claim never-started work.
             await asyncio.to_thread(engine.storage.reconcile_startup)
+            await asyncio.to_thread(engine.flush_notifications)
             try:
                 async with legacy.router.lifespan_context(legacy), v2.router.lifespan_context(v2):
                     yield

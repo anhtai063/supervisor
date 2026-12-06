@@ -86,7 +86,7 @@ async def test_diagnostic_destinations(tmp_path, monkeypatch, caplog, failure, c
                  llm_url="https://gateway.invalid", llm_key="synthetic-key", notify_url="https://hook.invalid")
     monkeypatch.setattr(Verifier, "_run", run)
     monkeypatch.setattr(llm, "complete", gateway)
-    monkeypatch.setattr(Engine, "_notify", lambda self, payload: notifications.append(payload))
+    monkeypatch.setattr(Engine, "_notify", lambda self, payload, *_: notifications.append(payload))
     with start_server(cfg) as (base, _):
         assert httpx.post(base + "/mcp", json={}).status_code == 401
         async with mcp_session(base) as session:
