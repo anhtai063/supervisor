@@ -1,6 +1,8 @@
 import json
 from unittest.mock import AsyncMock, Mock
 
+import pytest
+
 from config import Config
 from engine import Engine
 from llm import Reply
@@ -27,3 +29,44 @@ async def test_advisory_provider_preserves_verifier_and_hard_rules(tmp_path):
     assert stopped["verdict"] == "blocked"
     provider.propose.assert_awaited_once()
     verifier.verify.assert_called_once()
+
+
+@pytest.mark.parametrize("mode", ["internal_llm", "external_api", "external_mcp"])
+def test_decision_mode_configuration(monkeypatch, mode):
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "fixture")
+    monkeypatch.setenv("SUPERVISOR_DECISION_MODE", mode)
+    assert Config.from_env().decision_mode == mode
+    monkeypatch.setenv("SUPERVISOR_DECISION_MODE", "automatic")
+    with pytest.raises(RuntimeError, match="SUPERVISOR_DECISION_MODE"):
+        Config.from_env()
+
+
+@pytest.mark.parametrize("mode", ["external_api", "external_mcp"])
+async def test_configured_mode_cannot_fall_back_to_internal(tmp_path, monkeypatch, mode):
+    internal = Mock(side_effect=AssertionError("internal provider was not selected"))
+    monkeypatch.setattr("llm.complete", internal)
+    config = Config(token="fixture", data_dir=str(tmp_path), llm_url="https://fixture.invalid",
+                    llm_key="fixture-key", decision_mode=mode)
+    verifier = Mock()
+    verifier.verify.return_value = VerifyResult("pass", tasks_md="- [ ] fixture")
+    engine = Engine(config, verifier)
+    result = json.loads(await engine.report_and_wait("fixture", "a" * 40))
+    assert result["verdict"] == "continue"
+    assert engine.storage.recent()[-1]["fallback_reason"] == "provider_unavailable"
+    internal.assert_not_called()
+
+
+async def test_single_selected_provider_timeout_keeps_hard_rule(tmp_path, monkeypatch):
+    internal = Mock(side_effect=AssertionError("internal provider was not selected"))
+    monkeypatch.setattr("llm.complete", internal)
+    provider = Mock()
+    provider.propose = AsyncMock(side_effect=TimeoutError)
+    config = Config(token="fixture", data_dir=str(tmp_path), llm_url="https://fixture.invalid",
+                    llm_key="fixture-key", decision_mode="external_api")
+    verifier = Mock()
+    verifier.verify.return_value = VerifyResult("pass", tasks_md="- [ ] fixture")
+    engine = Engine(config, verifier, decision_provider=provider)
+    assert json.loads(await engine.report_and_wait("fixture", "a" * 40))["verdict"] == "continue"
+    assert engine.storage.recent()[-1]["fallback_reason"] == "timeout"
+    internal.assert_not_called()
+    provider.propose.assert_awaited_once()

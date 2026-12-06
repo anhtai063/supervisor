@@ -15,7 +15,7 @@ from uuid import uuid4
 import rules
 import llm
 from config import Config
-from decision_provider import DecisionProvider, InternalLLMProvider
+from decision_provider import DecisionProvider, select_provider
 from storage import ExecutionClaim, Storage, StorageError, utc_now
 from task_manifest import ManifestError, TaskEvidence, TaskManifest, TaskSelection
 from verifier import COMMIT_RE, VerifyResult, Verifier
@@ -40,7 +40,8 @@ class Engine:
             config.repo_path, config.build_cmd, config.test_cmd, config.test_timeout_sec
         )
         self.storage = Storage(config.data_dir)
-        self.decision_provider = decision_provider if decision_provider is not None else InternalLLMProvider()
+        self.decision_provider = decision_provider
+        self._injected_mode = config.decision_mode
         self.worker_id = uuid4().hex
         self._lock = asyncio.Lock()  # tuần tự hóa cả vòng (state + verify)
         self._executions: set[asyncio.Task[str]] = set()
@@ -212,7 +213,8 @@ class Engine:
         metadata = {"source": "hard_rule"}
         round_token = None
         tasks_md = (result.tasks_md or "") if result else ""
-        if d.verdict == "continue" and d.rule != "coverage_gap" and result and (cfg.llm_url or cfg.llm_key):
+        use_provider = cfg.decision_mode != "internal_llm" or cfg.llm_url or cfg.llm_key
+        if d.verdict == "continue" and d.rule != "coverage_gap" and result and use_provider:
             if not tasks_md and (claim is None or cfg.coverage_mode != "enforce"):
                 tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
             round_token = uuid4().hex
@@ -304,6 +306,11 @@ class Engine:
         usage = {}
         retry_parent = None
         try:
+            provider = self.decision_provider if cfg.decision_mode == self._injected_mode else None
+            if provider is None:
+                provider = select_provider(cfg.decision_mode)
+            if provider is None:
+                raise llm.LLMError("provider_unavailable")
             if not cfg.llm_url or not cfg.llm_key:
                 raise llm.LLMError("llm_config")
             recent = await asyncio.to_thread(self.storage.recent)
@@ -319,7 +326,7 @@ class Engine:
                 await asyncio.to_thread(self.storage.dispatch_llm_attempt, attempt_id)
                 started = time.monotonic()
                 try:
-                    reply = await asyncio.wait_for(self.decision_provider.propose(cfg, prompt), llm.TIMEOUT)
+                    reply = await asyncio.wait_for(provider.propose(cfg, prompt), llm.TIMEOUT)
                 except (llm.LLMError, TimeoutError, OSError) as exc:
                     reason = str(exc) if isinstance(exc, llm.LLMError) else (
                         "timeout" if isinstance(exc, TimeoutError) else "local_io"

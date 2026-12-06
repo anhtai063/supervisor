@@ -18,3 +18,9 @@ class DecisionProvider(Protocol):
 class InternalLLMProvider:
     async def propose(self, config: Config, prompt: list[dict[str, str]]) -> llm.Reply:
         return await asyncio.to_thread(llm.complete, config, prompt)
+
+
+def select_provider(mode: str) -> DecisionProvider | None:
+    if mode == "internal_llm":
+        return InternalLLMProvider()
+    return None

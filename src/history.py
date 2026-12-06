@@ -13,7 +13,7 @@ COVERAGE_STATUSES = {"unknown", "gap", "complete", "invalid"}
 PHASES = {"build", "test", "commit", "git", "tasks", "config", "internal"}
 FALLBACKS = {"llm_config", "daily_strong_budget", "invalid_json", "timeout", "http_error",
              "network_error", "local_io", "rejected_verdict", "unsafe_instruction",
-             "irrelevant_or_empty_instruction"}
+             "irrelevant_or_empty_instruction", "provider_unavailable"}
 _OID = re.compile(r"[0-9a-f]{7,40}")
 _SIGNATURE = re.compile(r"[0-9a-f]{40}")
 

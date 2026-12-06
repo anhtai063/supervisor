@@ -42,7 +42,7 @@ The PO approved R2.1–R2.6 on `agent/supervisor` under the exception recorded i
 
 - [x] R7.0 — Verify the local MCP communication bridge with isolated synthetic data. Live ChatGPT tunnel, event subscriptions, workspace triggers, and ChatGPT-to-Codex execution remain unverified.
 - [x] R7.1 — Define and integrate the provider contract. Keep the existing internal LLM behavior and Supervisor-owned verification, policy and accounting.
-- [ ] R7.2 — Validate mode selection and route to one configured provider at a time. Preserve hard-rule behavior if that provider cannot decide.
+- [x] R7.2 — Validate mode selection and route to one configured provider at a time. Preserve hard-rule behavior if that provider cannot decide.
 - [ ] R7.3 — Persist pending decisions, result correlation, idempotency and restart reconciliation. Expired or ambiguous work must not trigger a new provider call.
 - [ ] R7.4 — Connect the explicitly configured API provider with bounded requests, allowlisted response data, and existing budget accounting.
 - [ ] R7.5 — Expose scoped pending-decision and submission tools on the existing Supervisor MCP. Verify authentication, status, conflicting submissions and Codex-side receipt.

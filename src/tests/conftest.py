@@ -39,7 +39,8 @@ def start_server(config: Config):
     port = config.port or _free_port()
     config = dataclasses.replace(config, port=port)
     srv = uvicorn.Server(
-        uvicorn.Config(build_app(config), host=config.host, port=port, log_level="warning")
+        uvicorn.Config(build_app(config), host=config.host, port=port, log_level="warning",
+                       timeout_graceful_shutdown=3)
     )
     t = threading.Thread(target=srv.run, daemon=True)
     t.start()
@@ -54,7 +55,8 @@ def start_server(config: Config):
         yield base, port
     finally:
         srv.should_exit = True
-        t.join(timeout=5)
+        t.join(timeout=15)
+        assert not t.is_alive(), "test server did not finish shutting down"
 
 
 @pytest.fixture(scope="session")

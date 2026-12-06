@@ -8,6 +8,8 @@ from dotenv import load_dotenv
 
 from command_args import split_command
 
+DECISION_MODES = frozenset({"internal_llm", "external_api", "external_mcp"})
+
 
 def _int_env(name: str, default: int, minimum: int = 1) -> int:
     raw = os.environ.get(name, "").strip()
@@ -41,10 +43,13 @@ class Config:
     llm_model_strong: str = "strong"
     daily_strong_budget: int = 100
     coverage_mode: str = "observe"
+    decision_mode: str = "internal_llm"
 
     def __post_init__(self) -> None:
         if self.coverage_mode not in {"observe", "enforce"}:
             raise RuntimeError("SUPERVISOR_COVERAGE_MODE must be observe or enforce")
+        if self.decision_mode not in DECISION_MODES:
+            raise RuntimeError("SUPERVISOR_DECISION_MODE must be internal_llm, external_api, or external_mcp")
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -72,6 +77,7 @@ class Config:
             llm_model_strong=os.environ.get("LLM_MODEL_STRONG", "strong").strip(),
             daily_strong_budget=_int_env("DAILY_STRONG_BUDGET", 100, minimum=0),
             coverage_mode=os.environ.get("SUPERVISOR_COVERAGE_MODE", "observe").strip(),
+            decision_mode=os.environ.get("SUPERVISOR_DECISION_MODE", "internal_llm").strip(),
         )
 
     def validate_for_verifier(self) -> None:
