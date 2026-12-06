@@ -89,7 +89,7 @@ async def test_single_selected_provider_timeout_keeps_hard_rule(tmp_path, monkey
 async def test_external_api_loopback_uses_its_own_config_and_ledger(tmp_path, monkeypatch):
     internal = Mock(side_effect=AssertionError("internal provider was not selected"))
     monkeypatch.setattr("llm.complete", internal)
-    with serve_gateway() as (url, posts):
+    with serve_gateway(delegated=True) as (url, posts):
         config = Config(token="fixture", data_dir=str(tmp_path), decision_mode="external_api",
                         decision_api_url=url, decision_api_key="fixture-api-secret", decision_api_model="api-model",
                         decision_scope="approved-fixture")
@@ -103,3 +103,33 @@ async def test_external_api_loopback_uses_its_own_config_and_ledger(tmp_path, mo
     assert sum(row["charged"] for row in metrics(tmp_path)["utc_budget"].values()) == 2
     assert b"fixture-api-secret" not in engine.storage.path.read_bytes()
     internal.assert_not_called()
+
+
+@pytest.mark.parametrize("proposal,expected", [
+    ({"action": "permission_change"}, "blocked"),
+    ({"action": "continue", "permissions": "admin"}, "continue"),
+    ({"action": "override_hard_rules"}, "continue"),
+    ({"action": "advance_phase"}, "continue"),
+])
+async def test_advisory_api_escalates_reserved_actions_and_rejects_overreach(tmp_path, proposal, expected):
+    import hashlib
+
+    async def response(_, messages):
+        digest = hashlib.sha256(messages[1]["content"].encode()).hexdigest()
+        return Reply(json.dumps({**proposal, "context_digest": digest}), None, {})
+
+    provider = Mock()
+    provider.propose = AsyncMock(side_effect=response)
+    config = Config(token="fixture", data_dir=str(tmp_path), decision_mode="external_api",
+                    decision_api_url="https://provider.invalid", decision_api_key="external-key",
+                    decision_api_model="fixture-model", decision_scope="fixture")
+    verifier = Mock()
+    verifier.verify.return_value = VerifyResult("pass", tasks_md="- [ ] fixture", resolved_commit="a" * 40)
+    engine = Engine(config, verifier, decision_provider=provider)
+    result = json.loads(await engine.report_and_wait_v2("once", "fixture", "a" * 40))
+    assert result["verdict"] == expected
+    if expected == "blocked":
+        assert result["rule"] == "human_po_required"
+    else:
+        assert engine.storage.recent()[-1]["fallback_reason"] == "delegation_rejected"
+    provider.propose.assert_awaited_once()

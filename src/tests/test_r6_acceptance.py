@@ -1,6 +1,7 @@
 """Cross-repository acceptance using the candidate MCP server and pilot client."""
 
 import asyncio
+import hashlib
 import importlib.util
 import json
 import os
@@ -43,17 +44,21 @@ raise SystemExit(subprocess.call([sys.executable, "-B", "-m", "unittest", "disco
 
 
 @contextmanager
-def serve_gateway():
+def serve_gateway(*, delegated=False):
     calls = []
 
     class Gateway(BaseHTTPRequestHandler):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             calls.append((self.path, body["model"]))
-            answer = "malformed" if len(calls) == 1 else json.dumps({
+            answer_fields = {
                 "verdict": "continue", "assessment": PRIVATE_RESPONSE,
                 "next_instruction": "Run the required tests.",
-            })
+            }
+            if delegated:
+                context = body["messages"][1]["content"]
+                answer_fields = {"action": "continue", "context_digest": hashlib.sha256(context.encode()).hexdigest()}
+            answer = "malformed" if len(calls) == 1 else json.dumps(answer_fields)
             response = json.dumps({
                 "choices": [{"message": {"content": answer}}],
                 "usage": {"prompt_tokens": 7, "completion_tokens": 3},

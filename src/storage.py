@@ -40,6 +40,7 @@ _TABLES = {2: _R1_TABLES}
 _LLM_OUTCOME_CATEGORIES = {
     "timeout", "http_error", "network_error", "local_io", "forbidden_command", "credential_access",
     "system_or_scope", "path_or_env", "test_tampering", "verdict_not_allowed", "irrelevant_or_empty",
+    "delegation_rejected",
 }
 _REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 for _version, _added in enumerate((

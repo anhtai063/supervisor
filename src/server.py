@@ -5,7 +5,6 @@ import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
-from typing import Literal
 
 import uvicorn
 from mcp.server.fastmcp import Context, FastMCP
@@ -15,6 +14,7 @@ from starlette.routing import Mount
 from auth import BearerAuthMiddleware
 from config import Config
 from engine import Engine
+from rules import DELEGATE_ACTIONS
 from runtime_owner import runtime_owner
 
 log = logging.getLogger("supervisor")
@@ -101,12 +101,14 @@ def build_app(config: Config):
 
         @v2_mcp.tool()
         async def submit_review(decision_id: str, submission_id: str, context_digest: str,
-                                action: Literal["continue", "blocked"],
+                                action: str,
                                 ctx: Context, workflow_id: int = 1) -> str:
             """Submit one advisory decision for a pending review reference."""
             require_role(ctx, "reviewer")
             if workflow_id != 1 or engine._stop_exists():
                 raise ValueError("review is unavailable")
+            if action not in DELEGATE_ACTIONS:
+                raise ValueError("action is not allowed by the delegation policy")
             await asyncio.to_thread(
                 engine.storage.submit_decision, 1, decision_id, "external_mcp", submission_id, action,
                 scope=config.decision_scope, context_digest=context_digest,

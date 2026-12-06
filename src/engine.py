@@ -222,11 +222,12 @@ class Engine:
             if not tasks_md and cfg.decision_mode == "internal_llm" and (claim is None or cfg.coverage_mode != "enforce"):
                 tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
             if cfg.decision_mode == "external_mcp":
-                d, metadata = await self._external_review(d, claim, context)
+                d, metadata = await self._external_review(d, claim, context, evidence)
             else:
                 round_token = uuid4().hex
                 d, metadata = await self._refine(
-                    d, result, summary, test_output, tasks_md, round_token, claim.request_id if claim else None, context,
+                    d, result, summary, test_output, tasks_md, round_token, claim.request_id if claim else None,
+                    context, evidence,
                 )
             if context is not None and context.manifest_revision is not None and context.manifest_digest is not None:
                 coverage_scope = (context.manifest_revision, context.manifest_digest)
@@ -244,6 +245,8 @@ class Engine:
         }
         if d.rule == "self_reported":
             response.update(rule=d.rule, source="hard_rule")
+        if d.rule == "human_po_required" and claim is not None:
+            response.update(rule=d.rule, source=metadata["source"])
         for key in ("assessment", "next_instruction"):
             response[key] = self._hide_llm_key(response[key])
         record = self._history_record(ctx, commit, result, d, metadata)
@@ -327,7 +330,21 @@ class Engine:
                                diagnostic["code"], manifest.revision if manifest else None,
                                manifest.digest if manifest else None, selection.task_id if selection else None)
 
-    async def _external_review(self, decision, claim: ExecutionClaim | None, context: DecisionContext | None):
+    async def _apply_delegation(self, decision, action: str, context: DecisionContext,
+                                evidence: TaskEvidence | None):
+        ready = False
+        if action == "advance_phase" and context.verifier_status == "pass" and context.manifest_digest is not None:
+            manifest = await asyncio.to_thread(self.storage.approved_manifest, 1)
+            if manifest is not None and manifest.digest == context.manifest_digest:
+                try:
+                    missing = await asyncio.to_thread(self._missing_coverage, manifest, context.commit_sha, evidence)
+                    ready = not missing
+                except ManifestError:
+                    pass
+        return rules.apply_delegation(decision, action, phase_ready=ready)
+
+    async def _external_review(self, decision, claim: ExecutionClaim | None, context: DecisionContext | None,
+                               evidence: TaskEvidence | None):
         fallback = {"source": "hard_rule_fallback", "fallback_reason": "provider_unavailable"}
         if claim is None or context is None or not self.cfg.decision_review_token:
             return decision, fallback
@@ -342,18 +359,16 @@ class Engine:
             if pending is None or pending["state"] in {"expired", "ambiguous"}:
                 break
             if pending["state"] == "decided":
-                if pending["action"] == "blocked":
-                    return replace(decision, verdict="blocked", assessment="Delegate requested a stop.",
-                                   next_instruction=rules._HALT), {"source": "external_mcp"}
-                if pending["action"] == "continue":
-                    return decision, {"source": "external_mcp"}
-                return decision, fallback
+                applied = await self._apply_delegation(decision, pending["action"], context, evidence)
+                if applied is not None:
+                    return applied, {"source": "external_mcp"}
+                return decision, {**fallback, "fallback_reason": "delegation_rejected"}
             await asyncio.sleep(0.1)
         await asyncio.to_thread(self.storage.expire_decision, 1, decision_id)
         return decision, {**fallback, "fallback_reason": "timeout"}
 
     async def _refine(self, decision, result, summary, test_output, tasks_md, round_token, request_id,
-                      context: DecisionContext | None):
+                      context: DecisionContext | None, evidence: TaskEvidence | None):
         cfg = self.cfg
         metadata = {"source": "hard_rule_fallback"}
         usage = {}
@@ -380,7 +395,7 @@ class Engine:
                     self.storage.reserve_llm_attempt, cfg.daily_strong_budget, round_token, request_id,
                     attempt, retry_parent,
                     "strong" if cfg.decision_mode == "internal_llm" and cfg.llm_model_strong == "strong" else "unknown",
-                    llm.PROMPT_VERSION, rules.FILTER_VERSION,
+                    "r7-delegate-1" if context else llm.PROMPT_VERSION, rules.FILTER_VERSION,
                 )
                 if attempt_id is None:
                     raise llm.LLMError("daily_strong_budget")
@@ -405,6 +420,22 @@ class Engine:
                 if usage:
                     metadata["usage"] = usage
                 fields = llm.decode_object(reply.text)
+                if cfg.decision_mode == "external_api" and fields is not None:
+                    assert context is not None
+                    applied = None
+                    action = fields.get("action")
+                    if (set(fields) == {"action", "context_digest"} and isinstance(action, str) and
+                            action in rules.DELEGATE_ACTIONS and fields["context_digest"] == context.digest()):
+                        applied = await self._apply_delegation(decision, action, context, evidence)
+                    if applied is None:
+                        await asyncio.to_thread(
+                            self.storage.finish_llm_attempt, attempt_id, "safety_rejected",
+                            latency, reply.usage, "delegation_rejected",
+                        )
+                        return decision, {**metadata, "fallback_reason": "delegation_rejected"}
+                    await asyncio.to_thread(self.storage.finish_llm_attempt, attempt_id, "success",
+                                            latency, reply.usage)
+                    return applied, {**metadata, "source": "external_api"}
                 proposal = llm.validate_proposal(fields)
                 if proposal is not None:
                     break

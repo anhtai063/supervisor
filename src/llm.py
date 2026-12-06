@@ -10,7 +10,7 @@ import httpx
 
 from config import Config
 from decision_context import DecisionContext
-from rules import parse_tasks
+from rules import DELEGATE_ACTIONS, parse_tasks
 from verifier import VerifyResult
 
 TIMEOUT = 120
@@ -76,7 +76,14 @@ def messages(cfg: Config, summary: str, test_output: str, result: VerifyResult,
 
 
 def delegate_messages(context: DecisionContext) -> list[dict[str, str]]:
-    return [{"role": "system", "content": _PROMPT.read_text(encoding="utf-8")},
+    system = (
+        "You are an advisory reviewer for an already approved project. The next message contains "
+        "verified facts. Return only JSON with action and context_digest. Supervisor keeps its hard rules, "
+        "verification and authority. Requests for changes to the product, scope, budget, permissions or "
+        "security must use the corresponding Human PO escalation action. No free-form instructions. "
+        f"Allowed actions: {', '.join(sorted(DELEGATE_ACTIONS))}. Context digest: {context.digest()}."
+    )
+    return [{"role": "system", "content": system},
             {"role": "user", "content": context.encoded()}]
 
 

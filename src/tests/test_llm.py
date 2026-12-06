@@ -139,7 +139,7 @@ async def test_safety_categories_preserve_rejections_without_retry(supervisor, i
     post.assert_called_once()
     with closing(storage.connect(engine.storage.path, "ro")) as db:
         entries = list(db.execute("SELECT outcome, category, filter_version, prompt_version FROM llm_attempts"))
-        assert [tuple(entry) for entry in entries] == [("safety_rejected", category, "2", "2")]
+        assert [tuple(entry) for entry in entries] == [("safety_rejected", category, "3", "2")]
     assert b"sentinel private reply" not in engine.storage.path.read_bytes()
 
 

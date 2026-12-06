@@ -54,14 +54,14 @@ async def test_external_mcp_decision_uses_existing_endpoint_with_role_separation
                 assert record["context"]["commit_sha"] == payload["commit"]
                 assert "private" not in listed.content[0].text
                 proposal = {"decision_id": record["decision_id"], "context_digest": record["context_digest"],
-                            "submission_id": "once", "action": "blocked"}
+                            "submission_id": "once", "action": "scope_change"}
                 assert (await reviewer.call_tool("submit_review", {**proposal, "context_digest": "0" * 64})).isError
                 assert (await reviewer.call_tool("submit_review", {**proposal, "action": "done"})).isError
                 assert not (await reviewer.call_tool("submit_review", proposal)).isError
                 assert not (await reviewer.call_tool("submit_review", proposal)).isError
                 assert (await reviewer.call_tool("submit_review", {**proposal, "action": "continue"})).isError
             answer = await waiter
-            assert not answer.isError and json.loads(answer.content[0].text)["verdict"] == "blocked"
+            assert not answer.isError and json.loads(answer.content[0].text)["rule"] == "human_po_required"
         finally:
             if not waiter.done():
                 waiter.cancel()

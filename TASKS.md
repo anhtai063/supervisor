@@ -47,5 +47,5 @@ The PO approved R2.1–R2.6 on `agent/supervisor` under the exception recorded i
 - [x] R7.4 — Connect the explicitly configured API provider with bounded requests, allowlisted response data, and existing budget accounting.
 - [x] R7.5 — Expose scoped pending-decision and submission tools on the existing Supervisor MCP. Verify authentication, status, conflicting submissions and Codex-side receipt.
 - [x] R7.6 — Bind each request to immutable verified context and the approved project scope. Disclose only allowlisted fields to delegates.
-- [ ] R7.7 — Apply the approved delegation policy and escalate reserved Human PO decisions without letting providers change permissions, hard rules or scope.
+- [x] R7.7 — Apply the approved delegation policy and escalate reserved Human PO decisions without letting providers change permissions, hard rules or scope.
 - [ ] R7.8 — Run isolated end-to-end acceptance across supported modes and the existing workflow. Report simulated and actual ChatGPT integration coverage distinctly.
