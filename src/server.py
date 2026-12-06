@@ -61,9 +61,12 @@ def build_app(config: Config):
     v2_mcp = FastMCP("supervisor-v2", host=config.host, port=config.port)
 
     @v2_mcp.tool()
-    async def report_and_wait(request_id: str, summary: str, commit: str, test_output: str = "") -> str:
+    async def report_and_wait(request_id: str, summary: str, commit: str, test_output: str = "",
+                              task_id: str | None = None, manifest_revision: int | None = None) -> str:
         """Report a commit with a workflow-unique request ID. Reuse the ID only for identical payloads."""
-        return await engine.report_and_wait_v2(request_id, summary, commit, test_output)
+        return await engine.report_and_wait_v2(
+            request_id, summary, commit, test_output, task_id=task_id, manifest_revision=manifest_revision,
+        )
 
     v2 = v2_mcp.streamable_http_app()
 

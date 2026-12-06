@@ -15,6 +15,7 @@ import rules
 import llm
 from config import Config
 from storage import ExecutionClaim, Storage, StorageError, utc_now
+from task_manifest import ManifestError, TaskSelection
 from verifier import COMMIT_RE, VerifyResult, Verifier
 
 log = logging.getLogger("supervisor.engine")
@@ -51,14 +52,22 @@ class Engine:
         return json.dumps(response, ensure_ascii=False)
 
     async def report_and_wait_v2(self, request_id: str, summary: str, commit: str,
-                                 test_output: str = "") -> str:
+                                 test_output: str = "", *, task_id: str | None = None,
+                                 manifest_revision: int | None = None) -> str:
         # JSON framing prevents field-boundary collisions. Persist only the
         # digest and the approved response fields, never the submitted payload.
-        payload = json.dumps([summary, commit, test_output], separators=(",", ":")).encode()
+        selection = None
+        fields = [summary, commit, test_output]
+        if task_id is not None or manifest_revision is not None:
+            if not task_id or type(manifest_revision) is not int or manifest_revision < 1:
+                raise ManifestError("task ID and positive manifest revision are both required")
+            selection = TaskSelection(task_id, manifest_revision)
+            fields.extend((task_id, manifest_revision))
+        payload = json.dumps(fields, separators=(",", ":")).encode()
         fingerprint = hashlib.sha256(payload).hexdigest()
         executable = (commit if COMMIT_RE.fullmatch(commit) else "", summary.strip().startswith(_BLOCKED_PREFIX))
         execution = asyncio.create_task(
-            self._execute_report(request_id, fingerprint, executable, summary, test_output),
+            self._execute_report(request_id, fingerprint, executable, summary, test_output, selection),
         )
         self._executions.add(execution)
         execution.add_done_callback(self._execution_finished)
@@ -75,7 +84,7 @@ class Engine:
             await asyncio.gather(*(asyncio.shield(task) for task in self._executions), return_exceptions=True)
 
     async def _execute_report(self, request_id: str, fingerprint: str, executable: tuple[str, bool],
-                              summary: str, test_output: str) -> str:
+                              summary: str, test_output: str, selection: TaskSelection | None) -> str:
         async with self._lock:
             request = await asyncio.to_thread(
                 self.storage.register_request, request_id, fingerprint, executable=executable,
@@ -89,7 +98,7 @@ class Engine:
             blocked_reason = "Client reported a blocker." if claim.self_blocked else None
             try:
                 response, delivery = await self._round(
-                    claim.commit_oid, blocked_reason, summary, test_output, claim=claim,
+                    claim.commit_oid, blocked_reason, summary, test_output, claim=claim, selection=selection,
                 )
             except Exception:
                 # If the durable commit already happened, the fence is gone
@@ -127,7 +136,8 @@ class Engine:
             log.warning("notification state could not be confirmed")
 
     async def _round(self, commit: str, blocked_reason: str | None, summary: str,
-                     test_output: str, *, claim: ExecutionClaim | None = None):
+                     test_output: str, *, claim: ExecutionClaim | None = None,
+                     selection: TaskSelection | None = None):
         cfg = self.cfg
         ctx = await asyncio.to_thread(self.storage.next_round)
         stop = self._stop_exists()
@@ -137,6 +147,11 @@ class Engine:
             stop=stop, round_no=ctx.round_no, max_rounds=cfg.max_rounds,
             blocked_reason=blocked_reason,
         ):
+            if selection is not None:
+                manifest = await asyncio.to_thread(self.storage.approved_manifest, 1)
+                if manifest is None:
+                    raise ManifestError("workflow has no approved task manifest")
+                await asyncio.to_thread(self.verifier.validate_task_commit, manifest, selection, commit)
             result = await asyncio.to_thread(self.verifier.verify, commit)
 
         d = rules.decide(

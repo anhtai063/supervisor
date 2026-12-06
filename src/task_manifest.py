@@ -10,6 +10,7 @@ from dataclasses import dataclass
 FULL_OID = re.compile(r"[0-9a-f]{40}")
 _ROW = re.compile(r"- \[(required|optional)\] ([A-Z][A-Z0-9_-]{0,31})@([1-9][0-9]{0,8}): (.+)")
 _REVISION = re.compile(r"Revision: ([1-9][0-9]{0,8})")
+_MARKER = re.compile(r"- ([A-Z][A-Z0-9_-]{0,31})@([1-9][0-9]{0,8})")
 
 
 class ManifestError(ValueError):
@@ -22,6 +23,12 @@ class WorkflowTask:
     revision: int
     required: bool
     criteria: str
+
+
+@dataclass(frozen=True)
+class TaskSelection:
+    task_id: str
+    manifest_revision: int
 
 
 @dataclass(frozen=True)
@@ -59,3 +66,19 @@ def parse_manifest(markdown: str) -> TaskManifest:
                 raise ManifestError("duplicate manifest task ID")
             tasks[task_id] = WorkflowTask(task_id, int(task_revision), scope == "required", criteria)
     return TaskManifest(int(revision[1]), baseline, tuple(tasks[key] for key in sorted(tasks)))
+
+
+def parse_markers(markdown: str) -> frozenset[tuple[str, int]]:
+    lines = [line.strip() for line in markdown.splitlines() if line.strip()]
+    if not lines or lines[0] != "# Task Completions":
+        raise ManifestError("invalid completion marker file")
+    markers = set()
+    for line in lines[1:]:
+        match = _MARKER.fullmatch(line)
+        if match is None:
+            raise ManifestError("invalid completion marker")
+        marker = (match[1], int(match[2]))
+        if marker in markers:
+            raise ManifestError("duplicate completion marker")
+        markers.add(marker)
+    return frozenset(markers)

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from command_args import split_command
+from task_manifest import FULL_OID, ManifestError, TaskManifest, TaskSelection, WorkflowTask, parse_manifest, parse_markers
 
 if os.name == "nt":
     from windows_job import launch as launch_windows
@@ -124,6 +125,65 @@ class Verifier:
         self.timeout_sec = timeout_sec
         self.work_root = work_root
         self._lock = threading.Lock()  # mỗi lúc chỉ một lượt verify
+
+    def _coverage_git(self, args: list[str], error: str) -> str:
+        result = self._git(args)
+        if result.exit_code != 0 or result.timed_out:
+            raise ManifestError(error)
+        return result.text.rstrip("\r\n")
+
+    def _coverage_blob(self, sha: str, name: str) -> str | None:
+        entry = self._coverage_git(["ls-tree", sha, "--", name], "cannot resolve coverage blob")
+        if not entry:
+            return None
+        match = re.fullmatch(r"100(?:644|755) blob ([0-9a-f]{40})\t" + re.escape(name), entry)
+        if match is None:
+            raise ManifestError("coverage file must be a regular Git blob")
+        oid = match[1]
+        size = self._coverage_git(["cat-file", "-s", oid], "cannot read coverage blob size")
+        if not size.isascii() or not size.isdecimal() or int(size) >= _TAIL_BYTES:
+            raise ManifestError("coverage blob exceeds size limit")
+        content = self._coverage_git(["cat-file", "blob", oid], "cannot read coverage blob")
+        if "\ufffd" in content:
+            raise ManifestError("coverage blob is not valid UTF-8")
+        return content
+
+    def coverage_snapshot(self, manifest: TaskManifest, sha: str) -> frozenset[tuple[str, int]]:
+        if not FULL_OID.fullmatch(sha):
+            raise ManifestError("coverage requires a full lowercase commit SHA")
+        resolved = self._coverage_git(["rev-parse", "--verify", f"{sha}^{{commit}}"], "coverage commit unavailable")
+        if resolved != sha:
+            raise ManifestError("coverage requires a canonical commit SHA")
+        self._coverage_git(["merge-base", "--is-ancestor", manifest.baseline, sha],
+                           "commit is outside the approved baseline")
+        merges = self._coverage_git(["rev-list", "--count", "--merges", f"{manifest.baseline}..{sha}"],
+                                    "cannot verify linear coverage history")
+        if merges != "0":
+            raise ManifestError("coverage requires linear history")
+        spec = self._coverage_blob(sha, "TASK_MANIFEST.md")
+        if spec is None or parse_manifest(spec).digest != manifest.digest:
+            raise ManifestError("committed manifest does not match the approved revision")
+        markers = self._coverage_blob(sha, "TASK_COMPLETIONS.md")
+        return frozenset() if markers is None else parse_markers(markers)
+
+    def validate_task_commit(self, manifest: TaskManifest, selection: TaskSelection, sha: str) -> WorkflowTask:
+        if selection.manifest_revision != manifest.revision:
+            raise ManifestError("task report uses the wrong manifest revision")
+        task = next((item for item in manifest.tasks if item.task_id == selection.task_id), None)
+        if task is None:
+            raise ManifestError("task is outside the approved manifest")
+        if not FULL_OID.fullmatch(sha) or sha == manifest.baseline:
+            raise ManifestError("task report requires a full commit SHA after the baseline")
+        self._git(["fetch", "--quiet"])
+        markers = self.coverage_snapshot(manifest, sha)
+        parent = self._coverage_git(["rev-parse", "--verify", f"{sha}^"], "task commit has no parent")
+        if not FULL_OID.fullmatch(parent):
+            raise ManifestError("invalid task commit parent")
+        previous_blob = self._coverage_blob(parent, "TASK_COMPLETIONS.md")
+        previous = frozenset() if previous_blob is None else parse_markers(previous_blob)
+        if previous - markers or markers - previous != {(task.task_id, task.revision)}:
+            raise ManifestError("commit must introduce exactly one direct marker for the selected task")
+        return task
 
     def verify(self, commit: str) -> VerifyResult:
         """Không bao giờ ném ngoại lệ: mọi lỗi thành VerifyResult(status="error")."""
@@ -234,7 +294,7 @@ class Verifier:
 
     # -- chạy tiến trình
     def _git(self, args: list[str]) -> _Run:
-        env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+        env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
         return self._run(["git", "-C", self.repo_path, *args], None, GIT_TIMEOUT_SEC, env)
 
     def _run(self, args: list[str], cwd: Optional[str], timeout: float, env: dict) -> _Run:
