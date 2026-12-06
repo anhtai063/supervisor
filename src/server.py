@@ -68,6 +68,11 @@ def build_app(config: Config):
             request_id, summary, commit, test_output, task_id=task_id, manifest_revision=manifest_revision,
         )
 
+    @v2_mcp.tool()
+    async def get_report_status(request_id: str, workflow_id: int = 1) -> str:
+        """Read the stored request state and current STOP flag without executing a report."""
+        return await engine.get_report_status(request_id, workflow_id)
+
     v2 = v2_mcp.streamable_http_app()
 
     @asynccontextmanager

@@ -38,6 +38,7 @@ _LLM_OUTCOME_CATEGORIES = {
     "timeout", "http_error", "network_error", "local_io", "forbidden_command", "credential_access",
     "system_or_scope", "path_or_env", "test_tampering", "verdict_not_allowed", "irrelevant_or_empty",
 }
+_REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 for _version, _added in enumerate((
     {"requests"}, {"request_queue"}, {"notification_outbox"}, {"task_manifests", "manifest_tasks"},
     {"coverage_evidence"}, {"llm_attempts"},
@@ -443,7 +444,7 @@ class Storage:
 
     def register_request(self, request_id: str, fingerprint: str, *,
                          executable: tuple[str, bool] | None = None) -> RequestRecord:
-        if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id):
+        if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
             raise StorageError("invalid request ID")
         if not isinstance(fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
             raise StorageError("invalid request fingerprint")
@@ -474,6 +475,28 @@ class Storage:
                 return RequestRecord(request_id, row["state"], row["response_json"])
         except sqlite3.Error:
             raise StorageError("request registration was not confirmed") from None
+
+    def request_status(self, workflow_id: int, request_id: str) -> dict:
+        if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
+            raise StorageError("invalid request ID")
+        with self._read() as db:
+            row = db.execute(
+                "SELECT q.state, q.session_no, q.round_no, q.response_json, r.history_json "
+                "FROM requests AS q LEFT JOIN rounds AS r USING(workflow_id, session_no, round_no) "
+                "WHERE q.workflow_id=? AND q.request_id=?", (workflow_id, request_id),
+            ).fetchone()
+        if row is None:
+            return {"status": "unknown_request"}
+        if row["state"] != "finalized":
+            return {"status": row["state"]}
+        history = json.loads(row["history_json"])
+        return {
+            "status": "finalized",
+            "session": row["session_no"],
+            "round": row["round_no"],
+            "canonical_sha": history["verifier"].get("resolved_commit"),
+            "result": json.loads(row["response_json"]),
+        }
 
     def transition_request(self, request_id: str, expected: str, state: str) -> bool:
         try:

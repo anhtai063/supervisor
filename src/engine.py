@@ -74,6 +74,15 @@ class Engine:
         execution.add_done_callback(self._execution_finished)
         return await asyncio.shield(execution)
 
+    async def get_report_status(self, request_id: str, workflow_id: int = 1) -> str:
+        # The configured Bearer principal only acts on the workflow served by
+        # this runtime. Other IDs look unknown, even if present in SQLite.
+        if workflow_id != 1:
+            return json.dumps({"request_id": request_id, "status": "unknown_request", "stop_active": False})
+        state = await asyncio.to_thread(self.storage.request_status, workflow_id, request_id)
+        return json.dumps({"request_id": request_id, **state, "stop_active": self._stop_exists()},
+                          ensure_ascii=False)
+
     def _execution_finished(self, execution: asyncio.Task[str]) -> None:
         self._executions.discard(execution)
         if not execution.cancelled():
