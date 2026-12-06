@@ -24,7 +24,8 @@ _SECRET = re.compile(
 
 
 def mask(text: str, cfg: Config) -> str:
-    for secret in sorted((cfg.llm_key, cfg.token, cfg.notify_url, cfg.decision_api_key, cfg.decision_api_url),
+    for secret in sorted((cfg.llm_key, cfg.token, cfg.notify_url, cfg.decision_api_key, cfg.decision_api_url,
+                          cfg.decision_review_token),
                          key=len, reverse=True):
         if secret:
             text = text.replace(secret, "[REDACTED]")

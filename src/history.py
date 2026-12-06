@@ -7,7 +7,7 @@ import re
 VERDICTS = {"continue", "blocked", "done"}
 RULES = {"stop", "self_reported", "max_rounds", "repeat_error", "fix_failure", "next_task", "all_done",
          "coverage_gap", "coverage_invalid"}
-SOURCES = {"hard_rule", "hard_rule_fallback", "llm"}
+SOURCES = {"hard_rule", "hard_rule_fallback", "llm", "external_mcp"}
 STATUSES = {"pass", "fail", "error", "skipped"}
 COVERAGE_STATUSES = {"unknown", "gap", "complete", "invalid"}
 PHASES = {"build", "test", "commit", "git", "tasks", "config", "internal"}

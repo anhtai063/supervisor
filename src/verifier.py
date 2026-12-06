@@ -33,7 +33,8 @@ _TAIL_BYTES = 256 * 1024
 _MAX_TASKS_BYTES = 1_000_000
 GIT_TIMEOUT_SEC = 120
 # Bí mật của chính Supervisor, không cho lọt vào môi trường chạy build/test.
-_SECRET_ENV = ("SUPERVISOR_TOKEN", "LLM_KEY", "NOTIFY_URL", "SUPERVISOR_DECISION_API_KEY")
+_SECRET_ENV = ("SUPERVISOR_TOKEN", "LLM_KEY", "NOTIFY_URL", "SUPERVISOR_DECISION_API_KEY",
+               "SUPERVISOR_DECISION_REVIEW_TOKEN")
 
 
 @dataclass
@@ -320,7 +321,8 @@ class Verifier:
 
     # -- chạy tiến trình
     def _git(self, args: list[str]) -> _Run:
-        env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
+        env = {key: value for key, value in os.environ.items() if key not in _SECRET_ENV}
+        env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
         return self._run(["git", "-C", self.repo_path, *args], None, GIT_TIMEOUT_SEC, env)
 
     def _run(self, args: list[str], cwd: Optional[str], timeout: float, env: dict) -> _Run:

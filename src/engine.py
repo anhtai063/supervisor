@@ -217,10 +217,13 @@ class Engine:
         if d.verdict == "continue" and d.rule != "coverage_gap" and result and use_provider:
             if not tasks_md and (claim is None or cfg.coverage_mode != "enforce"):
                 tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
-            round_token = uuid4().hex
-            d, metadata = await self._refine(
-                d, result, summary, test_output, tasks_md, round_token, claim.request_id if claim else None,
-            )
+            if cfg.decision_mode == "external_mcp":
+                d, metadata = await self._external_review(d, claim)
+            else:
+                round_token = uuid4().hex
+                d, metadata = await self._refine(
+                    d, result, summary, test_output, tasks_md, round_token, claim.request_id if claim else None,
+                )
         if not stop and self._stop_exists():
             d = rules.decide(
                 stop=True, blocked_reason=None, round_no=ctx.round_no, max_rounds=cfg.max_rounds,
@@ -299,6 +302,31 @@ class Engine:
 
     def _hide_llm_key(self, text: str) -> str:
         return text.replace(self.cfg.llm_key, "[REDACTED]") if self.cfg.llm_key else text
+
+    async def _external_review(self, decision, claim: ExecutionClaim | None):
+        fallback = {"source": "hard_rule_fallback", "fallback_reason": "provider_unavailable"}
+        if claim is None or not self.cfg.decision_review_token:
+            return decision, fallback
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.cfg.decision_wait_sec
+        decision_id = await asyncio.to_thread(
+            self.storage.enqueue_decision, 1, claim.request_id, "external_mcp",
+            self.cfg.decision_wait_sec * 1000, request_id=claim.request_id,
+        )
+        while loop.time() < deadline and not self._stop_exists():
+            pending = await asyncio.to_thread(self.storage.decision_status, 1, decision_id)
+            if pending is None or pending["state"] in {"expired", "ambiguous"}:
+                break
+            if pending["state"] == "decided":
+                if pending["action"] == "blocked":
+                    return replace(decision, verdict="blocked", assessment="Delegate requested a stop.",
+                                   next_instruction=rules._HALT), {"source": "external_mcp"}
+                if pending["action"] == "continue":
+                    return decision, {"source": "external_mcp"}
+                return decision, fallback
+            await asyncio.sleep(0.1)
+        await asyncio.to_thread(self.storage.expire_decision, 1, decision_id)
+        return decision, {**fallback, "fallback_reason": "timeout"}
 
     async def _refine(self, decision, result, summary, test_output, tasks_md, round_token, request_id):
         cfg = self.cfg
@@ -422,6 +450,7 @@ class Engine:
 
     def _history_oid(self, value):
         if value and not any(secret and secret in value for secret in
-                             (self.cfg.llm_key, self.cfg.token, self.cfg.notify_url, self.cfg.decision_api_key)):
+                             (self.cfg.llm_key, self.cfg.token, self.cfg.notify_url, self.cfg.decision_api_key,
+                              self.cfg.decision_review_token)):
             return value
         return None

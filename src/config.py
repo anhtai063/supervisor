@@ -48,12 +48,18 @@ class Config:
     decision_api_url: str = ""
     decision_api_key: str = ""
     decision_api_model: str = ""
+    decision_review_token: str = ""
+    decision_wait_sec: int = 30
 
     def __post_init__(self) -> None:
         if self.coverage_mode not in {"observe", "enforce"}:
             raise RuntimeError("SUPERVISOR_COVERAGE_MODE must be observe or enforce")
         if self.decision_mode not in DECISION_MODES:
             raise RuntimeError("SUPERVISOR_DECISION_MODE must be internal_llm, external_api, or external_mcp")
+        if self.decision_review_token and self.decision_review_token == self.token:
+            raise RuntimeError("decision reviewer and agent require separate credentials")
+        if type(self.decision_wait_sec) is not int or not 1 <= self.decision_wait_sec <= 300:
+            raise RuntimeError("SUPERVISOR_DECISION_WAIT_SEC must be between 1 and 300")
         if self.decision_mode == "external_api" and self.decision_api_url:
             try:
                 endpoint = urlsplit(self.decision_api_url)
@@ -96,6 +102,8 @@ class Config:
             decision_api_url=os.environ.get("SUPERVISOR_DECISION_API_URL", "").strip(),
             decision_api_key=os.environ.get("SUPERVISOR_DECISION_API_KEY", "").strip(),
             decision_api_model=os.environ.get("SUPERVISOR_DECISION_API_MODEL", "").strip(),
+            decision_review_token=os.environ.get("SUPERVISOR_DECISION_REVIEW_TOKEN", "").strip(),
+            decision_wait_sec=_int_env("SUPERVISOR_DECISION_WAIT_SEC", 30),
         )
 
     def validate_for_verifier(self) -> None:

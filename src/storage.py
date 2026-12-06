@@ -631,6 +631,24 @@ class Storage:
             result["state"] = "expired"
         return result
 
+    def pending_decisions(self, workflow_id: int) -> list[dict]:
+        with self._read() as db:
+            return [dict(row) for row in db.execute(
+                "SELECT decision_id, request_id, expires_ms FROM decision_queue "
+                "WHERE workflow_id=? AND provider='external_mcp' AND state='pending' AND expires_ms>? "
+                "ORDER BY created_ms LIMIT 50", (workflow_id, _epoch_ms()),
+            )]
+
+    def expire_decision(self, workflow_id: int, decision_id: str) -> None:
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute(
+                    "UPDATE decision_queue SET state='expired' WHERE workflow_id=? AND decision_id=? AND state='pending'",
+                    (workflow_id, decision_id),
+                )
+        except sqlite3.Error:
+            raise StorageError("decision expiration was not confirmed") from None
+
     def submit_decision(self, workflow_id: int, decision_id: str, provider: str,
                         submission_id: str, action: str) -> None:
         if not _REQUEST_ID.fullmatch(submission_id):
