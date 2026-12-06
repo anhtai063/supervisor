@@ -32,7 +32,7 @@ The PO approved R2.1–R2.6 on `agent/supervisor` under the exception recorded i
 ## R5 — Agent Resume & Request Reconciliation
 
 - [x] R5.1 — Expose authenticated, read-only MCP v2 report status with durable state, historical result, and current STOP state. Verify request scope and that polling cannot create a round.
-- [ ] R5.2 — In sample-pilot, persist request identity and report payload before sending. Reconcile on resume, reuse the original ID only for an authorized exact submit, and honor STOP before acting on any verdict.
+- [x] R5.2 — In sample-pilot, persist request identity and report payload before sending. Reconcile on resume, reuse the original ID only for an authorized exact submit, and honor STOP before acting on any verdict. Implemented on `agent/work` at `b0ed5bb0a96d9e3a9de2031524f83afb816781e3`.
 
 ## R6 — End-to-End Acceptance
 
