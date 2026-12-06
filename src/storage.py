@@ -19,17 +19,19 @@ from history import safe_history, signature as safe_signature
 
 DB_NAME = "supervisor.sqlite3"
 LEGACY_NAMES = ("state.json", "history.jsonl")
-VERSION = 3
+VERSION = 4
 BUSY_MS = 1000
 # Normalize checkout line endings so the same migration has the same checksum on both hosts.
 _MIGRATION_DIR = Path(__file__).with_name("migrations")
 _MIGRATIONS = tuple((_MIGRATION_DIR / name).read_text(encoding="utf-8")
-                    for name in ("001_r1.sql", "002_cutover_guard.sql", "003_request_registry.sql"))
+                    for name in ("001_r1.sql", "002_cutover_guard.sql", "003_request_registry.sql",
+                                 "004_execution_queue.sql"))
 _CHECKSUMS = [(version, hashlib.sha256(sql.encode("utf-8")).hexdigest())
               for version, sql in enumerate(_MIGRATIONS, 1)]
 _R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
               "legacy_imports", "llm_budget_days"}
-_TABLES = _R1_TABLES | {"requests"}
+_TABLES = {2: _R1_TABLES, 3: _R1_TABLES | {"requests"},
+           4: _R1_TABLES | {"requests", "request_queue"}}
 
 
 class StorageError(RuntimeError):
@@ -90,9 +92,8 @@ def user_tables(db: sqlite3.Connection) -> set[str]:
 
 
 def validate_schema(db: sqlite3.Connection, *, version: int = VERSION) -> None:
-    tables = _R1_TABLES if version == 2 else _TABLES
-    if (version not in (2, VERSION) or
-            db.execute("PRAGMA user_version").fetchone()[0] != version or user_tables(db) != tables):
+    if (version not in _TABLES or
+            db.execute("PRAGMA user_version").fetchone()[0] != version or user_tables(db) != _TABLES[version]):
         raise StorageError("incompatible SQLite schema")
     rows = [tuple(row) for row in db.execute(
         "SELECT version, checksum FROM schema_migrations ORDER BY version"
@@ -282,6 +283,15 @@ class RequestRecord:
     response_json: str | None
 
 
+@dataclass(frozen=True)
+class ExecutionClaim:
+    request_id: str
+    owner: str
+    fence: int
+    commit_oid: str
+    self_blocked: bool
+
+
 class Storage:
     def __init__(self, data_dir: str | Path):
         root = Path(data_dir)
@@ -293,11 +303,12 @@ class Storage:
                     raise StorageError("legacy files require explicit migration")
                 _initialize_new(root, self.path)
                 artifacts = _authority_artifacts(self.path)
-            if _preflight_authority(self.path, artifacts) == 2:
+            if _preflight_authority(self.path, artifacts) < VERSION:
                 with closing(connect(self.path)) as db:
                     db.execute("BEGIN IMMEDIATE")
-                    if _validate_authority(db, root) == 2:
-                        _apply_migrations(db, 2)
+                    previous = _validate_authority(db, root)
+                    if previous < VERSION:
+                        _apply_migrations(db, previous)
                         validate_contents(db)
                         db.commit()
         except (OSError, sqlite3.Error):
@@ -335,7 +346,8 @@ class Storage:
             ))
         return [json.loads(row[0]) for row in reversed(rows)]
 
-    def register_request(self, request_id: str, fingerprint: str) -> RequestRecord:
+    def register_request(self, request_id: str, fingerprint: str, *,
+                         executable: tuple[str, bool] | None = None) -> RequestRecord:
         if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id):
             raise StorageError("invalid request ID")
         if not isinstance(fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
@@ -357,6 +369,12 @@ class Storage:
                 # reservation for the lifetime of the workflow.
                 if row["fingerprint"] != fingerprint:
                     raise RequestConflict("request ID already has a different payload")
+                if executable is not None and row["state"] == "registered":
+                    db.execute(
+                        "INSERT INTO request_queue(workflow_id, request_id, commit_oid, self_blocked) "
+                        "VALUES (1, ?, ?, ?) ON CONFLICT(workflow_id, request_id) DO NOTHING",
+                        (request_id, *executable),
+                    )
                 db.commit()
                 return RequestRecord(request_id, row["state"], row["response_json"])
         except sqlite3.Error:
@@ -366,12 +384,61 @@ class Storage:
         try:
             with closing(connect(self.path)) as db:
                 cursor = db.execute(
-                    "UPDATE requests SET state=?, updated_at=? WHERE workflow_id=1 AND request_id=? AND state=?",
+                    "UPDATE requests SET state=?, updated_at=? WHERE workflow_id=1 AND request_id=? AND state=? "
+                    "AND NOT EXISTS (SELECT 1 FROM request_queue q WHERE q.workflow_id=requests.workflow_id "
+                    "AND q.request_id=requests.request_id)",
                     (state, utc_now(), request_id, expected),
                 )
                 return cursor.rowcount == 1
         except sqlite3.Error:
             raise StorageError("request transition was not confirmed") from None
+
+    def claim_request(self, request_id: str, owner: str) -> ExecutionClaim | None:
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute(
+                    "UPDATE request_queue SET owner=?, fence=fence+1 WHERE workflow_id=1 AND request_id=? "
+                    "AND EXISTS (SELECT 1 FROM requests r WHERE r.workflow_id=1 AND r.request_id=? "
+                    "AND r.state='registered') AND NOT EXISTS "
+                    "(SELECT 1 FROM request_queue active WHERE active.workflow_id=1 AND owner IS NOT NULL) "
+                    "RETURNING fence, commit_oid, self_blocked",
+                    (owner, request_id, request_id),
+                ).fetchone()
+                if row is None:
+                    return None
+                db.execute(
+                    "UPDATE requests SET state='running', updated_at=? WHERE workflow_id=1 AND request_id=?",
+                    (utc_now(), request_id),
+                )
+                db.commit()
+                return ExecutionClaim(request_id, owner, row["fence"], row["commit_oid"], bool(row["self_blocked"]))
+        except sqlite3.Error:
+            raise StorageError("request claim was not confirmed") from None
+
+    @staticmethod
+    def _release_claim(db: sqlite3.Connection, claim: ExecutionClaim) -> bool:
+        cursor = db.execute(
+            "UPDATE request_queue SET owner=NULL, fence=fence+1 "
+            "WHERE workflow_id=1 AND request_id=? AND owner=? AND fence=?",
+            (claim.request_id, claim.owner, claim.fence),
+        )
+        return cursor.rowcount == 1
+
+    def reconcile_claim(self, claim: ExecutionClaim) -> bool:
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                if not self._release_claim(db, claim):
+                    return False
+                db.execute(
+                    "UPDATE requests SET state='reconcile', updated_at=? WHERE workflow_id=1 AND request_id=?",
+                    (utc_now(), claim.request_id),
+                )
+                db.commit()
+                return True
+        except sqlite3.Error:
+            raise StorageError("request reconciliation was not confirmed") from None
 
     @staticmethod
     def _commit(db: sqlite3.Connection) -> None:
@@ -389,7 +456,7 @@ class Storage:
 
     def finalize(self, ctx: RoundContext, signature: str | None, same_count: int,
                  record: dict, *, request_id: str | None = None,
-                 response: dict[str, str] | None = None) -> None:
+                 response: dict[str, str] | None = None, claim: ExecutionClaim | None = None) -> None:
         write_id = uuid4().hex
         record = safe_history(record)
         if (record["session"], record["round"]) != (ctx.session, ctx.round_no):
@@ -404,6 +471,13 @@ class Storage:
                 db.execute("BEGIN IMMEDIATE")
                 if self._context(db) != ctx:
                     raise StorageError("stale Supervisor round context")
+                if claim is not None:
+                    if claim.request_id != request_id or not self._release_claim(db, claim):
+                        raise StorageError("stale request owner")
+                elif request_id is not None and db.execute(
+                    "SELECT 1 FROM request_queue WHERE workflow_id=1 AND request_id=?", (request_id,),
+                ).fetchone():
+                    raise StorageError("request requires a worker claim")
                 db.execute(
                     "INSERT INTO rounds(workflow_id, session_no, round_no, write_id, verdict, "
                     "history_json, origin) VALUES (1, ?, ?, ?, ?, ?, 'live')",

@@ -82,7 +82,7 @@ def _read_manifest(snapshot: Path) -> tuple[dict, str]:
             raise ValueError
     except (KeyError, TypeError, ValueError, OSError, RecursionError):
         raise StorageError("backup manifest is unreadable or malformed") from None
-    if type(manifest.get("schema_version")) is not int or manifest["schema_version"] not in (2, VERSION):
+    if type(manifest.get("schema_version")) is not int or not 2 <= manifest["schema_version"] <= VERSION:
         raise StorageError("backup schema version mismatch")
     if (type(manifest.get("backup_format")) is not int or manifest["backup_format"] != BACKUP_FORMAT
             or not isinstance(manifest.get("snapshot_id"), str)

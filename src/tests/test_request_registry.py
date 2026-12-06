@@ -103,3 +103,42 @@ def test_concurrent_registration_and_transition(tmp_path):
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         assert sum(pool.map(contend, range(4))) == 1
+
+
+def test_queue_survives_restart_and_has_one_claim_per_workflow(tmp_path):
+    store = Storage(tmp_path)
+    for request_id in ("req-1", "req-2"):
+        store.register_request(request_id, FINGERPRINT, executable=("c" * 40, False))
+    restarted = Storage(tmp_path)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        attempts = [
+            pool.submit(store.claim_request, "req-1", "worker-a"),
+            pool.submit(restarted.claim_request, "req-2", "worker-b"),
+        ]
+        claims = [attempt.result() for attempt in attempts]
+    assert sum(claim is not None for claim in claims) == 1
+    claim = next(claim for claim in claims if claim is not None)
+    assert claim.commit_oid == "c" * 40
+    assert not claim.self_blocked
+    assert restarted.reconcile_claim(claim)
+    waiting_id = "req-2" if claim.request_id == "req-1" else "req-1"
+    assert restarted.claim_request(waiting_id, "worker-c") is not None
+
+
+def test_revoked_owner_cannot_finalize_or_modify_queue(tmp_path):
+    store = Storage(tmp_path)
+    store.register_request("req-1", FINGERPRINT, executable=("c" * 40, False))
+    claim = store.claim_request("req-1", "worker-a")
+    assert claim is not None
+    ctx = store.next_round()
+    response = {"verdict": "continue"}
+    with pytest.raises(StorageError, match="requires a worker claim"):
+        store.finalize(ctx, None, 0, record(ctx), request_id="req-1", response=response)
+
+    assert Storage(tmp_path).reconcile_claim(claim)
+    assert not store.reconcile_claim(claim)
+    assert not store.transition_request("req-1", "reconcile", "running")
+    with pytest.raises(StorageError, match="stale request owner"):
+        store.finalize(ctx, None, 0, record(ctx), request_id="req-1", response=response, claim=claim)
+    assert store.recent() == []
+    assert store.register_request("req-1", FINGERPRINT).state == "reconcile"
