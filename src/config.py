@@ -42,6 +42,10 @@ class Config:
     daily_strong_budget: int = 100
     coverage_mode: str = "observe"
 
+    def __post_init__(self) -> None:
+        if self.coverage_mode not in {"observe", "enforce"}:
+            raise RuntimeError("SUPERVISOR_COVERAGE_MODE must be observe or enforce")
+
     @classmethod
     def from_env(cls) -> "Config":
         load_dotenv(".env")
@@ -67,6 +71,7 @@ class Config:
             llm_key=os.environ.get("LLM_KEY", "").strip(),
             llm_model_strong=os.environ.get("LLM_MODEL_STRONG", "strong").strip(),
             daily_strong_budget=_int_env("DAILY_STRONG_BUDGET", 100, minimum=0),
+            coverage_mode=os.environ.get("SUPERVISOR_COVERAGE_MODE", "observe").strip(),
         )
 
     def validate_for_verifier(self) -> None:

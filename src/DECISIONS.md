@@ -128,3 +128,5 @@ Chỉ hỏi PO khi cần mở rộng phạm vi, quyết định hành vi sản p
 PO phê duyệt toàn bộ R3.1–R3.6 trên `agent/supervisor` từ baseline `8bfb2f931572818a5cd7414f3468e1cebfa17972`. Supervisor MCP hiện tại điều phối và kiểm chứng trong phạm vi này. Không cần phê duyệt lại từng task hoặc chờ Dogfooding Gate. Triển khai source và test trong repository, giữ nguyên runtime đang phục vụ.
 
 ADR 04 và PO-03/PO-06 áp dụng cho coverage. Chỉ dùng bằng chứng trực tiếp từ Git snapshot bất biến trong đúng workflow, manifest revision và verification profile. MCP v1 giữ contract hiện tại. Legacy coverage là unknown. Enforce dành cho workflow v2 với manifest đã duyệt sau khi đối chiếu ở chế độ observe.
+
+Operator đăng ký manifest đã duyệt qua `storage_admin.py approve-manifest DATA_DIR MANIFEST`. `SUPERVISOR_COVERAGE_MODE` mặc định là `observe`, ghi kết quả so sánh khi v2 đề xuất hoàn tất. `enforce` áp dụng cổng coverage cho verdict v2 mới. Replay trả verdict đã lưu và các round lịch sử không được bổ sung evidence.

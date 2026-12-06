@@ -1,6 +1,10 @@
+import json
+import sys
+
 import pytest
 
 from storage import Storage
+from storage_admin import main
 from task_manifest import ManifestError, parse_manifest
 
 
@@ -42,3 +46,14 @@ def test_approval_is_persisted_and_conflicting_revisions_are_rejected(tmp_path):
         store.approve_manifest(1, manifest(REQUIRED, OPTIONAL, revision=3))
     revised = store.approve_manifest(1, manifest(REQUIRED.replace("@1", "@2"), OPTIONAL, revision=3))
     assert Storage(tmp_path).approved_manifest(1) == revised
+
+
+def test_operator_can_register_approved_manifest_from_file(tmp_path, monkeypatch, capsys):
+    source = tmp_path / "approved.md"
+    source.write_text(manifest(REQUIRED), encoding="utf-8")
+    data = tmp_path / "data"
+    monkeypatch.setattr(sys, "argv", ["storage_admin", "approve-manifest", str(data), str(source)])
+    main()
+    response = json.loads(capsys.readouterr().out)
+    approved = Storage(data).approved_manifest(1)
+    assert response == {"revision": approved.revision, "digest": approved.digest}

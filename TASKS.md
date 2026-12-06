@@ -20,5 +20,5 @@ The PO approved R2.1–R2.6 on `agent/supervisor` under the exception recorded i
 - [x] R3.2 — Bind an MCP v2 task report to a full commit SHA, an approved manifest revision, and one direct completion marker. Verify immutable Git blobs and linear ancestry before accepting the link.
 - [x] R3.3 — Persist direct PASS evidence scoped to workflow, manifest and task revision, commit, and verification profile in the same transaction as the round and replay verdict. Never accept client test output as evidence.
 - [x] R3.4 — Gate completion before LLM refinement. Return done only when each required task has applicable evidence on the candidate lineage, including evidence finalized in the current round. Report missing task IDs and preserve STOP and round limits.
-- [ ] R3.5 — Keep the MCP v1 contract and legacy coverage unknown. Compare outcomes in observe mode and apply enforcement only to v2 on an explicitly configured, approved workflow.
+- [x] R3.5 — Keep the MCP v1 contract and legacy coverage unknown. Compare outcomes in observe mode and apply enforcement only to v2 on an explicitly configured, approved workflow.
 - [ ] R3.6 — Exercise MCP and Git end to end with skipped tasks, inherited markers, missing evidence, wrong revision/SHA/profile, duplicate requests, and premature completion. Verify that a direct report fills the correct coverage gap.

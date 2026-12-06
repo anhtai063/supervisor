@@ -17,6 +17,16 @@ def test_defaults(monkeypatch, tmp_path):
     monkeypatch.delenv("SUPERVISOR_PORT", raising=False)
     c = Config.from_env()
     assert (c.host, c.port) == ("0.0.0.0", 8765)
+    assert c.coverage_mode == "observe"
+
+
+def test_coverage_mode_is_explicit(monkeypatch):
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "x")
+    monkeypatch.setenv("SUPERVISOR_COVERAGE_MODE", "enforce")
+    assert Config.from_env().coverage_mode == "enforce"
+    monkeypatch.setenv("SUPERVISOR_COVERAGE_MODE", "unexpected")
+    with pytest.raises(RuntimeError, match="SUPERVISOR_COVERAGE_MODE"):
+        Config.from_env()
 
 
 def test_foreign_dotenv_is_ignored(monkeypatch, tmp_path):

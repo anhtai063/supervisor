@@ -9,6 +9,7 @@ RULES = {"stop", "self_reported", "max_rounds", "repeat_error", "fix_failure", "
          "coverage_gap", "coverage_invalid"}
 SOURCES = {"hard_rule", "hard_rule_fallback", "llm"}
 STATUSES = {"pass", "fail", "error", "skipped"}
+COVERAGE_STATUSES = {"unknown", "gap", "complete", "invalid"}
 PHASES = {"build", "test", "commit", "git", "tasks", "config", "internal"}
 FALLBACKS = {"llm_config", "daily_strong_budget", "invalid_json", "timeout", "http_error",
              "network_error", "local_io", "rejected_verdict", "unsafe_instruction",
@@ -70,8 +71,11 @@ def safe_history(record: dict) -> dict:
             resolved_commit=resolved,
         )
     for field, allowed in (("fallback_reason", FALLBACKS), ("llm_verdict", VERDICTS),
-                           ("overruled_by", RULES)):
+                           ("overruled_by", RULES), ("coverage_status", COVERAGE_STATUSES)):
         if (value := code(record.get(field), allowed)) is not None:
+            safe[field] = value
+    for field in ("coverage_manifest_revision", "coverage_missing_count"):
+        if (value := count(record.get(field))) is not None:
             safe[field] = value
     if isinstance(usage := record.get("usage"), dict):
         values = {key: value for key in ("prompt_tokens", "completion_tokens")

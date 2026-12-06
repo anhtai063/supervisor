@@ -169,23 +169,32 @@ class Engine:
             blocked_reason=blocked_reason,
         )
         coverage_scope = None
-        if d.rule == "all_done" and claim is not None and cfg.coverage_mode == "enforce":
+        coverage_status = "unknown"
+        missing = None
+        if d.rule == "all_done" and claim is not None:
             try:
                 if manifest is None:
                     manifest = await asyncio.to_thread(self.storage.approved_manifest, 1)
-                if (manifest is None or result is None or result.resolved_commit != commit or
-                        result.phase != "test" or result.exit_code != 0 or result.timed_out):
-                    raise ManifestError("completion requires a canonical SHA and approved manifest")
-                coverage_scope = (manifest.revision, manifest.digest)
-                missing = await asyncio.to_thread(self._missing_coverage, manifest, commit, evidence)
-                if missing:
+                if manifest is not None:
+                    if (result is None or result.resolved_commit != commit or result.phase != "test" or
+                            result.exit_code != 0 or result.timed_out):
+                        raise ManifestError("completion requires a canonical SHA and test PASS")
+                    missing = await asyncio.to_thread(self._missing_coverage, manifest, commit, evidence)
+                    coverage_status = "gap" if missing else "complete"
+                    if cfg.coverage_mode == "enforce":
+                        coverage_scope = (manifest.revision, manifest.digest)
+            except ManifestError:
+                coverage_status = "invalid"
+
+            if cfg.coverage_mode == "enforce":
+                if coverage_status == "gap":
                     d = replace(d, verdict="continue", rule="coverage_gap",
                                 assessment="Missing PASS evidence for: " + ", ".join(missing),
                                 next_instruction="Report the original completion commit for each missing task.")
-            except ManifestError:
-                d = replace(d, verdict="blocked", rule="coverage_invalid",
-                            assessment="Cannot establish coverage for the approved manifest and commit.",
-                            next_instruction=rules._HALT)
+                elif coverage_status != "complete":
+                    d = replace(d, verdict="blocked", rule="coverage_invalid",
+                                assessment="Cannot establish coverage for the approved manifest and commit.",
+                                next_instruction=rules._HALT)
         hard_decision = d
         metadata = {"source": "hard_rule"}
         tasks_md = (result.tasks_md or "") if result else ""
@@ -202,6 +211,11 @@ class Engine:
             response[key] = self._hide_llm_key(response[key])
         record = self._history_record(ctx, commit, result, d, metadata)
         if claim is not None:
+            record["coverage_status"] = coverage_status
+            if missing is not None:
+                record["coverage_missing_count"] = len(missing)
+            if manifest is not None:
+                record["coverage_manifest_revision"] = manifest.revision
             if d.rule == "self_reported":
                 response["assessment"] = "Client reported a blocker."
             elif metadata["source"] == "llm":
