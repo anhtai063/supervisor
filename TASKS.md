@@ -48,4 +48,4 @@ The PO approved R2.1–R2.6 on `agent/supervisor` under the exception recorded i
 - [x] R7.5 — Expose scoped pending-decision and submission tools on the existing Supervisor MCP. Verify authentication, status, conflicting submissions and Codex-side receipt.
 - [x] R7.6 — Bind each request to immutable verified context and the approved project scope. Disclose only allowlisted fields to delegates.
 - [x] R7.7 — Apply the approved delegation policy and escalate reserved Human PO decisions without letting providers change permissions, hard rules or scope.
-- [ ] R7.8 — Run isolated end-to-end acceptance across supported modes and the existing workflow. Report simulated and actual ChatGPT integration coverage distinctly.
+- [x] R7.8 — Isolated end-to-end acceptance passed for all three modes and the existing workflow. The acceptance used an HTTP provider fixture and an independent MCP test client. Live ChatGPT integration remains unverified under DEC-R7-008.
