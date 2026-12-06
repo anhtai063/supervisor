@@ -1,9 +1,10 @@
-"""SQLite round persistence for the single configured MCP v1 workflow."""
+"""SQLite round and request persistence for the configured workflow."""
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import stat
@@ -18,20 +19,25 @@ from history import safe_history, signature as safe_signature
 
 DB_NAME = "supervisor.sqlite3"
 LEGACY_NAMES = ("state.json", "history.jsonl")
-VERSION = 2
+VERSION = 3
 BUSY_MS = 1000
 # Normalize checkout line endings so the same migration has the same checksum on both hosts.
 _MIGRATION_DIR = Path(__file__).with_name("migrations")
 _MIGRATIONS = tuple((_MIGRATION_DIR / name).read_text(encoding="utf-8")
-                    for name in ("001_r1.sql", "002_cutover_guard.sql"))
+                    for name in ("001_r1.sql", "002_cutover_guard.sql", "003_request_registry.sql"))
 _CHECKSUMS = [(version, hashlib.sha256(sql.encode("utf-8")).hexdigest())
               for version, sql in enumerate(_MIGRATIONS, 1)]
-_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
-           "legacy_imports", "llm_budget_days"}
+_R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
+              "legacy_imports", "llm_budget_days"}
+_TABLES = _R1_TABLES | {"requests"}
 
 
 class StorageError(RuntimeError):
     """Stable operator-facing errors without SQL parameters or untrusted input."""
+
+
+class RequestConflict(StorageError):
+    """The request ID is already bound to a different fingerprint."""
 
 
 def utc_now() -> str:
@@ -83,37 +89,49 @@ def user_tables(db: sqlite3.Connection) -> set[str]:
     )}
 
 
-def validate_schema(db: sqlite3.Connection) -> None:
-    if db.execute("PRAGMA user_version").fetchone()[0] != VERSION or user_tables(db) != _TABLES:
+def validate_schema(db: sqlite3.Connection, *, version: int = VERSION) -> None:
+    tables = _R1_TABLES if version == 2 else _TABLES
+    if (version not in (2, VERSION) or
+            db.execute("PRAGMA user_version").fetchone()[0] != version or user_tables(db) != tables):
         raise StorageError("incompatible SQLite schema")
     rows = [tuple(row) for row in db.execute(
         "SELECT version, checksum FROM schema_migrations ORDER BY version"
     )]
-    if rows != _CHECKSUMS:
+    if rows != _CHECKSUMS[:version]:
         raise StorageError("SQLite migration checksum mismatch")
 
 
-def validate_contents(db: sqlite3.Connection) -> None:
-    validate_schema(db)
+def validate_contents(db: sqlite3.Connection, *, version: int = VERSION) -> None:
+    validate_schema(db, version=version)
     if [row[0] for row in db.execute("PRAGMA integrity_check")] != ["ok"]:
         raise StorageError("SQLite integrity_check failed")
     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise StorageError("SQLite foreign_key_check failed")
 
 
-def validate_database(path: Path) -> None:
+def validate_database(path: Path, *, version: int = VERSION) -> None:
     with closing(connect(path, "ro")) as db:
-        validate_contents(db)
+        validate_contents(db, version=version)
+
+
+def _apply_migrations(db: sqlite3.Connection, previous: int) -> None:
+    for version in range(previous + 1, VERSION + 1):
+        statement = ""
+        for line in _MIGRATIONS[version - 1].splitlines(keepends=True):
+            statement += line
+            if sqlite3.complete_statement(statement):
+                db.execute(statement)
+                statement = ""
+        if statement.strip():
+            raise StorageError("incomplete SQLite migration")
+        db.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)",
+                   (version, _CHECKSUMS[version - 1][1], utc_now()))
+    db.execute(f"PRAGMA user_version={VERSION}")
 
 
 def initialize(db: sqlite3.Connection) -> None:
     if not db.execute("PRAGMA user_version").fetchone()[0] and not user_tables(db):
-        for (version, checksum), sql in zip(_CHECKSUMS, _MIGRATIONS, strict=True):
-            for statement in sql.split(";"):
-                if statement.strip():
-                    db.execute(statement)
-            db.execute("INSERT INTO schema_migrations VALUES (?, ?, ?)", (version, checksum, utc_now()))
-        db.execute(f"PRAGMA user_version={VERSION}")
+        _apply_migrations(db, 0)
     validate_schema(db)
 
 
@@ -147,13 +165,15 @@ def _fingerprint(path: Path) -> str:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def _validate_authority(db: sqlite3.Connection, root: Path) -> None:
-    validate_contents(db)
+def _validate_authority(db: sqlite3.Connection, root: Path) -> int:
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    validate_contents(db, version=version)
     if _has_legacy_files(root) and not db.execute("SELECT 1 FROM legacy_imports").fetchone():
         raise StorageError("legacy files require explicit migration")
+    return version
 
 
-def _recover_authority(path: Path, artifacts: tuple) -> None:
+def _recover_authority(path: Path, artifacts: tuple) -> int:
     journal = path.with_name(path.name + "-journal")
 
     def check() -> None:
@@ -185,26 +205,27 @@ def _recover_authority(path: Path, artifacts: tuple) -> None:
     with closing(_open_sqlite(path, "rw")) as db:
         check()
         _configure(db)
-        _validate_authority(db, path.parent)
+        return _validate_authority(db, path.parent)
 
 
-def _preflight_authority(path: Path, artifacts: tuple) -> None:
+def _preflight_authority(path: Path, artifacts: tuple) -> int:
     with ExitStack() as reader:
         try:
             db = reader.enter_context(closing(connect(path, "ro")))
             db.execute("BEGIN")
-            _validate_authority(db, path.parent)
+            version = _validate_authority(db, path.parent)
         except sqlite3.Error as exc:
             if artifacts[1] is None or getattr(exc, "sqlite_errorcode", None) != sqlite3.SQLITE_READONLY_ROLLBACK:
                 raise
             # Recovery needs SQLite's EXCLUSIVE lock. Close the probe first.
             reader.close()
-            _recover_authority(path, artifacts)
+            return _recover_authority(path, artifacts)
         else:
             # Keep the validated read snapshot locked while testing whether
             # SQLite can obtain RESERVED. Journal existence alone cannot
             # distinguish a crashed transaction from a live writer.
             _check_idle_authority(path, artifacts)
+            return version
 
 
 def _check_idle_authority(path: Path, artifacts: tuple) -> None:
@@ -254,6 +275,13 @@ class RoundContext:
     revision: int
 
 
+@dataclass(frozen=True)
+class RequestRecord:
+    request_id: str
+    state: str
+    response_json: str | None
+
+
 class Storage:
     def __init__(self, data_dir: str | Path):
         root = Path(data_dir)
@@ -265,7 +293,13 @@ class Storage:
                     raise StorageError("legacy files require explicit migration")
                 _initialize_new(root, self.path)
                 artifacts = _authority_artifacts(self.path)
-            _preflight_authority(self.path, artifacts)
+            if _preflight_authority(self.path, artifacts) == 2:
+                with closing(connect(self.path)) as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    if _validate_authority(db, root) == 2:
+                        _apply_migrations(db, 2)
+                        validate_contents(db)
+                        db.commit()
         except (OSError, sqlite3.Error):
             raise StorageError("cannot open Supervisor storage") from None
 
@@ -301,6 +335,42 @@ class Storage:
             ))
         return [json.loads(row[0]) for row in reversed(rows)]
 
+    def register_request(self, request_id: str, fingerprint: str) -> RequestRecord:
+        if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id):
+            raise StorageError("invalid request ID")
+        if not isinstance(fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
+            raise StorageError("invalid request fingerprint")
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                now = utc_now()
+                db.execute(
+                    "INSERT INTO requests(workflow_id, request_id, fingerprint, state, created_at, updated_at) "
+                    "VALUES (1, ?, ?, 'registered', ?, ?) ON CONFLICT(workflow_id, request_id) DO NOTHING",
+                    (request_id, fingerprint, now, now),
+                )
+                row = db.execute(
+                    "SELECT fingerprint, state, response_json FROM requests WHERE workflow_id=1 AND request_id=?",
+                    (request_id,),
+                ).fetchone()
+                if row["fingerprint"] != fingerprint:
+                    raise RequestConflict("request ID already has a different payload")
+                db.commit()
+                return RequestRecord(request_id, row["state"], row["response_json"])
+        except sqlite3.Error:
+            raise StorageError("request registration was not confirmed") from None
+
+    def transition_request(self, request_id: str, expected: str, state: str) -> bool:
+        try:
+            with closing(connect(self.path)) as db:
+                cursor = db.execute(
+                    "UPDATE requests SET state=?, updated_at=? WHERE workflow_id=1 AND request_id=? AND state=?",
+                    (state, utc_now(), request_id, expected),
+                )
+                return cursor.rowcount == 1
+        except sqlite3.Error:
+            raise StorageError("request transition was not confirmed") from None
+
     @staticmethod
     def _commit(db: sqlite3.Connection) -> None:
         db.commit()
@@ -316,12 +386,15 @@ class Storage:
         )
 
     def finalize(self, ctx: RoundContext, signature: str | None, same_count: int,
-                 record: dict) -> None:
+                 record: dict, *, request_id: str | None = None,
+                 response: dict[str, str] | None = None) -> None:
         write_id = uuid4().hex
         record = safe_history(record)
         if (record["session"], record["round"]) != (ctx.session, ctx.round_no):
             raise StorageError("history/context mismatch")
         verdict = record["verdict"]
+        if request_id is not None and (response is None or response.get("verdict") != verdict):
+            raise StorageError("request response does not match round verdict")
         payload = json.dumps(record, separators=(",", ":"), allow_nan=False)
         committing = False
         try:
@@ -334,6 +407,14 @@ class Storage:
                     "history_json, origin) VALUES (1, ?, ?, ?, ?, ?, 'live')",
                     (ctx.session, ctx.round_no, write_id, verdict, payload),
                 )
+                if request_id is not None:
+                    cursor = db.execute(
+                        "UPDATE requests SET state='finalized', session_no=?, round_no=?, response_json=?, "
+                        "updated_at=? WHERE workflow_id=1 AND request_id=? AND state='running'",
+                        (ctx.session, ctx.round_no, json.dumps(response, ensure_ascii=False), utc_now(), request_id),
+                    )
+                    if cursor.rowcount != 1:
+                        raise StorageError("request is not running")
                 self._write_session(db, ctx, safe_signature(signature), same_count, verdict == "continue")
                 committing = True
                 self._commit(db)

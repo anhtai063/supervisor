@@ -116,3 +116,9 @@ Chi tiết cutover, tương thích và recovery nằm trong [runbook R1](deploy/
 | DEC-ROADMAP-002 | Phê duyệt định hướng Supervisor-assisted development cho R2–R6, theo approval và acceptance của từng Wave. R2 implementation **BLOCKED UNTIL DOGFOODING GATE**. |
 
 [Xem hồ sơ nghiệm thu R1](https://github.com/anhtai063/supervisor/blob/f838648cc1ae5eba37294b58aad0e8512e023fd2/R1_ACCEPTANCE_REPORT.md).
+
+### Ngoại lệ DEC-ROADMAP-002 cho R2
+
+PO phê duyệt một lần toàn bộ R2.1–R2.6 trên `agent/supervisor` với Supervisor MCP hiện tại, trước Dogfooding Gate chính thức. Supervisor MCP điều phối và kiểm chứng từng task. Agent tự triển khai, sửa lỗi, chạy test, commit, push và gửi SHA cho Supervisor. Chỉ thị hợp lệ trong phạm vi được thực hiện ngay, không cần PO phê duyệt lại từng task hay quyết định kỹ thuật thông thường.
+
+Chỉ hỏi PO khi cần mở rộng phạm vi, quyết định hành vi sản phẩm chưa được duyệt, hoặc gặp blocker không thể tự xử lý. Giữ nguyên hard rules, security boundaries và quyền thực thi của môi trường. Đối soát trạng thái report khi MCP bị gián đoạn trước khi thử lại hoặc chuyển task.

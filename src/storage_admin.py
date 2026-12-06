@@ -82,7 +82,7 @@ def _read_manifest(snapshot: Path) -> tuple[dict, str]:
             raise ValueError
     except (KeyError, TypeError, ValueError, OSError, RecursionError):
         raise StorageError("backup manifest is unreadable or malformed") from None
-    if type(manifest.get("schema_version")) is not int or manifest["schema_version"] != VERSION:
+    if type(manifest.get("schema_version")) is not int or manifest["schema_version"] not in (2, VERSION):
         raise StorageError("backup schema version mismatch")
     if (type(manifest.get("backup_format")) is not int or manifest["backup_format"] != BACKUP_FORMAT
             or not isinstance(manifest.get("snapshot_id"), str)
@@ -209,7 +209,7 @@ def restore(snapshot: Path, data_dir: Path) -> None:
             os.fsync(copy.fileno())
         if manifest.get("sha256") != _checksum(staged):
             raise StorageError("backup checksum mismatch")
-        validate_database(staged)
+        validate_database(staged, version=manifest["schema_version"])
         publish_new(staged, data_dir / DB_NAME)
 
 
@@ -228,7 +228,7 @@ def prune(backup_root: Path, *, now: datetime | None = None) -> int:
             manifest = _require_confirmed_snapshot(folder)
             if manifest["sha256"] != _checksum(folder / DB_NAME):
                 continue
-            validate_database(folder / DB_NAME)
+            validate_database(folder / DB_NAME, version=manifest["schema_version"])
             if not retained_valid:
                 retained_valid = True
                 continue
