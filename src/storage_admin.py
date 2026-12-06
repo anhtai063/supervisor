@@ -16,6 +16,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from legacy_migration import import_legacy
+from llm_metrics import metrics
 from publication import rename_snapshot, sync_directory
 from storage import (
     DB_NAME, LEGACY_NAMES, VERSION, Storage, StorageError, connect, publish_new, validate_database, validate_schema,
@@ -265,6 +266,7 @@ def main() -> None:
         command_parser.add_argument("data_dir", type=Path)
         command_parser.add_argument(argument, type=Path)
     sub.add_parser("prune").add_argument("backup_root", type=Path)
+    sub.add_parser("llm-metrics").add_argument("data_dir", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "migrate":
@@ -279,6 +281,8 @@ def main() -> None:
         elif args.command == "restore":
             restore(args.snapshot, args.data_dir)
             result = {"status": "restored"}
+        elif args.command == "llm-metrics":
+            result = metrics(args.data_dir)
         else:
             result = {"removed": prune(args.backup_root)}
     except (StorageError, ManifestError) as exc:

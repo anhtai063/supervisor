@@ -27,7 +27,7 @@ The PO approved R2.1–R2.6 on `agent/supervisor` under the exception recorded i
 
 - [x] R4.1 — Persist an attempt before each LLM POST and atomically enforce the UTC budget. Track dispatch, outcomes, retry linkage, usage and late/unknown results without storing prompt or response text. Reconcile interrupted attempts without blind retries.
 - [x] R4.2 — Align prompt and Safety Validation. Preserve every existing rejection and hard-rule priority. Keep retry limited to invalid format/schema and record allowlisted rejection categories and versions.
-- [ ] R4.3 — Verify budget and attempt reconciliation, sentinel redaction and safety parity. Measure eligible and attempted fallback rates, retry yield, and unknown charges on an isolated canary.
+- [x] R4.3 — Verify budget and attempt reconciliation, sentinel redaction and safety parity. Measure eligible and attempted fallback rates, retry yield, and unknown charges on an isolated canary.
 
 ## R5 — Agent Resume & Request Reconciliation
 
