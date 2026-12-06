@@ -13,7 +13,7 @@ from rules import parse_tasks
 from verifier import VerifyResult
 
 TIMEOUT = 120
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 _PROMPT = Path(__file__).with_name("prompts") / "supervisor_system.txt"
 _SECRET = re.compile(
     r"(?im)\b(?:[\w-]*(?:KEY|TOKEN|PASSWORD|SECRET)|authorization)\s*[:=][^\r\n]+"
@@ -51,11 +51,7 @@ def messages(cfg: Config, summary: str, test_output: str, result: VerifyResult,
         return f"<untrusted_{tag}>\n{value}\n</untrusted_{tag}>"
 
     system = _PROMPT.read_text(encoding="utf-8")
-    goal = project_text(cfg.repo_path, "GOAL.md")
-    if goal:
-        system += "\n" + block("goal", mask(goal, cfg)[:12000])
-    else:
-        system += "\n" + block("tasks", mask(tasks_md, cfg)[:12000])
+    goal = "" if cfg.coverage_mode == "enforce" else project_text(cfg.repo_path, "GOAL.md")
     tasks = parse_tasks(tasks_md)
     done = sum(task.done for task in tasks)
     diagnostic = "\n".join(f"{key}={value}" for key, value in result.diagnostic().items())
@@ -65,6 +61,7 @@ def messages(cfg: Config, summary: str, test_output: str, result: VerifyResult,
     ]
     task = next((task.text for task in tasks if not task.done), "")
     user = "\n".join((
+        block("goal" if goal else "tasks", mask(goal or tasks_md, cfg)[:12000]),
         block("report", mask(summary, cfg)[:6000] + "\n" + mask(test_output, cfg)[-3000:]),
         block("verifier_diagnostic", diagnostic),
         block("history", json.dumps(history, ensure_ascii=False)),

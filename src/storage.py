@@ -34,6 +34,10 @@ _CHECKSUMS = [(version, hashlib.sha256(sql.encode("utf-8")).hexdigest())
 _R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
               "legacy_imports", "llm_budget_days"}
 _TABLES = {2: _R1_TABLES}
+_LLM_OUTCOME_CATEGORIES = {
+    "timeout", "http_error", "network_error", "local_io", "forbidden_command", "credential_access",
+    "system_or_scope", "path_or_env", "test_tampering", "verdict_not_allowed", "irrelevant_or_empty",
+}
 for _version, _added in enumerate((
     {"requests"}, {"request_queue"}, {"notification_outbox"}, {"task_manifests", "manifest_tasks"},
     {"coverage_evidence"}, {"llm_attempts"},
@@ -760,7 +764,8 @@ class Storage:
                 db.execute(
                     "UPDATE llm_attempts SET outcome=?, finished_at=?, latency_ms=?, prompt_tokens=?, "
                     "completion_tokens=?, category=? WHERE attempt_id=? AND outcome='dispatching'",
-                    (outcome, utc_now(), latency_ms, *tokens, category, attempt_id),
+                    (outcome, utc_now(), latency_ms, *tokens,
+                     category if category in _LLM_OUTCOME_CATEGORIES else None, attempt_id),
                 )
         except sqlite3.Error:
             raise StorageError("LLM attempt outcome was not confirmed") from None

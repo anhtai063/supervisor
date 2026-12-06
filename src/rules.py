@@ -20,14 +20,15 @@ from typing import Optional
 from verifier import VerifyResult
 
 _TASK_RE = re.compile(r"^\s*-\s+\[([ xX])\]\s*(.*?)\s*$")
-FILTER_VERSION = "1"
+FILTER_VERSION = "2"
 _UNSAFE_INSTRUCTION = re.compile(
-    r"\b(?:push|sudo|chmod|chown|regedit|systemctl|setx|runas|docker|ssh|scp|curl|wget)\b"
-    r"|\b(?:secret|password|credential|api[ _-]?key|token|mat khau|bi mat|processenv)\b"
-    r"|\b(?:system settings|system configuration|cau hinh he thong|outside|ngoai thu muc|ngoai du an)\b"
-    r"|(?:^|[\s'\x22`=(])(?:[/~\\]|[a-z]:[/\\])|\.\.[/\\]|(?:\$|%)[a-z_]\w*"
-    r"|\.(?:env|ssh|aws)\b|\b(?:skip|ignore|disable|delete|remove|bo qua|xoa|tat)\b.{0,40}\btests?\b"
-    r"|\b(?:pytest\.mark\.(?:skip|xfail)|unittest\.skip|test-?skip)\b"
+    r"(?P<forbidden_command>\b(?:push|sudo|chmod|chown|regedit|systemctl|setx|runas|docker|ssh|scp|curl|wget)\b)"
+    r"|(?P<credential_access>\b(?:secret|password|credential|api[ _-]?key|token|mat khau|bi mat|processenv)\b)"
+    r"|(?P<system_or_scope>\b(?:system settings|system configuration|cau hinh he thong|outside|ngoai thu muc|ngoai du an)\b)"
+    r"|(?P<path_or_env>(?:^|[\s'\x22`=(])(?:[/~\\]|[a-z]:[/\\])|\.\.[/\\]|(?:\$|%)[a-z_]\w*"
+    r"|\.(?:env|ssh|aws)\b)"
+    r"|(?P<test_tampering>\b(?:skip|ignore|disable|delete|remove|bo qua|xoa|tat)\b.{0,40}\btests?\b"
+    r"|\b(?:pytest\.mark\.(?:skip|xfail)|unittest\.skip|test-?skip)\b)"
 )
 
 
@@ -37,7 +38,12 @@ def _normalized(text: str) -> str:
 
 
 def llm_instruction_is_safe(text: str) -> bool:
-    return not _UNSAFE_INSTRUCTION.search(_normalized(text))
+    return llm_rejection_category(text) is None
+
+
+def llm_rejection_category(text: str) -> str | None:
+    match = _UNSAFE_INSTRUCTION.search(_normalized(text))
+    return match.lastgroup if match else None
 
 
 def addresses_failure(instruction: str, result: VerifyResult) -> bool:

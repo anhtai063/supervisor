@@ -201,12 +201,21 @@ class Engine:
         round_token = None
         tasks_md = (result.tasks_md or "") if result else ""
         if d.verdict == "continue" and d.rule != "coverage_gap" and result and (cfg.llm_url or cfg.llm_key):
-            if not tasks_md:
+            if not tasks_md and (claim is None or cfg.coverage_mode != "enforce"):
                 tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
             round_token = uuid4().hex
             d, metadata = await self._refine(
                 d, result, summary, test_output, tasks_md, round_token, claim.request_id if claim else None,
             )
+        if not stop and self._stop_exists():
+            d = rules.decide(
+                stop=True, blocked_reason=None, round_no=ctx.round_no, max_rounds=cfg.max_rounds,
+                max_same_error=cfg.max_same_error, result=None,
+                prev_signature=ctx.prev_signature, prev_same_count=ctx.prev_same_count,
+            )
+            metadata = {"source": "hard_rule"}
+            evidence = None
+            coverage_scope = None
         response = {
             "verdict": d.verdict, "assessment": d.assessment, "next_instruction": d.next_instruction,
         }
@@ -335,12 +344,13 @@ class Engine:
         verdict = proposal["verdict"]
         instruction = proposal["next_instruction"].strip()
         assessment = proposal["assessment"].strip()
-        if verdict == "done" or not rules.llm_instruction_is_safe(instruction):
+        category = "verdict_not_allowed" if verdict == "done" else rules.llm_rejection_category(instruction)
+        if category is not None:
             metadata["fallback_reason"] = "rejected_verdict" if verdict == "done" else "unsafe_instruction"
             metadata["llm_verdict"] = verdict
             metadata["overruled_by"] = decision.rule
             await asyncio.to_thread(self.storage.finish_llm_attempt, attempt_id, "safety_rejected",
-                                    latency, reply.usage, metadata["fallback_reason"])
+                                    latency, reply.usage, category)
             return decision, metadata
         if verdict == "blocked":
             instruction = rules._HALT
@@ -349,8 +359,8 @@ class Engine:
             metadata["fallback_reason"] = "irrelevant_or_empty_instruction"
         else:
             instruction = llm.mask(instruction, cfg)[:1500]
-        await asyncio.to_thread(self.storage.finish_llm_attempt, attempt_id, "success", latency, reply.usage,
-                                metadata.get("fallback_reason"))
+        category = "irrelevant_or_empty" if metadata.get("fallback_reason") else None
+        await asyncio.to_thread(self.storage.finish_llm_attempt, attempt_id, "success", latency, reply.usage, category)
         metadata["source"] = "llm"
         return replace(decision, verdict=verdict, next_instruction=instruction,
                        assessment=llm.mask(assessment, cfg)[:1500] or decision.assessment), metadata
