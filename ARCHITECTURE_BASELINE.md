@@ -36,4 +36,8 @@ R1 bắt đầu từ commit R0.1 `22412a9ce94ba53752bab913985efe8134f919c9`. Sui
 | RISK-002 | Fallback timeout Windows chưa chứng minh dọn toàn bộ descendant process. Đưa vào acceptance criteria của R2 Recovery. |
 | RISK-003 | Hai deprecation warnings từ websockets/Uvicorn. Theo dõi ở maintenance backlog. |
 
+## Roadmap R7
+
+Sau R6, triển khai theo thứ tự abstraction → routing → queue → API provider → MCP provider → project context → delegation policy → acceptance. DEC-R7-001–008 xác định quyền của Supervisor và Human PO. Kiểm chứng trong môi trường cô lập, giữ runtime điều phối hiện tại.
+
 [ADR](src/DECISIONS.md) · [Runbook R1](src/deploy/R1_STORAGE_RUNBOOK.md)

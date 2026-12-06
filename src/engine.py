@@ -15,6 +15,7 @@ from uuid import uuid4
 import rules
 import llm
 from config import Config
+from decision_provider import DecisionProvider, InternalLLMProvider
 from storage import ExecutionClaim, Storage, StorageError, utc_now
 from task_manifest import ManifestError, TaskEvidence, TaskManifest, TaskSelection
 from verifier import COMMIT_RE, VerifyResult, Verifier
@@ -32,12 +33,14 @@ urlopen = build_opener(_NoRedirect).open
 
 
 class Engine:
-    def __init__(self, config: Config, verifier: Verifier | None = None):
+    def __init__(self, config: Config, verifier: Verifier | None = None, *,
+                 decision_provider: DecisionProvider | None = None):
         self.cfg = config
         self.verifier = verifier or Verifier(
             config.repo_path, config.build_cmd, config.test_cmd, config.test_timeout_sec
         )
         self.storage = Storage(config.data_dir)
+        self.decision_provider = decision_provider if decision_provider is not None else InternalLLMProvider()
         self.worker_id = uuid4().hex
         self._lock = asyncio.Lock()  # tuần tự hóa cả vòng (state + verify)
         self._executions: set[asyncio.Task[str]] = set()
@@ -316,7 +319,7 @@ class Engine:
                 await asyncio.to_thread(self.storage.dispatch_llm_attempt, attempt_id)
                 started = time.monotonic()
                 try:
-                    reply = await asyncio.wait_for(asyncio.to_thread(llm.complete, cfg, prompt), llm.TIMEOUT)
+                    reply = await asyncio.wait_for(self.decision_provider.propose(cfg, prompt), llm.TIMEOUT)
                 except (llm.LLMError, TimeoutError, OSError) as exc:
                     reason = str(exc) if isinstance(exc, llm.LLMError) else (
                         "timeout" if isinstance(exc, TimeoutError) else "local_io"

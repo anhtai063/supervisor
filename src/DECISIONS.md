@@ -134,3 +134,16 @@ Operator đăng ký manifest đã duyệt qua `storage_admin.py approve-manifest
 ### Phê duyệt R4–R6
 
 PO phê duyệt một lần toàn bộ R4–R6 từ baseline `20bbc4519f02151f169c1a28fa1a43201d735c98`. Supervisor MCP tiếp tục điều phối từng task. Chuyển phase khi đạt tiêu chí nghiệm thu của phase hiện tại, với Agent Resume ở repository sample-pilot theo PO-08. R6 kiểm chứng candidate MCP v2 và các workflow tích hợp trong môi trường riêng. Verdict của runtime điều phối chỉ xác nhận lượt kiểm chứng commit tương ứng.
+
+### R7 — Các quyết định đã được PO phê duyệt
+
+| Quyết định | Nội dung |
+|---|---|
+| DEC-R7-001 | Ba mode `internal_llm`, `external_api` và `external_mcp` lần lượt dùng engine hiện tại, LLM qua API, và quyết định từ MCP client bên ngoài. |
+| DEC-R7-002 | AI PO Delegate được phân tích báo cáo và evidence, đánh giá kiến trúc, yêu cầu sửa lỗi, phân rã và điều phối task, quyết định kỹ thuật và chuyển phase trong roadmap đã duyệt. |
+| DEC-R7-003 | Supervisor giữ quyền Git/build/test verification, hard rules, task coverage, request registry, persistence, idempotency, cancellation recovery và budget. Delegate không ghi đè hard rules hoặc kết quả verifier. |
+| DEC-R7-004 | Human PO duyệt phạm vi một lần và giữ quyền đổi yêu cầu sản phẩm, mở rộng phạm vi, tăng ngân sách, đổi quyền và duyệt ngoại lệ bảo mật. Delegate không tự mở rộng quyền. |
+| DEC-R7-005 | Một Supervisor MCP làm cầu nối giữa Codex và ChatGPT, tái sử dụng R1–R6. |
+| DEC-R7-006 | Chọn provider tường minh. Chỉ chuyển provider khi được cấu hình cho phép, không gọi đồng thời và giữ hard rules khi provider lỗi, quá hạn hoặc trả dữ liệu sai. |
+| DEC-R7-007 | R7 bắt đầu sau nghiệm thu R6 tại baseline `f05bbb4ea97310f547c84f52525211715ab129cd`. |
+| DEC-R7-008 | R7.0 PASS cho MCP bridge cục bộ. Secure MCP Tunnel, MCP Events, Workspace Agent API Trigger và luồng ChatGPT thật → quyết định → Codex thực thi còn chưa xác minh. Dùng tích hợp chính thức và không dùng cookie hoặc ChatGPT session token. |
