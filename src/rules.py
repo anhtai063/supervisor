@@ -20,6 +20,7 @@ from typing import Optional
 from verifier import VerifyResult
 
 _TASK_RE = re.compile(r"^\s*-\s+\[([ xX])\]\s*(.*?)\s*$")
+FILTER_VERSION = "1"
 _UNSAFE_INSTRUCTION = re.compile(
     r"\b(?:push|sudo|chmod|chown|regedit|systemctl|setx|runas|docker|ssh|scp|curl|wget)\b"
     r"|\b(?:secret|password|credential|api[ _-]?key|token|mat khau|bi mat|processenv)\b"

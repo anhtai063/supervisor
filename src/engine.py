@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import os
+import time
 from dataclasses import replace
 from http.client import HTTPException
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -197,11 +198,15 @@ class Engine:
                                 next_instruction=rules._HALT)
         hard_decision = d
         metadata = {"source": "hard_rule"}
+        round_token = None
         tasks_md = (result.tasks_md or "") if result else ""
         if d.verdict == "continue" and d.rule != "coverage_gap" and result and (cfg.llm_url or cfg.llm_key):
             if not tasks_md:
                 tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
-            d, metadata = await self._refine(d, result, summary, test_output, tasks_md)
+            round_token = uuid4().hex
+            d, metadata = await self._refine(
+                d, result, summary, test_output, tasks_md, round_token, claim.request_id if claim else None,
+            )
         response = {
             "verdict": d.verdict, "assessment": d.assessment, "next_instruction": d.next_instruction,
         }
@@ -253,6 +258,7 @@ class Engine:
             self.storage.finalize, ctx, d.last_signature, d.same_count, record,
             request_id=claim.request_id if claim else None, response=response if claim else None,
             claim=claim, notification=notice, evidence=evidence, coverage_scope=coverage_scope,
+            round_token=round_token,
         )
         return response, (write_id, cfg.notify_url, live_payload) if notice is not None else None
 
@@ -271,19 +277,40 @@ class Engine:
     def _hide_llm_key(self, text: str) -> str:
         return text.replace(self.cfg.llm_key, "[REDACTED]") if self.cfg.llm_key else text
 
-    async def _refine(self, decision, result, summary, test_output, tasks_md):
+    async def _refine(self, decision, result, summary, test_output, tasks_md, round_token, request_id):
         cfg = self.cfg
         metadata = {"source": "hard_rule_fallback"}
         usage = {}
+        retry_parent = None
         try:
             if not cfg.llm_url or not cfg.llm_key:
                 raise llm.LLMError("llm_config")
             recent = await asyncio.to_thread(self.storage.recent)
             prompt = llm.messages(cfg, summary, test_output, result, recent, tasks_md)
-            for attempt in range(2):
-                if not await asyncio.to_thread(self.storage.reserve_strong_call, cfg.daily_strong_budget):
+            for attempt in (1, 2):
+                attempt_id = await asyncio.to_thread(
+                    self.storage.reserve_llm_attempt, cfg.daily_strong_budget, round_token, request_id,
+                    attempt, retry_parent, "strong" if cfg.llm_model_strong == "strong" else "unknown",
+                    llm.PROMPT_VERSION, rules.FILTER_VERSION,
+                )
+                if attempt_id is None:
                     raise llm.LLMError("daily_strong_budget")
-                reply = await asyncio.wait_for(asyncio.to_thread(llm.complete, cfg, prompt), llm.TIMEOUT)
+                await asyncio.to_thread(self.storage.dispatch_llm_attempt, attempt_id)
+                started = time.monotonic()
+                try:
+                    reply = await asyncio.wait_for(asyncio.to_thread(llm.complete, cfg, prompt), llm.TIMEOUT)
+                except (llm.LLMError, TimeoutError, OSError) as exc:
+                    reason = str(exc) if isinstance(exc, llm.LLMError) else (
+                        "timeout" if isinstance(exc, TimeoutError) else "local_io"
+                    )
+                    await asyncio.to_thread(
+                        self.storage.finish_llm_attempt, attempt_id,
+                        "timeout" if reason == "timeout" else "transport_error",
+                        int((time.monotonic() - started) * 1000), {},
+                        reason if reason in {"timeout", "http_error", "network_error", "local_io"} else None,
+                    )
+                    raise
+                latency = int((time.monotonic() - started) * 1000)
                 for key, value in reply.usage.items():
                     usage[key] = usage.get(key, 0) + value
                 if usage:
@@ -292,8 +319,11 @@ class Engine:
                 proposal = llm.validate_proposal(fields)
                 if proposal is not None:
                     break
-                if attempt:
+                await asyncio.to_thread(self.storage.finish_llm_attempt, attempt_id, "invalid_schema", latency,
+                                        reply.usage)
+                if attempt == 2:
                     raise llm.LLMError("invalid_json")
+                retry_parent = attempt_id
                 prompt = [*prompt, {"role": "user", "content": "Chỉ trả JSON."}]
         except (llm.LLMError, TimeoutError, OSError) as exc:
             metadata["fallback_reason"] = (
@@ -309,6 +339,8 @@ class Engine:
             metadata["fallback_reason"] = "rejected_verdict" if verdict == "done" else "unsafe_instruction"
             metadata["llm_verdict"] = verdict
             metadata["overruled_by"] = decision.rule
+            await asyncio.to_thread(self.storage.finish_llm_attempt, attempt_id, "safety_rejected",
+                                    latency, reply.usage, metadata["fallback_reason"])
             return decision, metadata
         if verdict == "blocked":
             instruction = rules._HALT
@@ -317,6 +349,8 @@ class Engine:
             metadata["fallback_reason"] = "irrelevant_or_empty_instruction"
         else:
             instruction = llm.mask(instruction, cfg)[:1500]
+        await asyncio.to_thread(self.storage.finish_llm_attempt, attempt_id, "success", latency, reply.usage,
+                                metadata.get("fallback_reason"))
         metadata["source"] = "llm"
         return replace(decision, verdict=verdict, next_instruction=instruction,
                        assessment=llm.mask(assessment, cfg)[:1500] or decision.assessment), metadata

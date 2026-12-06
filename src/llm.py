@@ -13,6 +13,7 @@ from rules import parse_tasks
 from verifier import VerifyResult
 
 TIMEOUT = 120
+PROMPT_VERSION = "1"
 _PROMPT = Path(__file__).with_name("prompts") / "supervisor_system.txt"
 _SECRET = re.compile(
     r"(?im)\b(?:[\w-]*(?:KEY|TOKEN|PASSWORD|SECRET)|authorization)\s*[:=][^\r\n]+"

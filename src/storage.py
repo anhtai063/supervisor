@@ -20,14 +20,15 @@ from task_manifest import ManifestError, TaskEvidence, TaskManifest, WorkflowTas
 
 DB_NAME = "supervisor.sqlite3"
 LEGACY_NAMES = ("state.json", "history.jsonl")
-VERSION = 7
+VERSION = 8
 BUSY_MS = 1000
 # Normalize checkout line endings so the same migration has the same checksum on both hosts.
 _MIGRATION_DIR = Path(__file__).with_name("migrations")
 _MIGRATIONS = tuple((_MIGRATION_DIR / name).read_text(encoding="utf-8")
                     for name in ("001_r1.sql", "002_cutover_guard.sql", "003_request_registry.sql",
                                  "004_execution_queue.sql", "005_notification_outbox.sql",
-                                 "006_task_manifest.sql", "007_coverage_evidence.sql"))
+                                 "006_task_manifest.sql", "007_coverage_evidence.sql",
+                                 "008_llm_attempt_ledger.sql"))
 _CHECKSUMS = [(version, hashlib.sha256(sql.encode("utf-8")).hexdigest())
               for version, sql in enumerate(_MIGRATIONS, 1)]
 _R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
@@ -35,7 +36,7 @@ _R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rou
 _TABLES = {2: _R1_TABLES}
 for _version, _added in enumerate((
     {"requests"}, {"request_queue"}, {"notification_outbox"}, {"task_manifests", "manifest_tasks"},
-    {"coverage_evidence"},
+    {"coverage_evidence"}, {"llm_attempts"},
 ), start=3):
     _TABLES[_version] = _TABLES[_version - 1] | _added
 
@@ -543,6 +544,14 @@ class Storage:
                     "UPDATE notification_outbox SET state='ambiguous', updated_at=? WHERE state='sending'",
                     (utc_now(),),
                 )
+                db.execute(
+                    "UPDATE llm_budget_days SET calls=calls-(SELECT count(*) FROM llm_attempts a "
+                    "WHERE a.day=llm_budget_days.day AND a.outcome='reserved')",
+                )
+                db.execute(
+                    "UPDATE llm_attempts SET outcome=CASE outcome WHEN 'reserved' THEN 'not_sent' ELSE 'unknown' END, "
+                    "finished_at=? WHERE outcome IN ('reserved', 'dispatching')", (utc_now(),),
+                )
                 db.commit()
         except sqlite3.Error:
             raise StorageError("startup request reconciliation was not confirmed") from None
@@ -597,7 +606,8 @@ class Storage:
                  record: dict, *, request_id: str | None = None,
                  response: dict[str, str] | None = None, claim: ExecutionClaim | None = None,
                  notification: tuple[str, dict[str, str]] | None = None,
-                 evidence: TaskEvidence | None = None, coverage_scope: tuple[int, str] | None = None) -> str:
+                 evidence: TaskEvidence | None = None, coverage_scope: tuple[int, str] | None = None,
+                 round_token: str | None = None) -> str:
         write_id = uuid4().hex
         record = safe_history(record)
         if (record["session"], record["round"]) != (ctx.session, ctx.round_no):
@@ -639,6 +649,9 @@ class Storage:
                     if cursor.rowcount != 1:
                         raise StorageError("request is not running")
                 self._write_session(db, ctx, safe_signature(signature), same_count, verdict == "continue")
+                if round_token is not None:
+                    db.execute("UPDATE llm_attempts SET round_write_id=? WHERE workflow_id=1 AND round_token=?",
+                               (write_id, round_token))
                 expected_manifest = (
                     (evidence.manifest_revision, evidence.manifest_digest) if evidence is not None else coverage_scope
                 )
@@ -682,25 +695,72 @@ class Storage:
             ).fetchone() is not None
 
     def reserve_strong_call(self, limit: int) -> bool:
-        if limit <= 0:
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                reserved = self._reserve_quota(db, utc_day(), limit)
+                if reserved:
+                    self._commit(db)
+                return reserved
+        except sqlite3.Error:
+            raise StorageError("Supervisor budget reservation was not confirmed") from None
+
+    @staticmethod
+    def _reserve_quota(db, day, limit) -> bool:
+        if limit <= 0 or db.execute(
+            "SELECT 1 FROM legacy_imports WHERE first_safe_utc_day IS NULL OR first_safe_utc_day > ?", (day,),
+        ).fetchone():
             return False
+        row = db.execute("SELECT calls FROM llm_budget_days WHERE day=?", (day,)).fetchone()
+        if row is not None and row[0] >= limit:
+            return False
+        db.execute("INSERT INTO llm_budget_days VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET calls=calls+1", (day,))
+        return True
+
+    def reserve_llm_attempt(self, limit: int, round_token: str, request_id: str | None, attempt_no: int,
+                            retry_parent: str | None, model_alias: str, prompt_version: str,
+                            filter_version: str) -> str | None:
+        attempt_id = uuid4().hex
         try:
             with closing(connect(self.path)) as db:
                 db.execute("BEGIN IMMEDIATE")
                 day = utc_day()
-                if db.execute(
-                    "SELECT 1 FROM legacy_imports "
-                    "WHERE first_safe_utc_day IS NULL OR first_safe_utc_day > ?", (day,)
-                ).fetchone():
-                    return False
-                row = db.execute("SELECT calls FROM llm_budget_days WHERE day=?", (day,)).fetchone()
-                if row and row[0] >= limit:
-                    return False
+                if not self._reserve_quota(db, day, limit):
+                    return None
                 db.execute(
-                    "INSERT INTO llm_budget_days VALUES (?, 1) "
-                    "ON CONFLICT(day) DO UPDATE SET calls=calls+1", (day,)
+                    "INSERT INTO llm_attempts(attempt_id, workflow_id, request_id, round_token, attempt_no, "
+                    "retry_parent, day, outcome, model_alias, prompt_version, filter_version, created_at) "
+                    "VALUES (?, 1, ?, ?, ?, ?, ?, 'reserved', ?, ?, ?, ?)",
+                    (attempt_id, request_id, round_token, attempt_no, retry_parent, day,
+                     model_alias, prompt_version, filter_version, utc_now()),
                 )
                 self._commit(db)
-                return True
+                return attempt_id
         except sqlite3.Error:
-            raise StorageError("Supervisor budget reservation was not confirmed") from None
+            raise StorageError("LLM attempt reservation was not confirmed") from None
+
+    def dispatch_llm_attempt(self, attempt_id: str) -> None:
+        try:
+            with closing(connect(self.path)) as db:
+                cursor = db.execute(
+                    "UPDATE llm_attempts SET outcome='dispatching', dispatched_at=? "
+                    "WHERE attempt_id=? AND outcome='reserved'", (utc_now(), attempt_id),
+                )
+                if cursor.rowcount != 1:
+                    raise StorageError("LLM attempt has no dispatch reservation")
+        except sqlite3.Error:
+            raise StorageError("LLM dispatch was not confirmed") from None
+
+    def finish_llm_attempt(self, attempt_id: str, outcome: str, latency_ms: int,
+                           usage: dict[str, int], category: str | None = None) -> None:
+        tokens = [usage.get(field) for field in ("prompt_tokens", "completion_tokens")]
+        tokens = [value if type(value) is int and 0 <= value <= 2**63-1 else None for value in tokens]
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute(
+                    "UPDATE llm_attempts SET outcome=?, finished_at=?, latency_ms=?, prompt_tokens=?, "
+                    "completion_tokens=?, category=? WHERE attempt_id=? AND outcome='dispatching'",
+                    (outcome, utc_now(), latency_ms, *tokens, category, attempt_id),
+                )
+        except sqlite3.Error:
+            raise StorageError("LLM attempt outcome was not confirmed") from None

@@ -130,3 +130,7 @@ PO phê duyệt toàn bộ R3.1–R3.6 trên `agent/supervisor` từ baseline `8
 ADR 04 và PO-03/PO-06 áp dụng cho coverage. Chỉ dùng bằng chứng trực tiếp từ Git snapshot bất biến trong đúng workflow, manifest revision và verification profile. MCP v1 giữ contract hiện tại. Legacy coverage là unknown. Enforce dành cho workflow v2 với manifest đã duyệt sau khi đối chiếu ở chế độ observe.
 
 Operator đăng ký manifest đã duyệt qua `storage_admin.py approve-manifest DATA_DIR MANIFEST`. `SUPERVISOR_COVERAGE_MODE` mặc định là `observe`, ghi kết quả so sánh khi v2 đề xuất hoàn tất. `enforce` áp dụng cổng coverage cho verdict v2 mới. Replay trả verdict đã lưu và các round lịch sử không được bổ sung evidence.
+
+### Phê duyệt R4–R6
+
+PO phê duyệt một lần toàn bộ R4–R6 từ baseline `20bbc4519f02151f169c1a28fa1a43201d735c98`. Supervisor MCP tiếp tục điều phối từng task. Chuyển phase khi đạt tiêu chí nghiệm thu của phase hiện tại, với Agent Resume ở repository sample-pilot theo PO-08. R6 kiểm chứng candidate MCP v2 và các workflow tích hợp trong môi trường riêng. Verdict của runtime điều phối chỉ xác nhận lượt kiểm chứng commit tương ứng.

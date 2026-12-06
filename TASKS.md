@@ -22,3 +22,18 @@ The PO approved R2.1–R2.6 on `agent/supervisor` under the exception recorded i
 - [x] R3.4 — Gate completion before LLM refinement. Return done only when each required task has applicable evidence on the candidate lineage, including evidence finalized in the current round. Report missing task IDs and preserve STOP and round limits.
 - [x] R3.5 — Keep the MCP v1 contract and legacy coverage unknown. Compare outcomes in observe mode and apply enforcement only to v2 on an explicitly configured, approved workflow.
 - [x] R3.6 — Exercise MCP and Git end to end with skipped tasks, inherited markers, missing evidence, wrong revision/SHA/profile, duplicate requests, and premature completion. Verify that a direct report fills the correct coverage gap.
+
+## R4 — LLM Observability & Prompt Optimization
+
+- [x] R4.1 — Persist an attempt before each LLM POST and atomically enforce the UTC budget. Track dispatch, outcomes, retry linkage, usage and late/unknown results without storing prompt or response text. Reconcile interrupted attempts without blind retries.
+- [ ] R4.2 — Align prompt and Safety Validation. Preserve every existing rejection and hard-rule priority. Keep retry limited to invalid format/schema and record allowlisted rejection categories and versions.
+- [ ] R4.3 — Verify budget and attempt reconciliation, sentinel redaction and safety parity. Measure eligible and attempted fallback rates, retry yield, and unknown charges on an isolated canary.
+
+## R5 — Agent Resume & Request Reconciliation
+
+- [ ] R5.1 — Expose authenticated, read-only MCP v2 report status with durable state, historical result, and current STOP state. Verify request scope and that polling cannot create a round.
+- [ ] R5.2 — In sample-pilot, persist request identity and report payload before sending. Reconcile on resume, reuse the original ID only for an authorized exact submit, and honor STOP before acting on any verdict.
+
+## R6 — End-to-End Acceptance
+
+- [ ] R6.1 — Run a dedicated acceptance environment with the candidate Supervisor and sample-pilot. Verify R1 persistence/restore, R2 v2 replay and cancellation, R3 coverage, R4 accounting, and R5 interruption/resume. Use real candidate MCP v2 calls and actual test results independently of the coordinating runtime.
