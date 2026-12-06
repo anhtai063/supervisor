@@ -15,9 +15,10 @@ from uuid import uuid4
 import rules
 import llm
 from config import Config
+from decision_context import DecisionContext
 from decision_provider import DecisionProvider, select_provider
 from storage import ExecutionClaim, Storage, StorageError, utc_now
-from task_manifest import ManifestError, TaskEvidence, TaskManifest, TaskSelection
+from task_manifest import FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection
 from verifier import COMMIT_RE, VerifyResult, Verifier
 
 log = logging.getLogger("supervisor.engine")
@@ -215,15 +216,20 @@ class Engine:
         tasks_md = (result.tasks_md or "") if result else ""
         use_provider = cfg.decision_mode != "internal_llm" or cfg.llm_url or cfg.llm_key
         if d.verdict == "continue" and d.rule != "coverage_gap" and result and use_provider:
-            if not tasks_md and (claim is None or cfg.coverage_mode != "enforce"):
+            context = None
+            if cfg.decision_mode != "internal_llm":
+                context = await self._verified_decision_context(commit, result, d.rule, manifest, selection)
+            if not tasks_md and cfg.decision_mode == "internal_llm" and (claim is None or cfg.coverage_mode != "enforce"):
                 tasks_md = llm.project_text(cfg.repo_path, "TASKS.md")
             if cfg.decision_mode == "external_mcp":
-                d, metadata = await self._external_review(d, claim)
+                d, metadata = await self._external_review(d, claim, context)
             else:
                 round_token = uuid4().hex
                 d, metadata = await self._refine(
-                    d, result, summary, test_output, tasks_md, round_token, claim.request_id if claim else None,
+                    d, result, summary, test_output, tasks_md, round_token, claim.request_id if claim else None, context,
                 )
+            if context is not None and context.manifest_revision is not None and context.manifest_digest is not None:
+                coverage_scope = (context.manifest_revision, context.manifest_digest)
         if not stop and self._stop_exists():
             d = rules.decide(
                 stop=True, blocked_reason=None, round_no=ctx.round_no, max_rounds=cfg.max_rounds,
@@ -303,15 +309,33 @@ class Engine:
     def _hide_llm_key(self, text: str) -> str:
         return text.replace(self.cfg.llm_key, "[REDACTED]") if self.cfg.llm_key else text
 
-    async def _external_review(self, decision, claim: ExecutionClaim | None):
+    async def _verified_decision_context(self, commit, result, hard_rule, manifest, selection) -> DecisionContext | None:
+        sha = result.resolved_commit
+        if (not self.cfg.decision_scope or not sha or not FULL_OID.fullmatch(sha) or
+                not COMMIT_RE.fullmatch(commit) or not sha.startswith(commit) or self._history_oid(sha) is None):
+            return None
+        if manifest is None:
+            manifest = await asyncio.to_thread(self.storage.approved_manifest, 1)
+        if manifest is not None and selection is None:
+            try:
+                await asyncio.to_thread(self.verifier.coverage_snapshot, manifest, sha)
+            except ManifestError:
+                return None
+        diagnostic = result.diagnostic()
+        return DecisionContext(self.cfg.decision_scope, sha, hard_rule, diagnostic["status"],
+                               diagnostic["phase"], diagnostic["exit_code"], diagnostic["timed_out"],
+                               diagnostic["code"], manifest.revision if manifest else None,
+                               manifest.digest if manifest else None, selection.task_id if selection else None)
+
+    async def _external_review(self, decision, claim: ExecutionClaim | None, context: DecisionContext | None):
         fallback = {"source": "hard_rule_fallback", "fallback_reason": "provider_unavailable"}
-        if claim is None or not self.cfg.decision_review_token:
+        if claim is None or context is None or not self.cfg.decision_review_token:
             return decision, fallback
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.cfg.decision_wait_sec
         decision_id = await asyncio.to_thread(
             self.storage.enqueue_decision, 1, claim.request_id, "external_mcp",
-            self.cfg.decision_wait_sec * 1000, request_id=claim.request_id,
+            self.cfg.decision_wait_sec * 1000, request_id=claim.request_id, context=context,
         )
         while loop.time() < deadline and not self._stop_exists():
             pending = await asyncio.to_thread(self.storage.decision_status, 1, decision_id)
@@ -328,7 +352,8 @@ class Engine:
         await asyncio.to_thread(self.storage.expire_decision, 1, decision_id)
         return decision, {**fallback, "fallback_reason": "timeout"}
 
-    async def _refine(self, decision, result, summary, test_output, tasks_md, round_token, request_id):
+    async def _refine(self, decision, result, summary, test_output, tasks_md, round_token, request_id,
+                      context: DecisionContext | None):
         cfg = self.cfg
         metadata = {"source": "hard_rule_fallback"}
         usage = {}
@@ -340,13 +365,16 @@ class Engine:
             if provider is None:
                 raise llm.LLMError("provider_unavailable")
             if cfg.decision_mode == "external_api" and not (
-                cfg.decision_api_url and cfg.decision_api_key and cfg.decision_api_model
+                cfg.decision_api_url and cfg.decision_api_key and cfg.decision_api_model and context is not None
             ):
                 raise llm.LLMError("provider_unavailable")
             if cfg.decision_mode == "internal_llm" and (not cfg.llm_url or not cfg.llm_key):
                 raise llm.LLMError("llm_config")
-            recent = await asyncio.to_thread(self.storage.recent)
-            prompt = llm.messages(cfg, summary, test_output, result, recent, tasks_md)
+            if cfg.decision_mode == "external_api":
+                prompt = llm.delegate_messages(context)
+            else:
+                recent = await asyncio.to_thread(self.storage.recent)
+                prompt = llm.messages(cfg, summary, test_output, result, recent, tasks_md)
             for attempt in (1, 2):
                 attempt_id = await asyncio.to_thread(
                     self.storage.reserve_llm_attempt, cfg.daily_strong_budget, round_token, request_id,

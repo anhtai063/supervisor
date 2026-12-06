@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx
 
 from config import Config
+from decision_context import DecisionContext
 from rules import parse_tasks
 from verifier import VerifyResult
 
@@ -72,6 +73,11 @@ def messages(cfg: Config, summary: str, test_output: str, result: VerifyResult,
     ))
     return [{"role": "system", "content": mask(system, cfg)},
             {"role": "user", "content": user}]
+
+
+def delegate_messages(context: DecisionContext) -> list[dict[str, str]]:
+    return [{"role": "system", "content": _PROMPT.read_text(encoding="utf-8")},
+            {"role": "user", "content": context.encoded()}]
 
 
 class LLMError(Exception):

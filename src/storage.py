@@ -17,11 +17,12 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from history import safe_history, signature as safe_signature
+from decision_context import DecisionContext
 from task_manifest import ManifestError, TaskEvidence, TaskManifest, WorkflowTask, parse_manifest
 
 DB_NAME = "supervisor.sqlite3"
 LEGACY_NAMES = ("state.json", "history.jsonl")
-VERSION = 9
+VERSION = 10
 BUSY_MS = 1000
 # Normalize checkout line endings so the same migration has the same checksum on both hosts.
 _MIGRATION_DIR = Path(__file__).with_name("migrations")
@@ -29,7 +30,8 @@ _MIGRATIONS = tuple((_MIGRATION_DIR / name).read_text(encoding="utf-8")
                     for name in ("001_r1.sql", "002_cutover_guard.sql", "003_request_registry.sql",
                                  "004_execution_queue.sql", "005_notification_outbox.sql",
                                  "006_task_manifest.sql", "007_coverage_evidence.sql",
-                                 "008_llm_attempt_ledger.sql", "009_decision_queue.sql"))
+                                 "008_llm_attempt_ledger.sql", "009_decision_queue.sql",
+                                 "010_decision_context.sql"))
 _CHECKSUMS = [(version, hashlib.sha256(sql.encode("utf-8")).hexdigest())
               for version, sql in enumerate(_MIGRATIONS, 1)]
 _R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
@@ -43,6 +45,7 @@ _REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 for _version, _added in enumerate((
     {"requests"}, {"request_queue"}, {"notification_outbox"}, {"task_manifests", "manifest_tasks"},
     {"coverage_evidence"}, {"llm_attempts"}, {"decision_queue"},
+    set(),
 ), start=3):
     _TABLES[_version] = _TABLES[_version - 1] | _added
 
@@ -593,25 +596,30 @@ class Storage:
             raise StorageError("startup request reconciliation was not confirmed") from None
 
     def enqueue_decision(self, workflow_id: int, key: str, provider: str, timeout_ms: int,
-                         *, request_id: str | None = None) -> str:
+                         *, request_id: str | None = None, context: DecisionContext | None = None) -> str:
         if not _REQUEST_ID.fullmatch(key) or type(timeout_ms) is not int or not 1 <= timeout_ms <= 300_000:
             raise StorageError("invalid decision reservation")
         decision_id = uuid4().hex
+        scope = context.scope_id if context else None
+        context_json = context.encoded() if context else None
+        digest = context.digest() if context else None
         try:
             with closing(connect(self.path)) as db:
                 db.execute("BEGIN IMMEDIATE")
                 now = _epoch_ms()
                 db.execute(
                     "INSERT INTO decision_queue(decision_id, workflow_id, request_id, idempotency_key, provider, "
-                    "state, created_ms, expires_ms) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?) "
+                    "state, created_ms, expires_ms, scope_id, context_json, context_digest) "
+                    "VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?) "
                     "ON CONFLICT(workflow_id, idempotency_key) DO NOTHING",
-                    (decision_id, workflow_id, request_id, key, provider, now, now + timeout_ms),
+                    (decision_id, workflow_id, request_id, key, provider, now, now + timeout_ms,
+                     scope, context_json, digest),
                 )
                 row = db.execute(
-                    "SELECT decision_id, provider, request_id FROM decision_queue "
+                    "SELECT decision_id, provider, request_id, context_digest FROM decision_queue "
                     "WHERE workflow_id=? AND idempotency_key=?", (workflow_id, key),
                 ).fetchone()
-                if (row["provider"], row["request_id"]) != (provider, request_id):
+                if (row["provider"], row["request_id"], row["context_digest"]) != (provider, request_id, digest):
                     raise StorageError("decision idempotency conflict")
                 db.commit()
                 return row["decision_id"]
@@ -631,12 +639,12 @@ class Storage:
             result["state"] = "expired"
         return result
 
-    def pending_decisions(self, workflow_id: int) -> list[dict]:
+    def pending_decisions(self, workflow_id: int, scope: str) -> list[dict]:
         with self._read() as db:
             return [dict(row) for row in db.execute(
-                "SELECT decision_id, request_id, expires_ms FROM decision_queue "
-                "WHERE workflow_id=? AND provider='external_mcp' AND state='pending' AND expires_ms>? "
-                "ORDER BY created_ms LIMIT 50", (workflow_id, _epoch_ms()),
+                "SELECT decision_id, request_id, expires_ms, context_digest, context_json FROM decision_queue "
+                "WHERE workflow_id=? AND scope_id=? AND provider='external_mcp' AND state='pending' AND expires_ms>? "
+                "ORDER BY created_ms LIMIT 50", (workflow_id, scope, _epoch_ms()),
             )]
 
     def expire_decision(self, workflow_id: int, decision_id: str) -> None:
@@ -650,7 +658,8 @@ class Storage:
             raise StorageError("decision expiration was not confirmed") from None
 
     def submit_decision(self, workflow_id: int, decision_id: str, provider: str,
-                        submission_id: str, action: str) -> None:
+                        submission_id: str, action: str, *, scope: str | None = None,
+                        context_digest: str | None = None) -> None:
         if not _REQUEST_ID.fullmatch(submission_id):
             raise StorageError("invalid decision submission ID")
         try:
@@ -658,8 +667,8 @@ class Storage:
                 db.execute("BEGIN IMMEDIATE")
                 row = db.execute(
                     "SELECT state, expires_ms, submission_id, action FROM decision_queue "
-                    "WHERE workflow_id=? AND decision_id=? AND provider=?",
-                    (workflow_id, decision_id, provider),
+                    "WHERE workflow_id=? AND decision_id=? AND provider=? AND scope_id IS ? AND context_digest IS ?",
+                    (workflow_id, decision_id, provider, scope, context_digest),
                 ).fetchone()
                 if row is None:
                     raise StorageError("unknown decision correlation")

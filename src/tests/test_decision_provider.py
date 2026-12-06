@@ -66,14 +66,24 @@ async def test_single_selected_provider_timeout_keeps_hard_rule(tmp_path, monkey
     config = Config(token="fixture", data_dir=str(tmp_path), llm_url="https://fixture.invalid",
                     llm_key="fixture-key", decision_mode="external_api",
                     decision_api_url="https://provider.invalid", decision_api_key="external-key",
-                    decision_api_model="fixture-model")
+                    decision_api_model="fixture-model", decision_scope="fixture")
     verifier = Mock()
-    verifier.verify.return_value = VerifyResult("pass", tasks_md="- [ ] fixture")
+    verifier.verify.return_value = VerifyResult("pass", tasks_md="- [ ] fixture", resolved_commit="a" * 40)
     engine = Engine(config, verifier, decision_provider=provider)
-    assert json.loads(await engine.report_and_wait("fixture", "a" * 40))["verdict"] == "continue"
+    assert json.loads(await engine.report_and_wait("private summary", "a" * 40, "private test tail"))[
+        "verdict"
+    ] == "continue"
     assert engine.storage.recent()[-1]["fallback_reason"] == "timeout"
     internal.assert_not_called()
     provider.propose.assert_awaited_once()
+    messages = provider.propose.await_args.args[1]
+    assert "private" not in json.dumps(messages)
+    assert json.loads(messages[-1]["content"])["commit_sha"] == "a" * 40
+
+    verifier.verify.return_value.resolved_commit = "b" * 40
+    await engine.report_and_wait("fixture", "a" * 40)
+    provider.propose.assert_awaited_once()
+    assert engine.storage.recent()[-1]["fallback_reason"] == "provider_unavailable"
 
 
 async def test_external_api_loopback_uses_its_own_config_and_ledger(tmp_path, monkeypatch):
@@ -81,9 +91,10 @@ async def test_external_api_loopback_uses_its_own_config_and_ledger(tmp_path, mo
     monkeypatch.setattr("llm.complete", internal)
     with serve_gateway() as (url, posts):
         config = Config(token="fixture", data_dir=str(tmp_path), decision_mode="external_api",
-                        decision_api_url=url, decision_api_key="fixture-api-secret", decision_api_model="api-model")
+                        decision_api_url=url, decision_api_key="fixture-api-secret", decision_api_model="api-model",
+                        decision_scope="approved-fixture")
         verifier = Mock()
-        verifier.verify.return_value = VerifyResult("pass", tasks_md="- [ ] fixture")
+        verifier.verify.return_value = VerifyResult("pass", tasks_md="- [ ] fixture", resolved_commit="a" * 40)
         engine = Engine(config, verifier)
         answer = json.loads(await engine.report_and_wait("fixture", "a" * 40))
     assert answer["verdict"] == "continue"

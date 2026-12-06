@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -50,6 +51,7 @@ class Config:
     decision_api_model: str = ""
     decision_review_token: str = ""
     decision_wait_sec: int = 30
+    decision_scope: str = ""
 
     def __post_init__(self) -> None:
         if self.coverage_mode not in {"observe", "enforce"}:
@@ -60,6 +62,8 @@ class Config:
             raise RuntimeError("decision reviewer and agent require separate credentials")
         if type(self.decision_wait_sec) is not int or not 1 <= self.decision_wait_sec <= 300:
             raise RuntimeError("SUPERVISOR_DECISION_WAIT_SEC must be between 1 and 300")
+        if self.decision_scope and not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", self.decision_scope):
+            raise RuntimeError("invalid SUPERVISOR_DECISION_SCOPE")
         if self.decision_mode == "external_api" and self.decision_api_url:
             try:
                 endpoint = urlsplit(self.decision_api_url)
@@ -104,6 +108,7 @@ class Config:
             decision_api_model=os.environ.get("SUPERVISOR_DECISION_API_MODEL", "").strip(),
             decision_review_token=os.environ.get("SUPERVISOR_DECISION_REVIEW_TOKEN", "").strip(),
             decision_wait_sec=_int_env("SUPERVISOR_DECISION_WAIT_SEC", 30),
+            decision_scope=os.environ.get("SUPERVISOR_DECISION_SCOPE", "").strip(),
         )
 
     def validate_for_verifier(self) -> None:

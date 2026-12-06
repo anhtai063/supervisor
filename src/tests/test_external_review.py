@@ -14,10 +14,13 @@ REVIEW_TOKEN = "synthetic-review-only"
 
 
 async def test_external_mcp_decision_uses_existing_endpoint_with_role_separation(tmp_path, monkeypatch):
-    monkeypatch.setattr(Verifier, "verify", lambda *_: VerifyResult("pass", tasks_md="- [ ] fixture"))
+    monkeypatch.setattr(Verifier, "verify", lambda _, sha: VerifyResult(
+        "pass", phase="test", exit_code=0, resolved_commit=sha, tasks_md="- [ ] private repo text",
+    ))
     cfg = Config(token=TOKEN, host="127.0.0.1", port=0, data_dir=str(tmp_path),
-                 decision_mode="external_mcp", decision_review_token=REVIEW_TOKEN, decision_wait_sec=10)
-    payload = {"request_id": "fixture", "summary": "fixture report", "commit": "a" * 40}
+                 decision_mode="external_mcp", decision_review_token=REVIEW_TOKEN, decision_wait_sec=10,
+                 decision_scope="approved-fixture")
+    payload = {"request_id": "fixture", "summary": "private report sentinel", "commit": "a" * 40}
     with start_server(cfg) as (base, _):
         async with httpx.AsyncClient() as http:
             denied = await http.post(base + "/mcp", headers={"Authorization": f"Bearer {REVIEW_TOKEN}"})
@@ -42,7 +45,17 @@ async def test_external_mcp_decision_uses_existing_endpoint_with_role_separation
                         if rows:
                             break
                         await asyncio.sleep(0.05)
-                proposal = {"decision_id": rows[0]["decision_id"], "submission_id": "once", "action": "blocked"}
+                record = rows[0]
+                assert set(record["context"]) == {
+                    "scope_id", "commit_sha", "hard_rule", "verifier_status", "verifier_phase", "exit_code",
+                    "timed_out", "diagnostic_code", "manifest_revision", "manifest_digest", "task_id",
+                }
+                assert record["context"]["scope_id"] == "approved-fixture"
+                assert record["context"]["commit_sha"] == payload["commit"]
+                assert "private" not in listed.content[0].text
+                proposal = {"decision_id": record["decision_id"], "context_digest": record["context_digest"],
+                            "submission_id": "once", "action": "blocked"}
+                assert (await reviewer.call_tool("submit_review", {**proposal, "context_digest": "0" * 64})).isError
                 assert (await reviewer.call_tool("submit_review", {**proposal, "action": "done"})).isError
                 assert not (await reviewer.call_tool("submit_review", proposal)).isError
                 assert not (await reviewer.call_tool("submit_review", proposal)).isError

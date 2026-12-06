@@ -1,8 +1,10 @@
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 import pytest
 
 import storage
+from decision_context import DecisionContext
 from storage import Storage, StorageError
 
 
@@ -43,3 +45,17 @@ def test_startup_preserves_decided_and_never_requeues_pending(tmp_path, monkeypa
     ]
     with pytest.raises(StorageError, match="no longer pending"):
         restarted.submit_decision(1, ambiguous, "external_mcp", "late", "continue")
+
+
+def test_decision_requires_the_approved_scope_and_exact_context_digest(tmp_path):
+    store = Storage(tmp_path)
+    context = DecisionContext("approved", "a" * 40, "next_task", "pass", "test", 0, False, None)
+    decision = store.enqueue_decision(1, "fixture", "external_mcp", 10_000, context=context)
+    assert store.pending_decisions(1, "wrong") == []
+    assert store.pending_decisions(1, "approved")[0]["context_digest"] == context.digest()
+    with pytest.raises(StorageError, match="idempotency conflict"):
+        store.enqueue_decision(1, "fixture", "external_mcp", 10_000,
+                               context=replace(context, commit_sha="b" * 40))
+    with pytest.raises(StorageError, match="unknown decision correlation"):
+        store.submit_decision(1, decision, "external_mcp", "sub", "continue",
+                              scope="wrong", context_digest=context.digest())

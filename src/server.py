@@ -60,7 +60,9 @@ def build_app(config: Config):
     """Authenticated MCP v1 at /mcp and v2 at /v2/mcp."""
     engine = Engine(config)
     legacy = build_mcp(config, engine).streamable_http_app()
-    review_enabled = config.decision_mode == "external_mcp" and bool(config.decision_review_token)
+    review_enabled = config.decision_mode == "external_mcp" and bool(
+        config.decision_review_token and config.decision_scope
+    )
     # Sharing a session ID across principals must never expose a caller's
     # response stream to the other role.
     v2_mcp = FastMCP("supervisor-v2", host=config.host, port=config.port, stateless_http=review_enabled)
@@ -90,11 +92,16 @@ def build_app(config: Config):
         async def list_pending_decisions(ctx: Context, workflow_id: int = 1) -> str:
             """Read pending review references in the configured workflow."""
             require_role(ctx, "reviewer")
-            pending = await asyncio.to_thread(engine.storage.pending_decisions, 1) if workflow_id == 1 else []
+            pending = await asyncio.to_thread(
+                engine.storage.pending_decisions, 1, config.decision_scope,
+            ) if workflow_id == 1 else []
+            for item in pending:
+                item["context"] = json.loads(item.pop("context_json"))
             return json.dumps(pending)
 
         @v2_mcp.tool()
-        async def submit_review(decision_id: str, submission_id: str, action: Literal["continue", "blocked"],
+        async def submit_review(decision_id: str, submission_id: str, context_digest: str,
+                                action: Literal["continue", "blocked"],
                                 ctx: Context, workflow_id: int = 1) -> str:
             """Submit one advisory decision for a pending review reference."""
             require_role(ctx, "reviewer")
@@ -102,6 +109,7 @@ def build_app(config: Config):
                 raise ValueError("review is unavailable")
             await asyncio.to_thread(
                 engine.storage.submit_decision, 1, decision_id, "external_mcp", submission_id, action,
+                scope=config.decision_scope, context_digest=context_digest,
             )
             return json.dumps({"decision_id": decision_id, "status": "accepted"})
 
