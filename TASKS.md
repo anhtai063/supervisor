@@ -36,4 +36,4 @@ The PO approved R2.1–R2.6 on `agent/supervisor` under the exception recorded i
 
 ## R6 — End-to-End Acceptance
 
-- [ ] R6.1 — Run a dedicated acceptance environment with the candidate Supervisor and sample-pilot. Verify R1 persistence/restore, R2 v2 replay and cancellation, R3 coverage, R4 accounting, and R5 interruption/resume. Use real candidate MCP v2 calls and actual test results independently of the coordinating runtime.
+- [x] R6.1 — Run a dedicated acceptance environment with the candidate Supervisor and sample-pilot. Verify R1 persistence/restore, R2 v2 replay and cancellation, R3 coverage, R4 accounting, and R5 interruption/resume. Use real candidate MCP v2 calls and actual test results independently of the coordinating runtime.
