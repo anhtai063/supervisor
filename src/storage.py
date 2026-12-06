@@ -16,23 +16,27 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from history import safe_history, signature as safe_signature
+from task_manifest import ManifestError, TaskManifest, WorkflowTask, parse_manifest
 
 DB_NAME = "supervisor.sqlite3"
 LEGACY_NAMES = ("state.json", "history.jsonl")
-VERSION = 5
+VERSION = 6
 BUSY_MS = 1000
 # Normalize checkout line endings so the same migration has the same checksum on both hosts.
 _MIGRATION_DIR = Path(__file__).with_name("migrations")
 _MIGRATIONS = tuple((_MIGRATION_DIR / name).read_text(encoding="utf-8")
                     for name in ("001_r1.sql", "002_cutover_guard.sql", "003_request_registry.sql",
-                                 "004_execution_queue.sql", "005_notification_outbox.sql"))
+                                 "004_execution_queue.sql", "005_notification_outbox.sql",
+                                 "006_task_manifest.sql"))
 _CHECKSUMS = [(version, hashlib.sha256(sql.encode("utf-8")).hexdigest())
               for version, sql in enumerate(_MIGRATIONS, 1)]
 _R1_TABLES = {"schema_migrations", "repositories", "workflows", "sessions", "rounds",
               "legacy_imports", "llm_budget_days"}
-_TABLES = {2: _R1_TABLES, 3: _R1_TABLES | {"requests"},
-           4: _R1_TABLES | {"requests", "request_queue"},
-           5: _R1_TABLES | {"requests", "request_queue", "notification_outbox"}}
+_TABLES = {2: _R1_TABLES}
+for _version, _added in enumerate((
+    {"requests"}, {"request_queue"}, {"notification_outbox"}, {"task_manifests", "manifest_tasks"},
+), start=3):
+    _TABLES[_version] = _TABLES[_version - 1] | _added
 
 
 class StorageError(RuntimeError):
@@ -365,6 +369,63 @@ class Storage:
                 (limit,),
             ))
         return [json.loads(row[0]) for row in reversed(rows)]
+
+    def approve_manifest(self, workflow_id: int, markdown: str) -> TaskManifest:
+        """Register an operator-approved manifest. A report cannot call this API."""
+        manifest = parse_manifest(markdown)
+        try:
+            with closing(connect(self.path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                previous = db.execute(
+                    "SELECT revision, digest FROM task_manifests WHERE workflow_id=? ORDER BY revision DESC LIMIT 1",
+                    (workflow_id,),
+                ).fetchone()
+                if previous is not None:
+                    if previous["revision"] == manifest.revision and previous["digest"] == manifest.digest:
+                        return manifest
+                    if previous["revision"] >= manifest.revision:
+                        raise ManifestError("manifest revision must advance")
+                    for task in manifest.tasks:
+                        prior = db.execute(
+                            "SELECT revision, criteria, manifest_revision FROM manifest_tasks "
+                            "WHERE workflow_id=? AND task_id=? ORDER BY manifest_revision DESC LIMIT 1",
+                            (workflow_id, task.task_id),
+                        ).fetchone()
+                        if prior is not None and (
+                            task.revision < prior["revision"] or
+                            (task.revision == prior["revision"] and
+                             (task.criteria != prior["criteria"] or prior["manifest_revision"] != previous["revision"]))
+                        ):
+                            raise ManifestError("changed or reopened task requires an advanced task revision")
+                db.execute("INSERT INTO task_manifests VALUES (?, ?, ?, ?, ?)",
+                           (workflow_id, manifest.revision, manifest.baseline, manifest.digest, utc_now()))
+                db.executemany("INSERT INTO manifest_tasks VALUES (?, ?, ?, ?, ?, ?)", [
+                    (workflow_id, manifest.revision, task.task_id, task.revision, task.required, task.criteria)
+                    for task in manifest.tasks
+                ])
+                db.commit()
+        except sqlite3.Error:
+            raise StorageError("manifest approval was not confirmed") from None
+        return manifest
+
+    def approved_manifest(self, workflow_id: int) -> TaskManifest | None:
+        with self._read() as db:
+            db.execute("BEGIN")
+            row = db.execute(
+                "SELECT revision, baseline_oid, digest FROM task_manifests WHERE workflow_id=? "
+                "ORDER BY revision DESC LIMIT 1", (workflow_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            tasks = tuple(WorkflowTask(task[0], task[1], bool(task[2]), task[3]) for task in db.execute(
+                "SELECT task_id, revision, required, criteria FROM manifest_tasks "
+                "WHERE workflow_id=? AND manifest_revision=? ORDER BY task_id",
+                (workflow_id, row["revision"]),
+            ))
+            manifest = TaskManifest(row["revision"], row["baseline_oid"], tasks)
+            if manifest.digest != row["digest"]:
+                raise StorageError("approved manifest digest mismatch")
+            return manifest
 
     def register_request(self, request_id: str, fingerprint: str, *,
                          executable: tuple[str, bool] | None = None) -> RequestRecord:
