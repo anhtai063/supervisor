@@ -228,7 +228,7 @@ class Verifier:
     def _verify_unlocked(self, commit: str) -> VerifyResult:
         if not isinstance(commit, str) or not COMMIT_RE.fullmatch(commit):
             return self._error("commit", "commit_invalid")
-        if not self.test_cmd:
+        if not self.test_cmd.strip():
             return self._error("config", "test_command_missing")
 
         parent = tempfile.mkdtemp(prefix="supervisor-wt-", dir=self.work_root)
@@ -267,7 +267,7 @@ class Verifier:
             except ValueError:
                 return self._error("config", "command_invalid")
             if not args:
-                continue
+                return self._error("config", "command_invalid")
             run = self._run(args, wt, self.timeout_sec, env)
             if run.timed_out or run.exit_code != 0:
                 code = f"{phase}_timeout" if run.timed_out else f"{phase}_failed"

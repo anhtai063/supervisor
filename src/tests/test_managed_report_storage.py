@@ -77,7 +77,17 @@ def test_managed_report_registry_isolation_replay_and_fencing():
     assert store.set_stop(*first_scope, False)
     queued = store.claim(*first_scope, queued_id, uuid4())
     assert queued is not None
-    assert store.interrupt(queued)
+    assert store.claim_is_active(queued)
+    assert store.set_stop(*first_scope, True)
+    assert not store.claim_is_active(queued)
+    assert store.set_stop(*first_scope, False)
+    assert not store.claim_is_active(queued)
+    assert store.finalize(queued, {"verdict": "done"})
+    stopped = store.status(*first_scope, queued_id)
+    assert stopped.state == "finalized"
+    assert stopped.response["verdict"] == "blocked"
+    assert store.register(*first_scope, queued_id, digest) == stopped
+    assert store.status(*second_scope, "report") == ManagedReportRecord("finalized", response)
 
     budget = ProjectBudget(dsn)
     assert not budget.reserve(first, 0)

@@ -64,6 +64,16 @@ def test_empty_build_cmd_skips_build(sb):
     assert r.status == "pass"
 
 
+def test_whitespace_test_command_cannot_pass(sb):
+    sha = sb.commit({})
+    result = make_verifier(sb, test_cmd=" \t ").verify(sha)
+    assert (result.status, result.phase, result.diagnostic_code) == (
+        "error", "config", "test_command_missing",
+    )
+    assert not os.path.exists(sb.marker)
+    assert_clean(sb)
+
+
 def test_timeout_kills_and_cleans(sb):
     sha = sb.commit({"SLEEP": "30"})
     t0 = time.monotonic()
