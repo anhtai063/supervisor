@@ -5,13 +5,15 @@ import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
+from typing import Protocol
+from uuid import UUID
 
 import uvicorn
 from mcp.server.fastmcp import Context, FastMCP
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from auth import BearerAuthMiddleware
+from auth import BearerAuthMiddleware, ManagedPrincipal
 from config import Config
 from engine import Engine
 from rules import DELEGATE_ACTIONS
@@ -20,6 +22,29 @@ from runtime_owner import runtime_owner
 log = logging.getLogger("supervisor")
 
 MAX_SLEEP_SECONDS = 300  # khoảng hợp lệ của sleep_seconds: [0, 300]
+
+
+class ManagedRouter(Protocol):
+    """Operations authorize the principal and workflow before accessing project data."""
+
+    def authenticate(self, token: bytes) -> ManagedPrincipal | None: ...
+
+    async def report_and_wait(
+        self, principal: ManagedPrincipal, workflow_id: UUID, request_id: str,
+        summary: str, commit: str, test_output: str, *,
+        task_id: str | None, manifest_revision: int | None,
+    ) -> str: ...
+
+    async def get_report_status(
+        self, principal: ManagedPrincipal, workflow_id: UUID, request_id: str,
+    ) -> str: ...
+
+    async def list_pending_decisions(self, principal: ManagedPrincipal, workflow_id: UUID) -> str: ...
+
+    async def submit_review(
+        self, principal: ManagedPrincipal, workflow_id: UUID, decision_id: str,
+        submission_id: str, context_digest: str, action: str,
+    ) -> str: ...
 
 
 def build_mcp(config: Config, engine: Engine | None = None) -> FastMCP:
@@ -56,42 +81,62 @@ def build_mcp(config: Config, engine: Engine | None = None) -> FastMCP:
     return mcp
 
 
-def build_app(config: Config):
+def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
     """Authenticated MCP v1 at /mcp and v2 at /v2/mcp."""
     engine = Engine(config)
     legacy = build_mcp(config, engine).streamable_http_app()
     review_enabled = config.decision_mode == "external_mcp" and bool(
         config.decision_review_token and config.decision_scope
     )
-    # Sharing a session ID across principals must never expose a caller's
-    # response stream to the other role.
-    v2_mcp = FastMCP("supervisor-v2", host=config.host, port=config.port, stateless_http=review_enabled)
+    # A session ID must never expose another principal's response stream.
+    v2_mcp = FastMCP(
+        "supervisor-v2", host=config.host, port=config.port,
+        stateless_http=review_enabled or managed_router is not None,
+    )
 
-    def require_role(ctx: Context, role: str) -> None:
+    def require_role(ctx: Context, role: str) -> ManagedPrincipal | None:
         request = ctx.request_context.request
         if request is None or getattr(request.state, "supervisor_role", None) != role:
             raise ValueError("not authorized for this tool")
+        return getattr(request.state, "supervisor_managed_principal", None)
+
+    def managed_workflow(workflow_id: int | UUID | None) -> UUID:
+        if not isinstance(workflow_id, UUID):
+            raise ValueError("managed calls require a workflow UUID")
+        return workflow_id
 
     @v2_mcp.tool()
     async def report_and_wait(request_id: str, summary: str, commit: str, ctx: Context, test_output: str = "",
-                              task_id: str | None = None, manifest_revision: int | None = None) -> str:
+                              task_id: str | None = None, manifest_revision: int | None = None,
+                              workflow_id: int | UUID | None = None) -> str:
         """Report a commit with a workflow-unique request ID. Reuse the ID only for identical payloads."""
-        require_role(ctx, "agent")
+        principal = require_role(ctx, "agent")
+        if principal is not None and managed_router is not None:
+            return await managed_router.report_and_wait(
+                principal, managed_workflow(workflow_id), request_id, summary, commit, test_output,
+                task_id=task_id, manifest_revision=manifest_revision,
+            )
+        if workflow_id not in (None, 1):
+            raise ValueError("not authorized for this workflow")
         return await engine.report_and_wait_v2(
             request_id, summary, commit, test_output, task_id=task_id, manifest_revision=manifest_revision,
         )
 
     @v2_mcp.tool()
-    async def get_report_status(request_id: str, ctx: Context, workflow_id: int = 1) -> str:
+    async def get_report_status(request_id: str, ctx: Context, workflow_id: int | UUID = 1) -> str:
         """Read the stored request state and current STOP flag without executing a report."""
-        require_role(ctx, "agent")
+        principal = require_role(ctx, "agent")
+        if principal is not None and managed_router is not None:
+            return await managed_router.get_report_status(principal, managed_workflow(workflow_id), request_id)
         return await engine.get_report_status(request_id, workflow_id)
 
-    if review_enabled:
+    if review_enabled or managed_router is not None:
         @v2_mcp.tool()
-        async def list_pending_decisions(ctx: Context, workflow_id: int = 1) -> str:
+        async def list_pending_decisions(ctx: Context, workflow_id: int | UUID = 1) -> str:
             """Read pending review references in the configured workflow."""
-            require_role(ctx, "reviewer")
+            principal = require_role(ctx, "reviewer")
+            if principal is not None and managed_router is not None:
+                return await managed_router.list_pending_decisions(principal, managed_workflow(workflow_id))
             pending = await asyncio.to_thread(
                 engine.storage.pending_decisions, 1, config.decision_scope,
             ) if workflow_id == 1 else []
@@ -102,13 +147,17 @@ def build_app(config: Config):
         @v2_mcp.tool()
         async def submit_review(decision_id: str, submission_id: str, context_digest: str,
                                 action: str,
-                                ctx: Context, workflow_id: int = 1) -> str:
+                                ctx: Context, workflow_id: int | UUID = 1) -> str:
             """Submit one advisory decision for a pending review reference."""
-            require_role(ctx, "reviewer")
-            if workflow_id != 1 or engine._stop_exists():
+            principal = require_role(ctx, "reviewer")
+            if principal is None and (workflow_id != 1 or engine._stop_exists()):
                 raise ValueError("review is unavailable")
             if action not in DELEGATE_ACTIONS:
                 raise ValueError("action is not allowed by the delegation policy")
+            if principal is not None and managed_router is not None:
+                return await managed_router.submit_review(
+                    principal, managed_workflow(workflow_id), decision_id, submission_id, context_digest, action,
+                )
             await asyncio.to_thread(
                 engine.storage.submit_decision, 1, decision_id, "external_mcp", submission_id, action,
                 scope=config.decision_scope, context_digest=context_digest,
@@ -131,7 +180,10 @@ def build_app(config: Config):
                 await engine.drain()
 
     app = Starlette(routes=[Mount("/v2", app=v2), Mount("", app=legacy)], lifespan=lifespan)
-    return BearerAuthMiddleware(app, config.token, review_token=config.decision_review_token if review_enabled else "")
+    return BearerAuthMiddleware(
+        app, config.token, review_token=config.decision_review_token if review_enabled else "",
+        authenticate_managed=managed_router.authenticate if managed_router is not None else None,
+    )
 
 
 def main() -> None:

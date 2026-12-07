@@ -1,0 +1,68 @@
+"""Authorization boundary between MCP and managed workflow operations."""
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from typing import Protocol
+from uuid import UUID
+
+from auth import ManagedPrincipal
+from project_registry import ProjectRegistration, ProjectRegistry
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectWorkflow:
+    project: ProjectRegistration
+    workflow_id: UUID
+
+
+class WorkflowOperations(Protocol):
+    async def report_and_wait(self, context: ProjectWorkflow, request_id: str, summary: str,
+                              commit: str, test_output: str, *, task_id: str | None,
+                              manifest_revision: int | None) -> str: ...
+
+    async def get_report_status(self, context: ProjectWorkflow, request_id: str) -> str: ...
+
+    async def list_pending_decisions(self, context: ProjectWorkflow) -> str: ...
+
+    async def submit_review(self, context: ProjectWorkflow, decision_id: str, submission_id: str,
+                            context_digest: str, action: str) -> str: ...
+
+
+class ProjectRouter:
+    def __init__(self, registry: ProjectRegistry, operations: WorkflowOperations):
+        self._registry = registry
+        self._operations = operations
+
+    def authenticate(self, token: bytes) -> ManagedPrincipal | None:
+        return self._registry.authenticate(token)
+
+    async def _resolve(self, principal: ManagedPrincipal, workflow_id: UUID, role: str) -> ProjectWorkflow:
+        if principal.role != role:
+            raise ValueError("workflow is unavailable")
+        project = await asyncio.to_thread(self._registry.resolve_workflow, principal, workflow_id)
+        if project is None:
+            raise ValueError("workflow is unavailable")
+        return ProjectWorkflow(project, workflow_id)
+
+    async def report_and_wait(self, principal: ManagedPrincipal, workflow_id: UUID, request_id: str,
+                              summary: str, commit: str, test_output: str, *, task_id: str | None,
+                              manifest_revision: int | None) -> str:
+        context = await self._resolve(principal, workflow_id, "agent")
+        return await self._operations.report_and_wait(
+            context, request_id, summary, commit, test_output,
+            task_id=task_id, manifest_revision=manifest_revision,
+        )
+
+    async def get_report_status(self, principal: ManagedPrincipal, workflow_id: UUID, request_id: str) -> str:
+        context = await self._resolve(principal, workflow_id, "agent")
+        return await self._operations.get_report_status(context, request_id)
+
+    async def list_pending_decisions(self, principal: ManagedPrincipal, workflow_id: UUID) -> str:
+        context = await self._resolve(principal, workflow_id, "reviewer")
+        return await self._operations.list_pending_decisions(context)
+
+    async def submit_review(self, principal: ManagedPrincipal, workflow_id: UUID, decision_id: str,
+                            submission_id: str, context_digest: str, action: str) -> str:
+        context = await self._resolve(principal, workflow_id, "reviewer")
+        return await self._operations.submit_review(context, decision_id, submission_id, context_digest, action)
