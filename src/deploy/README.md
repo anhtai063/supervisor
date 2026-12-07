@@ -158,3 +158,19 @@ Thử thêm: cố ý làm hỏng test để thấy `continue` kèm đuôi log; l
 ## Qua cửa GĐ 2
 Trong Codex: "gọi tool ping" -> `pong`; rồi "gọi ping với sleep_seconds=90" -> vẫn `pong`.
 `sleep_seconds` hợp lệ trong [0, 300]; ngoài khoảng tool trả lỗi.
+# Reviewer Worker
+
+The source imported from the R7 Linux handoff lives under `src/reviewer`.
+Run `python src/reviewer/reviewer_worker.py --mcp-url URL --bindings FILE`
+from the repository root. The endpoint is shared by every binding. Supply a
+JSON list with `project_id`, `workflow_id`, `repo_path`, `model`, `schema`,
+`instructions` and `token_env` in each entry. The IDs are UUIDs. Use
+operator-provisioned repository paths and a distinct project-scoped
+environment credential named `SUPERVISOR_REVIEWER_TOKEN_…` per project.
+Use absolute paths for repositories, schema files and instructions.
+
+The worker checks the server's context digest, project ID, workflow ID and
+full commit before opening the configured repository. Managed review requires
+a Supervisor runtime that publishes those context fields. For legacy R7,
+use `--repo-path`, `--schema` and `--instructions` with
+`SUPERVISOR_DECISION_REVIEW_TOKEN` instead of a bindings file.
