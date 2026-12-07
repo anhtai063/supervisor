@@ -73,15 +73,36 @@ class ManagedReportStorage:
             ).fetchone()
         return ManagedReportRecord(*row) if row else None
 
+    def set_stop(self, project_id: UUID, workflow_id: UUID, active: bool) -> bool:
+        """Change STOP for one workflow authorized by the caller."""
+        with psycopg.connect(self._dsn) as db:
+            result = db.execute(
+                "UPDATE project_workflows SET stop_active = %s WHERE project_id = %s AND id = %s",
+                (active, project_id, workflow_id),
+            )
+        return result.rowcount == 1
+
+    def stop_active(self, project_id: UUID, workflow_id: UUID) -> bool:
+        with psycopg.connect(self._dsn) as db:
+            row = db.execute(
+                "SELECT stop_active FROM project_workflows WHERE project_id = %s AND id = %s",
+                (project_id, workflow_id),
+            ).fetchone()
+        if row is None:
+            raise ValueError("workflow is unavailable")
+        return row[0]
+
     def claim(self, project_id: UUID, workflow_id: UUID, request_id: str, owner: UUID) -> ManagedReportClaim | None:
         self._validate_request_id(request_id)
         with psycopg.connect(self._dsn) as db:
             # Claims within one workflow must observe each other's commits. The
             # row lock leaves other workflows independent.
-            db.execute(
-                "SELECT 1 FROM project_workflows WHERE project_id = %s AND id = %s FOR NO KEY UPDATE",
+            workflow = db.execute(
+                "SELECT stop_active FROM project_workflows WHERE project_id = %s AND id = %s FOR NO KEY UPDATE",
                 (project_id, workflow_id),
-            )
+            ).fetchone()
+            if workflow is None or workflow[0]:
+                return None
             row = db.execute(
                 "UPDATE managed_report_requests SET state = 'running', owner = %s, fence = fence + 1, updated_at = now() "
                 "WHERE project_id = %s AND workflow_id = %s AND request_id = %s AND state = 'queued' "

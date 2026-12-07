@@ -15,6 +15,7 @@ def test_managed_report_registry_isolation_replay_and_fencing():
     from psycopg.errors import ForeignKeyViolation
 
     from managed_report_storage import ManagedReportConflict, ManagedReportRecord, ManagedReportStorage
+    from project_budget import ProjectBudget
     from project_registry import ProjectRegistration, ProjectRegistry
 
     registry = ProjectRegistry(dsn)
@@ -68,6 +69,21 @@ def test_managed_report_registry_isolation_replay_and_fencing():
     assert store.claim(*first_scope, first_claim.request_id, uuid4()) is None
 
     queued_id = "another" if first_claim.request_id == "report" else "report"
+    assert not store.set_stop(*unrelated_scope, True)
+    assert store.set_stop(*first_scope, True)
+    assert store.stop_active(*first_scope)
+    assert not store.stop_active(*second_scope)
+    assert store.claim(*first_scope, queued_id, uuid4()) is None
+    assert store.set_stop(*first_scope, False)
     queued = store.claim(*first_scope, queued_id, uuid4())
     assert queued is not None
     assert store.interrupt(queued)
+
+    budget = ProjectBudget(dsn)
+    assert not budget.reserve(first, 0)
+    with ThreadPoolExecutor(max_workers=6) as workers:
+        reservations = list(workers.map(lambda _: budget.reserve(first, 2), range(6)))
+    assert sum(reservations) == 2
+    assert not budget.reserve(first, 2)
+    assert budget.reserve(second, 1)
+    assert not budget.reserve(second, 1)
