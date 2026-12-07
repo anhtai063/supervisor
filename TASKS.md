@@ -1,5 +1,22 @@
 # Tasks
 
+## Multi-project platform roadmap
+
+Owners below are implementation roles. The Main Agent coordinates delivery and QA and Security review acceptance evidence independently.
+
+| Task | Owner | Dependencies | Scope and acceptance | Status and verification |
+| --- | --- | --- | --- | --- |
+| MP-00 | Architect | R7.8 | Audit source, decide transition boundaries, document requirements, ADRs and delivery dependencies | Audit complete. See Architecture Baseline and Decisions. |
+| MP-11 | Database | MP-00 | PostgreSQL project and workflow registry. Repeat the migration safely and prove project ownership in a real database. | PASS on disposable PostgreSQL 16. Integration test covers repeated migration, scoped tokens, revocation, duplicate keys and registration rollback. |
+| MP-12 | Backend | MP-11 | Project-scoped principals and managed v2 reporting on the shared endpoint. Prove two concurrent projects, foreign access rejection, independent replay, fencing, STOP, manifests, budgets and legacy parity. | Open |
+| MP-13 | DevOps and Backend | MP-12 | Bind verifier and reviewer to approved project context. Prove branch and profile identity, isolated execution and advisory-only review. | Open |
+| MP-20 | Backend and Frontend | MP-12 | Authenticated Management API, project UI and audit. Create and manage a project in-browser through one Starlette listener. | Open |
+| MP-30 | Backend and Frontend | MP-20 | Persistent sequential wizard, clone and discovery jobs. Prove API gating, retry, restart resume, duplicate prevention, invalidation and logs. | Open |
+| MP-40 | DevOps | MP-30 | Environment profiles, catalog installs and dependent services. Prove website installation and reuse of a compatible installed tool. | Open |
+| MP-50 | Backend and Frontend | MP-13, MP-40 | Agent configuration, manifest, verification, reviewer and activation. Activate a real project securely through the portal with the shared MCP endpoint. | Open |
+| MP-60 | Database | MP-50 | Rehearse mapping, integrity, idempotency and concurrency on isolated copies. Production cutover and SQLite removal require PO authorization. | Open |
+| MP-70 | QA and Security | MP-50, isolated MP-60 rehearsal | Real Supervisor and AI Learning Companion repositories run concurrently on one runtime/listener with correct verification and review, scoped auth, wizard gating and environment reuse. Validate legacy continuity and migration integrity. | Open |
+
 - [x] Verify the R1 baseline by running `python -m pytest -q` from `src`. Completion requires a passing test suite.
 - [x] Clean the Supervisor repository, archive historical evidence, and ignore generated artifacts.
 

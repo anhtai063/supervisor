@@ -147,3 +147,13 @@ PO phê duyệt một lần toàn bộ R4–R6 từ baseline `20bbc4519f02151f16
 | DEC-R7-006 | Chọn provider tường minh. Chỉ chuyển provider khi được cấu hình cho phép, không gọi đồng thời và giữ hard rules khi provider lỗi, quá hạn hoặc trả dữ liệu sai. |
 | DEC-R7-007 | R7 bắt đầu sau nghiệm thu R6 tại baseline `f05bbb4ea97310f547c84f52525211715ab129cd`. |
 | DEC-R7-008 | R7.0 PASS cho MCP bridge cục bộ. Secure MCP Tunnel, MCP Events, Workspace Agent API Trigger và luồng ChatGPT thật → quyết định → Codex thực thi còn chưa xác minh. Dùng tích hợp chính thức và không dùng cookie hoặc ChatGPT session token. |
+## Multi-project platform
+
+| PO decision | Approved scope |
+| --- | --- |
+| DEC-001–003 | Multiple projects share one Supervisor runtime and one MCP endpoint. |
+| DEC-004–007 | The portal ships with Supervisor and uses its Python backend, React/Next.js and Tailwind CSS v4 with CLI v4 support. |
+| DEC-008–009 | PostgreSQL is the target database. Existing SQLite data moves in a later phase. |
+| DEC-010–012 | Register projects through the portal, enforce sequential setup and support shared environment installation and reuse. |
+
+The implementation uses a modular monolith. The SQLite R7 workflow remains its own authority during the transition. PostgreSQL owns managed projects and their execution state. Starlette serves the Next.js static export from the same release and listener. See [Architecture Baseline](../ARCHITECTURE_BASELINE.md).
