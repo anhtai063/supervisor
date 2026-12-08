@@ -1,0 +1,53 @@
+"""Operator-provisioned managed workflows, served by the existing MCP listener.
+
+This transitional bootstrap is not the future web onboarding interface.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from uuid import UUID
+
+from command_args import split_command
+from managed_report_storage import ManagedReportStorage
+from managed_workflow import ManagedWorkflowOperations, WorkflowExecution
+from project_registry import ProjectRegistry
+from project_routing import ProjectRouter
+from task_manifest import parse_manifest
+from verifier import Verifier
+
+
+def build_managed_router(dsn: str, profiles_path: str) -> ProjectRouter:
+    registry = ProjectRegistry(dsn)
+    registry.migrate()
+    profiles = json.loads(Path(profiles_path).read_text(encoding="utf-8"))
+    if not isinstance(profiles, list) or not profiles:
+        raise ValueError("managed profiles must be a non-empty list")
+    executions = {}
+    workspaces = set()
+    for item in profiles:
+        scope = UUID(item["project_id"]), UUID(item["workflow_id"])
+        project = registry.get_workflow(*scope)
+        if project is None or scope in executions:
+            raise ValueError("unknown or duplicate managed workflow")
+        repo = Path(item["repo_path"]).resolve(strict=True)
+        if not repo.is_dir() or repo in workspaces:
+            raise ValueError("managed workflows require distinct repository directories")
+        workspaces.add(repo)
+        build, test = item.get("build_cmd", ""), item["test_cmd"]
+        if not test.strip() or not split_command(test):
+            raise ValueError("managed test command is required")
+        if build:
+            split_command(build)
+        timeout = item.get("test_timeout_sec", 300)
+        budget = item.get("budget_limit", 0)
+        review_timeout = item.get("review_timeout", 30)
+        if (type(timeout) is not int or timeout < 1 or type(budget) is not int or budget < 0
+                or type(review_timeout) is not int or not 1 <= review_timeout <= 300):
+            raise ValueError("invalid managed execution limits")
+        manifest_path = item.get("manifest_path")
+        manifest = parse_manifest(Path(manifest_path).read_text(encoding="utf-8")) if manifest_path else None
+        verifier = Verifier(str(repo), build, test, timeout, expected_remote=project.git_remote,
+                            expected_branch=project.git_branch)
+        executions[scope] = WorkflowExecution(verifier, manifest, budget, review_timeout)
+    return ProjectRouter(registry, ManagedWorkflowOperations(ManagedReportStorage(dsn), executions))

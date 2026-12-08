@@ -16,3 +16,7 @@ htmlcov/
 /src/build/
 /src/dist/
 *.egg-info/
+
+
+venv/
+*.pyc

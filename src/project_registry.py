@@ -55,6 +55,16 @@ class ProjectRegistry:
                 (project.id, workflow_id),
             )
 
+    def get_workflow(self, project_id: UUID, workflow_id: UUID) -> ProjectRegistration | None:
+        """Trusted operator lookup; never expose this as an agent authorization check."""
+        with psycopg.connect(self._dsn) as db:
+            row = db.execute(
+                "SELECT p.id, p.project_key, p.name, p.description, p.git_remote, p.git_branch "
+                "FROM projects p JOIN project_workflows w ON w.project_id = p.id "
+                "WHERE p.id = %s AND w.id = %s", (project_id, workflow_id),
+            ).fetchone()
+        return ProjectRegistration(*row) if row else None
+
     def resolve_agent_workflow(self, token: str, workflow_id: UUID) -> ProjectRegistration | None:
         """Resolve configuration using only the project granted by a valid agent token."""
         principal = self.authenticate(token.encode())

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Protocol
 from uuid import UUID
@@ -173,11 +174,21 @@ def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
             # request. A new authenticated call can claim never-started work.
             await asyncio.to_thread(engine.storage.reconcile_startup)
             await asyncio.to_thread(engine.flush_notifications)
+            if managed_router is not None:
+                hook = getattr(managed_router, "reconcile_startup", None)
+                if hook is not None:
+                    await hook()
             try:
                 async with legacy.router.lifespan_context(legacy), v2.router.lifespan_context(v2):
                     yield
             finally:
-                await engine.drain()
+                try:
+                    await engine.drain()
+                finally:
+                    if managed_router is not None:
+                        hook = getattr(managed_router, "drain", None)
+                        if hook is not None:
+                            await hook()
 
     app = Starlette(routes=[Mount("/v2", app=v2), Mount("", app=legacy)], lifespan=lifespan)
     return BearerAuthMiddleware(
@@ -193,8 +204,16 @@ def main() -> None:
     config = Config.from_env()
     config.validate_for_verifier()
     log.info("Supervisor MCP nghe tại %s:%s (endpoint /mcp)", config.host, config.port)
+    dsn = os.environ.get("SUPERVISOR_POSTGRES_DSN", "").strip()
+    profiles = os.environ.get("SUPERVISOR_MANAGED_PROFILES", "").strip()
+    if bool(dsn) != bool(profiles):
+        raise RuntimeError("managed runtime requires both PostgreSQL DSN and profiles")
+    router = None
+    if dsn:
+        from managed_runtime import build_managed_router
+        router = build_managed_router(dsn, profiles)
     uvicorn.run(
-        build_app(config),
+        build_app(config, managed_router=router),
         host=config.host,
         port=config.port,
         timeout_keep_alive=650,  # giữ kết nối cho tool chạy lâu

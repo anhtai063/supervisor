@@ -34,7 +34,8 @@ _MAX_TASKS_BYTES = 1_000_000
 GIT_TIMEOUT_SEC = 120
 # Bí mật của chính Supervisor, không cho lọt vào môi trường chạy build/test.
 _SECRET_ENV = ("SUPERVISOR_TOKEN", "LLM_KEY", "NOTIFY_URL", "SUPERVISOR_DECISION_API_KEY",
-               "SUPERVISOR_DECISION_REVIEW_TOKEN")
+               "SUPERVISOR_DECISION_REVIEW_TOKEN", "SUPERVISOR_POSTGRES_DSN",
+               "TEST_PROJECT_REGISTRY_POSTGRES_DSN", "SUPERVISOR_MANAGED_PROFILES")
 
 
 @dataclass
@@ -53,7 +54,8 @@ class VerifyResult:
     def diagnostic(self) -> dict:
         phases = {"build", "test", "commit", "git", "tasks", "config", "internal"}
         codes = {"commit_invalid", "test_command_missing", "command_invalid", "git_resolve_failed",
-                 "git_worktree_add_failed", "tasks_unavailable", "verifier_internal_error",
+                 "git_worktree_add_failed", "git_remote_mismatch", "git_branch_invalid",
+                 "git_commit_outside_branch", "git_fetch_failed", "tasks_unavailable", "verifier_internal_error",
                  "build_failed", "test_failed", "build_timeout", "test_timeout"}
         return {
             "status": self.status if self.status in {"pass", "fail", "error"} else "error",
@@ -121,12 +123,15 @@ class Verifier:
         test_cmd: str,
         timeout_sec: int,
         work_root: Optional[str] = None,
+        *, expected_remote: str | None = None, expected_branch: str | None = None,
     ):
         self.repo_path = repo_path
         self.build_cmd = build_cmd
         self.test_cmd = test_cmd
         self.timeout_sec = timeout_sec
         self.work_root = work_root
+        self.expected_remote = expected_remote
+        self.expected_branch = expected_branch
         self._lock = threading.Lock()  # mỗi lúc chỉ một lượt verify
 
     def _coverage_git(self, args: list[str], error: str) -> str:
@@ -190,6 +195,8 @@ class Verifier:
 
     def coverage_profile(self) -> str:
         settings = ["direct-marker-v1", self.build_cmd, self.test_cmd, self.timeout_sec]
+        if self.expected_remote is not None or self.expected_branch is not None:
+            settings.extend([self.expected_remote, self.expected_branch])
         return hashlib.sha256(json.dumps(settings, separators=(",", ":")).encode()).hexdigest()
 
     def marker_on_lineage(self, commit: str, candidate: str, marker: tuple[str, int]) -> bool:
@@ -231,25 +238,45 @@ class Verifier:
         if not self.test_cmd.strip():
             return self._error("config", "test_command_missing")
 
-        parent = tempfile.mkdtemp(prefix="supervisor-wt-", dir=self.work_root)
-        wt = os.path.join(parent, "wt")
-        try:
-            return self._run_in_worktree(commit, wt)
-        finally:
-            self._cleanup(parent, wt)
-
-    def _run_in_worktree(self, commit: str, wt: str) -> VerifyResult:
+        if self.expected_remote is not None:
+            remote = self._git(["remote", "get-url", "origin"])
+            if remote.exit_code != 0 or remote.timed_out or remote.text.strip() != self.expected_remote:
+                return self._error("git", "git_remote_mismatch")
+        if self.expected_branch is not None:
+            if not FULL_OID.fullmatch(commit):
+                return self._error("commit", "commit_invalid")
+            branch = self._git(["check-ref-format", "--branch", self.expected_branch])
+            if branch.exit_code != 0 or branch.timed_out or branch.text.strip() != self.expected_branch:
+                return self._error("git", "git_branch_invalid")
+            ref = "refs/heads/" + self.expected_branch
+            target = "refs/remotes/origin/" + self.expected_branch
+            fetched = self._git(["fetch", "--quiet", "origin", "+" + ref + ":" + target])
+            if fetched.exit_code != 0 or fetched.timed_out:
+                return self._error("git", "git_fetch_failed", run=fetched)
+            ancestry = self._git(["merge-base", "--is-ancestor", commit, target])
+            if ancestry.exit_code != 0 or ancestry.timed_out:
+                return self._error("git", "git_commit_outside_branch", run=ancestry)
         # git fetch: lỗi không chặn nếu commit đã có sẵn trong repo
-        fetch = self._git(["fetch", "--quiet"])
-        if fetch.exit_code != 0:
-            _diagnostic(logging.WARNING, "git_fetch_failed", "git",
-                        exit_code=fetch.exit_code, timed_out=fetch.timed_out)
+        if self.expected_branch is None:
+            fetch = self._git(["fetch", "--quiet"])
+            if fetch.exit_code != 0:
+                _diagnostic(logging.WARNING, "git_fetch_failed", "git",
+                            exit_code=fetch.exit_code, timed_out=fetch.timed_out)
 
         rp = self._git(["rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"])
         sha = rp.text.strip()
         if rp.exit_code != 0 or rp.timed_out or not re.fullmatch(r"[0-9a-f]{40}", sha):
             return self._error("git", "git_resolve_failed", run=rp, requested_commit=commit)
 
+        # Allocate only after all Git preflight checks have succeeded.
+        parent = tempfile.mkdtemp(prefix="supervisor-wt-", dir=self.work_root)
+        wt = os.path.join(parent, "wt")
+        try:
+            return self._run_in_worktree(sha, wt)
+        finally:
+            self._cleanup(parent, wt)
+
+    def _run_in_worktree(self, sha: str, wt: str) -> VerifyResult:
         add = self._git(["worktree", "add", "--detach", wt, sha])
         if add.exit_code != 0 or add.timed_out:
             return self._error("git", "git_worktree_add_failed", run=add)
@@ -258,7 +285,7 @@ class Verifier:
         # stdout, stderr or file writes cannot become task instructions.
         tasks = self._read_committed_tasks(sha, wt)
 
-        env = {k: v for k, v in os.environ.items() if k not in _SECRET_ENV}
+        env = {k: v for k, v in os.environ.items() if k not in _SECRET_ENV and not k.startswith("SUPERVISOR_REVIEWER_TOKEN_")}
         for phase, cmd in (("build", self.build_cmd), ("test", self.test_cmd)):
             if not cmd:
                 continue
@@ -321,7 +348,7 @@ class Verifier:
 
     # -- chạy tiến trình
     def _git(self, args: list[str]) -> _Run:
-        env = {key: value for key, value in os.environ.items() if key not in _SECRET_ENV}
+        env = {key: value for key, value in os.environ.items() if key not in _SECRET_ENV and not key.startswith("SUPERVISOR_REVIEWER_TOKEN_")}
         env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
         return self._run(["git", "-C", self.repo_path, *args], None, GIT_TIMEOUT_SEC, env)
 
@@ -361,10 +388,11 @@ class Verifier:
     # -- dọn dẹp (luôn chạy, không ném lỗi)
     def _cleanup(self, parent: str, wt: str) -> None:
         try:
-            result = self._git(["worktree", "remove", "--force", wt])
-            if result.exit_code != 0 or result.timed_out:
-                _diagnostic(logging.WARNING, "worktree_remove_failed", "git",
-                            exit_code=result.exit_code, timed_out=result.timed_out)
+            if os.path.lexists(wt):
+                result = self._git(["worktree", "remove", "--force", wt])
+                if result.exit_code != 0 or result.timed_out:
+                    _diagnostic(logging.WARNING, "worktree_remove_failed", "git",
+                                exit_code=result.exit_code, timed_out=result.timed_out)
         except Exception:  # noqa: BLE001
             _diagnostic(logging.ERROR, "worktree_remove_error", "git")
         shutil.rmtree(parent, ignore_errors=True)

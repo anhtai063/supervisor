@@ -34,12 +34,12 @@ def _free_port() -> int:
 
 
 @contextlib.contextmanager
-def start_server(config: Config):
+def start_server(config: Config, *, managed_router=None):
     """Chạy server thật trên cổng trống; config.port=0 nghĩa là tự chọn. Trả (base_url, port)."""
     port = config.port or _free_port()
     config = dataclasses.replace(config, port=port)
     srv = uvicorn.Server(
-        uvicorn.Config(build_app(config), host=config.host, port=port, log_level="warning",
+        uvicorn.Config(build_app(config, managed_router=managed_router), host=config.host, port=port, log_level="warning",
                        timeout_graceful_shutdown=3)
     )
     t = threading.Thread(target=srv.run, daemon=True)

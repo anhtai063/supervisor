@@ -34,6 +34,16 @@ class ProjectRouter:
         self._registry = registry
         self._operations = operations
 
+    async def reconcile_startup(self) -> None:
+        hook = getattr(self._operations, "reconcile_startup", None)
+        if hook is not None:
+            await hook()
+
+    async def drain(self) -> None:
+        hook = getattr(self._operations, "drain", None)
+        if hook is not None:
+            await hook()
+
     def authenticate(self, token: bytes) -> ManagedPrincipal | None:
         return self._registry.authenticate(token)
 
