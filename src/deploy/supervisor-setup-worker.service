@@ -1,0 +1,25 @@
+[Unit]
+Description=Supervisor setup worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agent
+WorkingDirectory=/home/agent/supervisor
+EnvironmentFile=/home/agent/supervisor/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/agent/supervisor/.venv/bin/python setup_worker.py
+# SIGTERM lets the worker finish its current job (Git is bounded at 120 s) and stop.
+KillSignal=SIGTERM
+TimeoutStopSec=150
+Restart=on-failure
+RestartSec=5
+# 75: another worker holds the lock; 2: missing configuration. Restarting would only spin.
+RestartPreventExitStatus=75 2
+NoNewPrivileges=true
+PrivateTmp=true
+# Add ReadWritePaths=<SUPERVISOR_SETUP_ROOT> if you enable ProtectSystem=strict.
+
+[Install]
+WantedBy=multi-user.target

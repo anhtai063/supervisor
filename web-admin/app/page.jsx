@@ -3,6 +3,7 @@
 import {useState} from 'react';
 import {AccountsPanel, PasswordForm, SignInForm} from './accounts';
 import GitCredentials from './git-credentials';
+import SetupWizard from './setup-wizard';
 
 const field = 'block w-full rounded border bg-white p-2';
 
@@ -126,6 +127,7 @@ export default function Page() {
             })}>{workflow.stop_active ? 'Clear STOP' : 'STOP'}</button>}
           </p>
         )}
+        <SetupWizard key={detail.project.id} project={detail.project} admin={admin} call={call} />
         {admin && <>
           <GitCredentials key={detail.project.id} call={call} run={run} project={detail.project} />
           <section aria-label="Project credentials">

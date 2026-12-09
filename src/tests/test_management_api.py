@@ -98,10 +98,12 @@ def test_viewer_is_read_only_and_cannot_reach_credentials(schema_dsn):
     assert viewer.get("/api/admin/projects").status_code == 200
     assert viewer.get("/api/admin/audit").status_code == 200
     assert viewer.get(f"/api/admin/projects/{project}/workflows").status_code == 200
+    assert viewer.get(f"/api/admin/projects/{project}/jobs").status_code == 200
     # Everything that reads secrets or mutates state is forbidden.
     assert viewer.get(f"/api/admin/projects/{project}/credentials").status_code == 403
     assert viewer.post(f"/api/admin/projects/{project}/credentials", json={"action": "issue", "role": "agent"}).status_code == 403
     assert viewer.post("/api/admin/projects", json={"key": "beta", "name": "Beta", "git_remote": REMOTE, "git_branch": "main"}).status_code == 403
+    assert viewer.post(f"/api/admin/projects/{project}/jobs", json={"step": 2}).status_code == 403
     workflow = admin.get(f"/api/admin/projects/{project}/workflows").json()[0]["id"]
     assert viewer.post(f"/api/admin/projects/{project}/workflows/{workflow}/stop", json={"active": True}).status_code == 403
     assert admin.get(f"/api/admin/projects/{project}/workflows").json()[0]["stop_active"] is False
@@ -115,7 +117,7 @@ def test_unauthenticated_and_cross_origin_requests_are_rejected(schema_dsn):
 
     ProjectRegistry(schema_dsn).migrate()
     anonymous = _client(schema_dsn)
-    for path in ("projects", "audit", "session", "accounts"):
+    for path in ("projects", "audit", "session", "accounts", "projects/missing/setup"):
         assert anonymous.get(f"/api/admin/{path}").status_code == 401
     admin = _login(schema_dsn, ADMIN)
     forged = admin.post("/api/admin/projects", json={"key": "gamma", "name": "G", "git_remote": REMOTE, "git_branch": "main"},

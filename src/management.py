@@ -6,6 +6,8 @@ from pathlib import Path
 from uuid import uuid4, UUID
 import accounts
 import credential_vault as vault
+from setup_state import initialize, snapshot, invalidate
+from setup_jobs import enqueue, jobs, cancel, cancel_queued, QueueFull
 from urllib.parse import urlsplit
 import re
 import json
@@ -241,7 +243,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                 return JSONResponse({'role': role, **({'username': username} if username else {})})
             if path in ('accounts', 'manage', 'password'):
                 return account_endpoint(db, request, data, path, role, account)
-            if path in ('workflows', 'stop', 'credentials', 'git-credentials'):
+            if path in ('workflows', 'setup', 'stop', 'credentials', 'git-credentials', 'jobs', 'cancel', 'invalidate'):
                 try:
                     project = UUID(request.path_params['project_id'])
                 except (ValueError, KeyError):
@@ -275,6 +277,45 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                         return error('invalid credential request',400)
                     audit(db, 'credential_'+action, role, account, project)
                     return JSONResponse(result,headers={'Cache-Control':'no-store'})
+                if path == 'cancel':
+                    try:
+                        job = UUID(request.path_params['job_id'])
+                    except (ValueError, KeyError):
+                        return error('invalid job', 400)
+                    try:
+                        outcome = cancel(db, project, job)
+                    except LookupError:
+                        return error('job not found', 404)
+                    except ValueError:
+                        return error('job cannot be cancelled', 409)
+                    if outcome == 'cancelling':
+                        # Running job: the request is stored; the worker stops it and records the final state.
+                        audit(db, 'setup_cancel_request', role, account, project)
+                        return JSONResponse({'cancelling': True}, status_code=202)
+                    audit(db, 'setup_cancel', role, account, project)
+                    return JSONResponse({'cancelled': True})
+                if path == 'invalidate':
+                    try:
+                        step = data['step']
+                        invalidate(db, project, step)
+                    except (ValueError, KeyError, TypeError):
+                        return error('invalidation unavailable', 409)
+                    dropped = cancel_queued(db, project, step)
+                    audit(db, 'setup_invalidate', role, account, project)
+                    return JSONResponse({'invalidated': step, 'queued_jobs_cancelled': dropped})
+                if path == 'jobs':
+                    if request.method == 'GET':
+                        return JSONResponse(jobs(db, project))
+                    try:
+                        ident = enqueue(db, project, data['step'])
+                    except QueueFull:
+                        return error('setup queue is full; retry later', 429)
+                    except (ValueError, KeyError, TypeError):
+                        return error('step unavailable', 409)
+                    audit(db, 'setup_enqueue', role, account, project)
+                    return JSONResponse({'id':ident},status_code=202)
+                if path == 'setup':
+                    return JSONResponse(snapshot(db, project))
                 if path == 'workflows':
                     rows = db.execute('SELECT id,stop_active FROM project_workflows WHERE project_id=%s ORDER BY id',(project,))
                     return JSONResponse([{'id':str(i),'stop_active':active} for i,active in rows])
@@ -311,6 +352,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                 project, workflow = uuid4(), uuid4()
                 db.execute('INSERT INTO projects(id,project_key,name,git_remote,git_branch) VALUES (%s,%s,%s,%s,%s)', (project,key,name,remote,branch))
                 db.execute('INSERT INTO project_workflows(project_id,id) VALUES (%s,%s)', (project,workflow))
+                initialize(db, project)
                 audit(db, 'register', role, account, project)
                 return JSONResponse({'id':str(project),'workflow_id':str(workflow),'status':'registered'}, status_code=201)
             except ValueError:
@@ -331,6 +373,10 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         Route('/api/admin/projects/{project_id}/workflows', api, methods=['GET']),
         Route('/api/admin/projects/{project_id}/workflows/{workflow_id}/stop', api, methods=['POST']),
         Route('/api/admin/audit', api, methods=['GET']),
+        Route('/api/admin/projects/{project_id}/setup', api, methods=['GET']),
+        Route('/api/admin/projects/{project_id}/jobs', api, methods=['GET', 'POST']),
+        Route('/api/admin/projects/{project_id}/jobs/{job_id}/cancel', api, methods=['POST']),
+        Route('/api/admin/projects/{project_id}/invalidate', api, methods=['POST']),
     ]
     if static_dir and Path(static_dir).is_dir():
         routes.append(Mount('/admin', app=StaticFiles(directory=static_dir, html=True)))
