@@ -1,5 +1,6 @@
 """Real HTTP MCP and Git with a separate Reviewer Worker process."""
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -11,7 +12,7 @@ import pytest
 from config import Config
 from isolated_executor import network_isolation_available, scoping_available
 from tests.conftest import start_server
-from tests.gitrepo import Sandbox, command
+from tests.gitrepo import Sandbox, command, git
 from tests.test_ping import mcp_session
 
 
@@ -20,8 +21,15 @@ from tests.test_ping import mcp_session
     pytest.param("verification", False, id="stop-verifier"),
     pytest.param("review", False, id="stop-reviewer"),
     pytest.param(None, True, id="isolated-advisory"),
+    pytest.param(None, "real", id="release-repositories"),
 ])
 async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkeypatch, stop_during, strict_isolation):
+    real = strict_isolation == "real"
+    checkout_paths = [os.getenv(key) for key in (
+        "TEST_MP70_SUPERVISOR_REPO", "TEST_MP70_COMPANION_REPO",
+    )]
+    if real and not all(checkout_paths):
+        pytest.skip("MP-70 requires both pinned repository checkouts")
     if strict_isolation and not (scoping_available() and network_isolation_available()):
         pytest.skip("Linux mount and network namespaces are required")
     dsn = os.environ.get("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
@@ -44,7 +52,8 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
     started = tmp_path / "stage-started"
     release = tmp_path / "stage-release"
     bindings, inputs, profiles = [], [], []
-    for label in ("first", "second"):
+    readmes = {}
+    for index, label in enumerate(("first", "second")):
         project, workflow = uuid4(), uuid4()
         sandbox = Sandbox(tmp_path / label)
         allowed = f"MP12_{label.upper()}_ENV"
@@ -70,19 +79,44 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
                 f"import time\nPath({str(started)!r}).touch()\n"
                 f"while not Path({str(release)!r}).exists():\n    time.sleep(0.05)\n"
             )
-        baseline = sandbox.commit({}, "approved baseline")
+        if real:
+            git(sandbox.dev, "fetch", checkout_paths[index], "HEAD")
+            git(sandbox.dev, "reset", "--hard", "FETCH_HEAD")
+            git(sandbox.dev, "push", "--force", "origin", "HEAD:main")
+            baseline = git(sandbox.dev, "rev-parse", "HEAD")
+            readme = (Path(sandbox.dev) / "README.md").read_bytes()
+            digest = hashlib.sha256(readme).hexdigest()
+            readmes[label] = digest
+            verify_script += (
+                "from hashlib import sha256\n"
+                f"assert sha256(Path('README.md').read_bytes()).hexdigest() == {digest!r}\n"
+            )
+            build_script = verify_script
+        else:
+            baseline = sandbox.commit({}, "approved baseline")
         manifest = f"# Task Manifest\nRevision: 1\nBaseline: {baseline}\n- [required] TASK-1@1: Verify identity\n"
         manifest_file = tmp_path / f"{label}-manifest.md"
         manifest_file.write_text(manifest, encoding="utf-8")
-        sha = sandbox.commit({
+        files = {
             "TASK_MANIFEST.md": manifest, "TASK_COMPLETIONS.md": "# Task Completions\n- TASK-1@1\n",
             "identity": label, f"build_{label}.py": build_script, f"test_{label}.py": verify_script,
-        }, label)
+        }
+        if real:
+            files["TASKS.md"] = "# Tasks\n- [ ] Review the release acceptance result\n"
+        sha = sandbox.commit(files, label)
+        assert not real or git(sandbox.dev, "rev-parse", "HEAD^") == baseline
+        test_args = (sys.executable, f"test_{label}.py")
+        if real:
+            if index == 0:
+                test_args = (sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                             "src/tests/test_rules.py")
+            else:
+                test_args = (sys.executable, "-m", "unittest", "discover", "-s", "tooling/content_import")
         registry.register(ProjectRegistration(project, f"project-{label}-{project}", label, "", sandbox.origin, "main"),
                           workflow)
         profiles.append({"project_id": str(project), "workflow_id": str(workflow),
                          "repo_path": sandbox.repo, "build_cmd": command(sys.executable, f"build_{label}.py"),
-                         "test_cmd": command(sys.executable, f"test_{label}.py"),
+                         "test_cmd": command(*test_args),
                          "test_timeout_sec": 20, "budget_limit": 1, "review_timeout": 30,
                          "isolation": isolation,
                          "manifest_path": str(manifest_file)})
@@ -106,9 +140,20 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
             f"        Path({str(started)!r}).touch()\n"
             f"        while not Path({str(release)!r}).exists():\n            await asyncio.sleep(0.05)\n"
         )
+    if real:
+        review_gate = (
+            "    from hashlib import sha256\n"
+            f"    expected = {readmes!r}\n"
+            "    assert sha256((snapshot_dir / 'README.md').read_bytes()).hexdigest() == expected[model]\n"
+            "    seen.add(model)\n"
+            "    async with asyncio.timeout(12):\n"
+            "        while len(seen) < 2:\n"
+            "            await asyncio.sleep(0.05)\n"
+        )
     entry.write_text(
         "import asyncio\nfrom pathlib import Path\n"
         "from reviewer import reviewer_worker as worker\n"
+        "seen = set()\n"
         "async def inference(*, snapshot_dir, model, **kwargs):\n"
         "    assert (snapshot_dir / 'identity').read_text() == model\n"
         f"{review_gate}"
@@ -120,7 +165,24 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
     profile_file.write_text(json.dumps(profiles), encoding="utf-8")
     router = build_managed_router(dsn, str(profile_file))
     config = Config(token="isolated-legacy", host="127.0.0.1", port=0, data_dir=str(tmp_path / "legacy"))
+    if real:
+        legacy_repo = Sandbox(tmp_path / "legacy-continuity")
+        legacy_sha = legacy_repo.commit({}, "legacy MCP report")
+        config = legacy_repo.config(token=config.token, host=config.host, port=config.port)
     with start_server(config, managed_router=router) as (base, _):
+        if real:
+            async with mcp_session(base, token=config.token) as legacy:
+                legacy_report = await legacy.call_tool("report_and_wait", {
+                    "summary": "Check existing R7 workflow", "commit": legacy_sha,
+                })
+                assert not legacy_report.isError, legacy_report.content
+                assert json.loads(legacy_report.content[0].text)["verdict"] == "continue"
+            assert legacy_repo.history()[0]["verdict"] == "continue"
+            async with mcp_session(base + "/v2", token=env[bindings[0]["token_env"]]) as reviewer:
+                denied = await reviewer.call_tool("list_pending_decisions", {
+                    "workflow_id": profiles[1]["workflow_id"],
+                })
+                assert denied.isError
         async def report(token, payload):
             async with mcp_session(base + "/v2", token=token) as client:
                 result = await client.call_tool("report_and_wait", payload)
