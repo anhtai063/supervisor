@@ -13,7 +13,6 @@ import time
 from pathlib import Path
 
 import httpx
-import psycopg
 import pytest
 
 from config import Config
@@ -22,6 +21,9 @@ from tests.gitrepo import command
 from tests.test_mp12_acceptance import (DSN, agent_call, build_operations, kill_lock_session, make_flow, tempfile_dir,
                                         used, wait_until)
 from tests.test_ping import mcp_session
+
+if DSN:
+    import psycopg
 
 pytestmark = pytest.mark.skipif(not DSN, reason="A disposable PostgreSQL database is required")
 SRC = Path(__file__).resolve().parents[1]

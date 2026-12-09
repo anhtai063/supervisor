@@ -7,10 +7,12 @@ import json
 import threading
 from uuid import uuid4
 
-import psycopg
 import pytest
 
 from tests.test_mp12_acceptance import (DSN, agent_call, build_operations, head, make_flow, used)
+
+if DSN:
+    import psycopg
 
 pytestmark = pytest.mark.skipif(not DSN, reason="A disposable PostgreSQL database is required")
 

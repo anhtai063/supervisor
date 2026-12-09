@@ -130,7 +130,6 @@ def test_require_namespaces_fails_closed_when_unavailable(tmp_path, monkeypatch)
 
 
 def test_managed_profiles_accept_only_known_isolation_settings(tmp_path):
-    import psycopg  # noqa: F401
     dsn = os.environ.get("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
@@ -669,6 +668,7 @@ def test_oom_kills_are_read_from_memory_events(tmp_path, monkeypatch):
 
 
 def test_managed_profile_accepts_cgroup_settings_and_rejects_bad_ones(tmp_path, monkeypatch):
+    pytest.importorskip("psycopg")
     import managed_runtime
     from uuid import uuid4
 
