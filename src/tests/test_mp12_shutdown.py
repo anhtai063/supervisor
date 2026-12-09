@@ -63,19 +63,24 @@ async def test_exit_handler_runs_once_after_in_flight_work_has_ended(tmp_path, r
     router.set_exit_handler(lambda: events.append(("exit", state(flow, "r1"))))
     await ops.reconcile_startup()
     pending = asyncio.create_task(agent_call(router, flow, "r1"))
-    await wait_until(lambda: beat.exists() and beat.read_text())
-    started = time.monotonic()
-    kill_lock_session(ops)
-    with pytest.raises(RuntimeError, match="lost ownership"):
-        await asyncio.wait_for(pending, 30)
-    await wait_until(lambda: events)
-    await asyncio.sleep(0.3)
-    assert events == [("exit", "interrupted")], "handler must run once, after the request was interrupted"
-    assert time.monotonic() - started < 10
-    ops._lose_ownership()  # a second detection must not call the handler again
-    await asyncio.sleep(0.2)
-    assert len(events) == 1
-    await ops.drain()
+    try:
+        await wait_until(lambda: beat.exists() and beat.read_text(), timeout=60)
+        started = time.monotonic()
+        kill_lock_session(ops)
+        with pytest.raises(RuntimeError, match="lost ownership"):
+            await asyncio.wait_for(pending, 30)
+        await wait_until(lambda: events)
+        await asyncio.sleep(0.3)
+        assert events == [("exit", "interrupted")], "handler must run once, after the request was interrupted"
+        assert time.monotonic() - started < 10
+        ops._lose_ownership()  # a second detection must not call the handler again
+        await asyncio.sleep(0.2)
+        assert len(events) == 1
+    finally:
+        if not pending.done():
+            ops._lose_ownership()
+        await asyncio.gather(pending, return_exceptions=True)
+        await ops.drain()
 
 
 async def test_normal_drain_never_asks_the_host_to_exit(tmp_path, registry):
@@ -86,8 +91,10 @@ async def test_normal_drain_never_asks_the_host_to_exit(tmp_path, registry):
     calls = []
     router.set_exit_handler(lambda: calls.append(1))
     await ops.reconcile_startup()
-    assert json.loads(await agent_call(router, flow, "r1"))["verdict"] == "done"
-    await ops.drain()
+    try:
+        assert json.loads(await agent_call(router, flow, "r1"))["verdict"] == "done"
+    finally:
+        await ops.drain()
     await asyncio.sleep(0.2)
     assert calls == [] and ops._lost is False
 
