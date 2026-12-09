@@ -1,4 +1,5 @@
 """Response headers of the management app; needs no database (anonymous requests never reach it)."""
+import pytest
 from starlette.testclient import TestClient
 
 from management import build_management
@@ -7,6 +8,8 @@ ORIGIN = "https://admin.example.test"
 
 
 def _app(static_dir=None):
+    pytest.importorskip("psycopg")
+    pytest.importorskip("cryptography")
     return TestClient(build_management("host=unused", "a" * 40, ORIGIN, static_dir), base_url=ORIGIN)
 
 

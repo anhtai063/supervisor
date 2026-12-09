@@ -3,10 +3,8 @@ import os
 from uuid import uuid4
 
 import pytest
-from psycopg.conninfo import make_conninfo
 
 import accounts
-import credential_vault as vault
 
 ADMIN = "a" * 40
 VIEWER = "v" * 40
@@ -23,12 +21,13 @@ def cheap_scrypt(monkeypatch):
 
 @pytest.fixture
 def dsn():
-    import psycopg
-    from project_registry import ProjectRegistry
-
     base = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
     if not base:
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required for real PostgreSQL verification")
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+    from project_registry import ProjectRegistry
+
     name = f"gcred_{uuid4().hex[:12]}"
     with psycopg.connect(base, autocommit=True) as db:
         db.execute(f"CREATE SCHEMA {name}")
@@ -42,7 +41,9 @@ def dsn():
 
 
 @pytest.fixture
-def keys():
+def keys(dsn):
+    import credential_vault as vault
+
     return vault.Keyring.from_env(vault.new_key_entry("k1"))
 
 

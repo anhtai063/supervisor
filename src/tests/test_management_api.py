@@ -4,7 +4,6 @@ Each test runs in its own schema, so it never touches other data in the database
 """
 import os
 from uuid import uuid4
-from psycopg.conninfo import make_conninfo
 
 import pytest
 
@@ -23,9 +22,9 @@ def _base_dsn():
 
 @pytest.fixture
 def schema_dsn():
-    import psycopg
-
     base = _base_dsn()
+    import psycopg
+    from psycopg.conninfo import make_conninfo
     name = f"mgmt_{uuid4().hex[:12]}"
     with psycopg.connect(base, autocommit=True) as db:
         db.execute(f"CREATE SCHEMA {name}")

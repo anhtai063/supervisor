@@ -6,6 +6,9 @@ from uuid import uuid4
 
 import pytest
 
+if not os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN"):
+    pytest.importorskip("cryptography")
+
 import credential_vault as vault
 from credential_vault import Keyring, VaultError
 
