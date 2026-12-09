@@ -5,6 +5,8 @@ import asyncio
 import json
 import logging
 import os
+import sys
+import threading
 from contextlib import asynccontextmanager
 from typing import Protocol
 from uuid import UUID
@@ -22,6 +24,9 @@ from runtime_owner import runtime_owner
 
 log = logging.getLogger("supervisor")
 
+EXIT_OWNERSHIP_LOST = 70   # managed PostgreSQL ownership lost: restart the service to take the lock again
+GRACEFUL_SHUTDOWN_SEC = 10  # uvicorn: open connections are cut after this long
+EXIT_DEADLINE_SEC = 25      # watchdog from loss detection: cleanup (10 s) + graceful shutdown + margin
 MAX_SLEEP_SECONDS = 300  # khoảng hợp lệ của sleep_seconds: [0, 300]
 
 
@@ -212,13 +217,42 @@ def main() -> None:
     if dsn:
         from managed_runtime import build_managed_router
         router = build_managed_router(dsn, profiles)
-    uvicorn.run(
+    sys.exit(serve(config, router))
+
+
+def serve(config: Config, router: ManagedRouter | None) -> int:
+    """Run the shared listener; return the process exit code.
+
+    On confirmed managed ownership loss (D2-c) the runtime has already stopped accepting work and
+    cancelled in-flight verification and review. The host then stops the one shared listener (legacy MCP,
+    managed MCP and Web Admin) with a bounded graceful period, and a watchdog ends the process with
+    EXIT_OWNERSHIP_LOST even if shutdown hangs. Restart policy belongs to the service manager.
+    """
+    server = uvicorn.Server(uvicorn.Config(
         build_app(config, managed_router=router),
         host=config.host,
         port=config.port,
         timeout_keep_alive=650,  # giữ kết nối cho tool chạy lâu
+        timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SEC,
         log_level="info",
-    )
+    ))
+    lost = threading.Event()
+
+    def on_ownership_lost() -> None:
+        if lost.is_set():
+            return
+        lost.set()
+        watchdog = threading.Timer(EXIT_DEADLINE_SEC, os._exit, (EXIT_OWNERSHIP_LOST,))
+        watchdog.daemon = True
+        watchdog.start()
+        server.should_exit = True
+
+    if router is not None:
+        hook = getattr(router, "set_exit_handler", None)
+        if hook is not None:
+            hook(on_ownership_lost)
+    server.run()
+    return EXIT_OWNERSHIP_LOST if lost.is_set() else 0
 
 
 if __name__ == "__main__":

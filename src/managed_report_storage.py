@@ -15,6 +15,13 @@ _REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 _FINGERPRINT = re.compile(r"[a-f0-9]{64}")
 
 
+_STOP_RESPONSE = {
+    "verdict": "blocked",
+    "assessment": "Workflow STOP was activated during the report.",
+    "next_instruction": rules._HALT,
+}
+
+
 class ManagedReportConflict(ValueError):
     """The workflow already reserved this request ID for a different payload."""
 
@@ -32,6 +39,9 @@ class ManagedReportClaim:
     request_id: str
     owner: UUID
     fence: int
+    round_no: int = 1
+    prev_signature: str | None = None
+    prev_same_count: int = 0
 
 
 class ManagedReportStorage:
@@ -120,6 +130,9 @@ class ManagedReportStorage:
             ).fetchone()
             if workflow is None or workflow[0]:
                 return None
+            # Only one request per workflow runs at a time, so the counters read here already
+            # include every earlier finalized request. The round is counted exactly once, in the
+            # same transaction that claims the request; replay, status and a refused claim never count.
             row = db.execute(
                 "UPDATE managed_report_requests SET state = 'running', owner = %s, fence = fence + 1, "
                 "stop_generation = %s, updated_at = now() "
@@ -128,11 +141,73 @@ class ManagedReportStorage:
                 "WHERE project_id = %s AND workflow_id = %s AND state = 'running') RETURNING fence",
                 (owner, workflow[1], project_id, workflow_id, request_id, project_id, workflow_id),
             ).fetchone()
-        return ManagedReportClaim(project_id, workflow_id, request_id, owner, row[0]) if row else None
+            if row is None:
+                return None
+            round_no, signature, same_count = db.execute(
+                "UPDATE project_workflows SET session_rounds = session_rounds + 1 "
+                "WHERE project_id = %s AND id = %s "
+                "RETURNING session_rounds, last_signature, same_error_count", (project_id, workflow_id),
+            ).fetchone()
+            db.execute(
+                "UPDATE managed_report_requests SET round_no = %s "
+                "WHERE project_id = %s AND workflow_id = %s AND request_id = %s",
+                (round_no, project_id, workflow_id, request_id),
+            )
+        return ManagedReportClaim(project_id, workflow_id, request_id, owner, row[0],
+                                  round_no, signature, same_count)
 
-    def finalize(self, claim: ManagedReportClaim, response: dict, *, evidence: dict | None = None) -> bool:
-        """Publish a fenced result. Read status for the canonical response after STOP arbitration."""
-        return self._finish(claim, "finalized", Jsonb(response), Jsonb(evidence) if evidence else None)
+    def session_counters(self, project_id: UUID, workflow_id: UUID) -> tuple[int, str | None, int]:
+        """Open-session round count, last failure signature and its consecutive count."""
+        with psycopg.connect(self._dsn) as db:
+            row = db.execute(
+                "SELECT session_rounds, last_signature, same_error_count FROM project_workflows "
+                "WHERE project_id = %s AND id = %s", (project_id, workflow_id),
+            ).fetchone()
+        if row is None:
+            raise ValueError("workflow is unavailable")
+        return row
+
+    def reject_for_stop(self, project_id: UUID, workflow_id: UUID, request_id: str) -> ManagedReportRecord | None:
+        """Answer a never-started request "blocked" while its workflow is stopped.
+
+        The agent receives the same halt instruction as the legacy STOP rule. The answer is
+        stored, so clearing STOP later cannot turn the same request ID into new work.
+        """
+        self._validate_request_id(request_id)
+        with psycopg.connect(self._dsn) as db:
+            workflow = db.execute(
+                "SELECT stop_active FROM project_workflows WHERE project_id = %s AND id = %s FOR NO KEY UPDATE",
+                (project_id, workflow_id),
+            ).fetchone()
+            if workflow is None or not workflow[0]:
+                return None
+            row = db.execute(
+                "UPDATE managed_report_requests SET state = 'finalized', response = %s, owner = NULL, "
+                "evidence = NULL, fence = fence + 1, updated_at = now() "
+                "WHERE project_id = %s AND workflow_id = %s AND request_id = %s AND state = 'queued' "
+                "RETURNING state, response", (Jsonb(_STOP_RESPONSE), project_id, workflow_id, request_id),
+            ).fetchone()
+            if row:
+                self._close_session(db, project_id, workflow_id)  # a blocked answer ends the session
+        return ManagedReportRecord(*row) if row else None
+
+    @staticmethod
+    def _close_session(db, project_id: UUID, workflow_id: UUID) -> None:
+        db.execute(
+            "UPDATE project_workflows SET session_rounds = 0, last_signature = NULL, same_error_count = 0 "
+            "WHERE project_id = %s AND id = %s", (project_id, workflow_id),
+        )
+
+    def finalize(self, claim: ManagedReportClaim, response: dict, *, evidence: dict | None = None,
+                 signature: str | None = None, same_count: int = 0) -> bool:
+        """Publish a fenced result. Read status for the canonical response after STOP arbitration.
+
+        The failure streak (signature, same_count) and the session close are written in the same
+        transaction as the result: a final `continue` keeps the session open with that streak, any
+        other final verdict (including STOP arbitration) closes it and resets both counters.
+        """
+        return self._finish(claim, "finalized", Jsonb(response), Jsonb(evidence) if evidence else None,
+                            (signature, same_count))
 
     def interrupt(self, claim: ManagedReportClaim) -> bool:
         return self._finish(claim, "interrupted", None)
@@ -226,7 +301,7 @@ class ManagedReportStorage:
             return True
 
     def _finish(self, claim: ManagedReportClaim, state: str, response: Jsonb | None,
-                evidence: Jsonb | None = None) -> bool:
+                evidence: Jsonb | None = None, streak: tuple[str | None, int] = (None, 0)) -> bool:
         with psycopg.connect(self._dsn) as db:
             if state == "finalized":
                 generation, = db.execute(
@@ -234,11 +309,7 @@ class ManagedReportStorage:
                     "WHERE project_id = %s AND id = %s FOR NO KEY UPDATE",
                     (claim.project_id, claim.workflow_id),
                 ).fetchone() or (None,)
-                stopped = Jsonb({
-                    "verdict": "blocked",
-                    "assessment": "Workflow STOP was activated during the report.",
-                    "next_instruction": rules._HALT,
-                })
+                stopped = Jsonb(_STOP_RESPONSE)
             else:
                 generation, stopped = None, None
             result = db.execute(
@@ -252,7 +323,24 @@ class ManagedReportStorage:
                  claim.request_id,
                  claim.owner, claim.fence),
             )
-        return result.rowcount == 1
+            if result.rowcount != 1:
+                return False
+            if state == "finalized":
+                # The workflow row is still locked: read the canonical (post-STOP) verdict.
+                verdict, = db.execute(
+                    "SELECT response->>'verdict' FROM managed_report_requests "
+                    "WHERE project_id = %s AND workflow_id = %s AND request_id = %s",
+                    (claim.project_id, claim.workflow_id, claim.request_id),
+                ).fetchone()
+                if verdict == "continue":
+                    db.execute(
+                        "UPDATE project_workflows SET last_signature = %s, same_error_count = %s "
+                        "WHERE project_id = %s AND id = %s",
+                        (streak[0], streak[1], claim.project_id, claim.workflow_id),
+                    )
+                else:
+                    self._close_session(db, claim.project_id, claim.workflow_id)
+        return True
 
     def coverage_evidence(self, project_id: UUID, workflow_id: UUID, digest: str, profile: str) -> list[dict]:
         with psycopg.connect(self._dsn) as db:

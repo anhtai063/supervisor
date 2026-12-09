@@ -44,6 +44,11 @@ class ProjectRouter:
         if hook is not None:
             await hook()
 
+    def set_exit_handler(self, handler) -> None:
+        hook = getattr(self._operations, "set_exit_handler", None)
+        if hook is not None:
+            hook(handler)
+
     def authenticate(self, token: bytes) -> ManagedPrincipal | None:
         return self._registry.authenticate(token)
 

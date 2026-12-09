@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import UUID
 
 from command_args import split_command
+from isolated_executor import ExecutionPolicy, FetchIdentity
 from managed_report_storage import ManagedReportStorage
 from managed_workflow import ManagedWorkflowOperations, WorkflowExecution
 from project_registry import ProjectRegistry
@@ -42,12 +43,30 @@ def build_managed_router(dsn: str, profiles_path: str) -> ProjectRouter:
         timeout = item.get("test_timeout_sec", 300)
         budget = item.get("budget_limit", 0)
         review_timeout = item.get("review_timeout", 30)
+        max_rounds, max_same_error = item.get("max_rounds", 10), item.get("max_same_error", 3)
+        if (type(max_rounds) is not int or not 1 <= max_rounds <= 1000
+                or type(max_same_error) is not int or not 1 <= max_same_error <= 100):
+            raise ValueError("invalid managed round limits")
         if (type(timeout) is not int or timeout < 1 or type(budget) is not int or budget < 0
                 or type(review_timeout) is not int or not 1 <= review_timeout <= 300):
             raise ValueError("invalid managed execution limits")
         manifest_path = item.get("manifest_path")
         manifest = parse_manifest(Path(manifest_path).read_text(encoding="utf-8")) if manifest_path else None
+        # Managed workflows always run untrusted commands under an explicit policy.
+        isolation = item.get("isolation", {})
+        if not isinstance(isolation, dict) or set(isolation) - {
+                "env_allow", "max_file_mb", "open_files", "memory_mb", "cpu_slack_sec", "require_namespaces",
+                "scope_filesystem", "readonly_paths", "export_tree", "network", "max_processes",
+                "cgroup_parent", "cgroup_memory_mb", "cgroup_max_pids"}:
+            raise ValueError("invalid managed isolation settings")
+        values = {**isolation, "env_allow": tuple(isolation.get("env_allow", ())),
+                  "readonly_paths": tuple(isolation.get("readonly_paths", ()))}
+        fetch = item.get("git_fetch")
+        if fetch is not None and (not isinstance(fetch, dict) or not fetch or set(fetch) - {
+                "home", "ssh_key", "known_hosts", "git_config"} or "home" not in fetch):
+            raise ValueError("invalid managed git fetch identity")
         verifier = Verifier(str(repo), build, test, timeout, expected_remote=project.git_remote,
-                            expected_branch=project.git_branch)
-        executions[scope] = WorkflowExecution(verifier, manifest, budget, review_timeout)
+                            expected_branch=project.git_branch, policy=ExecutionPolicy(**values),
+                            fetch_identity=None if fetch is None else FetchIdentity(**fetch))
+        executions[scope] = WorkflowExecution(verifier, manifest, budget, review_timeout, max_rounds, max_same_error)
     return ProjectRouter(registry, ManagedWorkflowOperations(ManagedReportStorage(dsn), executions))

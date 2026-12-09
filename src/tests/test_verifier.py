@@ -223,3 +223,13 @@ def test_same_failure_gives_same_signature_across_runs(sb):
     b = sb.commit({"FAIL": "same problem"}, "again")
     v = make_verifier(sb)
     assert v.verify(a).signature == v.verify(b).signature
+
+
+def test_aborted_verifier_refuses_new_work_without_running_anything(tmp_path):
+    marker = tmp_path / "ran"
+    verifier = Verifier(str(tmp_path), "", f"python -c \"open(r'{marker}', 'w')\"", 5)
+    verifier.abort()
+    result = verifier.verify("a" * 40)
+    assert result.status == "error"
+    assert not marker.exists()
+    verifier.abort()  # idempotent

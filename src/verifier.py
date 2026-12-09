@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from typing import Optional
 
 from command_args import split_command
+from isolated_executor import (CgroupRun, ExecutionPolicy, FetchIdentity, Scope, explicit_environment, fetch_environment,
+                               posix_limits, wrap_command)
 from task_manifest import FULL_OID, ManifestError, TaskManifest, TaskSelection, WorkflowTask, parse_manifest, parse_markers
 
 if os.name == "nt":
@@ -32,6 +34,10 @@ SIGNATURE_LINES = 15
 _TAIL_BYTES = 256 * 1024
 _MAX_TASKS_BYTES = 1_000_000
 GIT_TIMEOUT_SEC = 120
+_POLL_SEC = 0.2          # how often a running command looks at the abort flag
+_REAP_SEC = 10.0         # how long a killed command is given to be reaped
+_CLEANUP_RETRY_SEC = 3.0  # Windows: files of a just-killed process stay locked for a moment
+_RETRY_CLEANUP = os.name == "nt"
 # Bí mật của chính Supervisor, không cho lọt vào môi trường chạy build/test.
 _SECRET_ENV = ("SUPERVISOR_TOKEN", "LLM_KEY", "NOTIFY_URL", "SUPERVISOR_DECISION_API_KEY",
                "SUPERVISOR_DECISION_REVIEW_TOKEN", "SUPERVISOR_POSTGRES_DSN",
@@ -56,7 +62,8 @@ class VerifyResult:
         codes = {"commit_invalid", "test_command_missing", "command_invalid", "git_resolve_failed",
                  "git_worktree_add_failed", "git_remote_mismatch", "git_branch_invalid",
                  "git_commit_outside_branch", "git_fetch_failed", "tasks_unavailable", "verifier_internal_error",
-                 "build_failed", "test_failed", "build_timeout", "test_timeout"}
+                 "build_failed", "test_failed", "build_timeout", "test_timeout", "isolation_unavailable",
+                 "git_export_failed"}
         return {
             "status": self.status if self.status in {"pass", "fail", "error"} else "error",
             "phase": self.phase if self.phase in phases else None,
@@ -124,6 +131,7 @@ class Verifier:
         timeout_sec: int,
         work_root: Optional[str] = None,
         *, expected_remote: str | None = None, expected_branch: str | None = None,
+        policy: ExecutionPolicy | None = None, fetch_identity: FetchIdentity | None = None,
     ):
         self.repo_path = repo_path
         self.build_cmd = build_cmd
@@ -132,7 +140,10 @@ class Verifier:
         self.work_root = work_root
         self.expected_remote = expected_remote
         self.expected_branch = expected_branch
+        self.policy = policy
+        self.fetch_identity = fetch_identity
         self._lock = threading.Lock()  # mỗi lúc chỉ một lượt verify
+        self._aborted = threading.Event()  # set once: runtime lost ownership, fail closed
 
     def _coverage_git(self, args: list[str], error: str) -> str:
         result = self._git(args)
@@ -219,8 +230,17 @@ class Verifier:
                 return False
         return True
 
+    def abort(self) -> None:
+        """Permanently stop this verifier: kill the running command's process group, refuse new work.
+
+        Used when the managed runtime loses ownership. Safe from any thread; there is no undo.
+        """
+        self._aborted.set()
+
     def verify(self, commit: str) -> VerifyResult:
         """Không bao giờ ném ngoại lệ: mọi lỗi thành VerifyResult(status="error")."""
+        if self._aborted.is_set():
+            return self._error("internal", "verification_aborted")
         with self._lock:
             t0 = time.monotonic()
             try:
@@ -276,16 +296,52 @@ class Verifier:
         finally:
             self._cleanup(parent, wt)
 
+    def _export_tree(self, sha: str, wt: str) -> VerifyResult | None:
+        """Write the commit's files to wt without a `.git` entry. None on success, else the error result.
+
+        Uses a throwaway index outside wt, so the trusted clone's index, HEAD and worktree list are untouched
+        and nothing in wt points back to the clone.
+        """
+        index = os.path.join(os.path.dirname(wt), "export.index")
+        extra = {"GIT_INDEX_FILE": index}
+        try:
+            os.mkdir(wt, 0o700)
+        except OSError:
+            return self._error("git", "git_export_failed")
+        for args in (["read-tree", sha],
+                     ["checkout-index", "--all", "--prefix", wt + os.sep]):
+            step = self._git(args, extra)
+            if step.exit_code != 0 or step.timed_out:
+                return self._error("git", "git_export_failed", run=step)
+        try:
+            os.remove(index)
+        except OSError:
+            pass
+        if os.path.lexists(os.path.join(wt, ".git")):  # Git refuses to track it; fail closed anyway
+            return self._error("git", "git_export_failed")
+        return None
+
     def _run_in_worktree(self, sha: str, wt: str) -> VerifyResult:
-        add = self._git(["worktree", "add", "--detach", wt, sha])
-        if add.exit_code != 0 or add.timed_out:
-            return self._error("git", "git_worktree_add_failed", run=add)
+        if self.policy is not None and self.policy.export_tree:
+            failed = self._export_tree(sha, wt)
+            if failed is not None:
+                return failed
+        else:
+            add = self._git(["worktree", "add", "--detach", wt, sha])
+            if add.exit_code != 0 or add.timed_out:
+                return self._error("git", "git_worktree_add_failed", run=add)
 
         # Snapshot task input before executing repository programs. Their
         # stdout, stderr or file writes cannot become task instructions.
         tasks = self._read_committed_tasks(sha, wt)
 
-        env = {k: v for k, v in os.environ.items() if k not in _SECRET_ENV and not k.startswith("SUPERVISOR_REVIEWER_TOKEN_")}
+        if self.policy is None:  # legacy: inherit the service environment minus known secrets
+            env = {k: v for k, v in os.environ.items() if k not in _SECRET_ENV and not k.startswith("SUPERVISOR_REVIEWER_TOKEN_")}
+        else:
+            scratch = os.path.join(os.path.dirname(wt), "scratch")
+            os.makedirs(scratch, mode=0o700, exist_ok=True)
+            env = explicit_environment(self.policy, scratch)
+            scope = Scope(wt, scratch, os.path.join(os.path.dirname(wt), "root"))
         for phase, cmd in (("build", self.build_cmd), ("test", self.test_cmd)):
             if not cmd:
                 continue
@@ -295,7 +351,17 @@ class Verifier:
                 return self._error("config", "command_invalid")
             if not args:
                 return self._error("config", "command_invalid")
-            run = self._run(args, wt, self.timeout_sec, env)
+            if self.policy is None:
+                run = self._run(args, wt, self.timeout_sec, env)
+            else:
+                wrapped = wrap_command(args, self.policy, scope, env)
+                if wrapped is None:
+                    return self._error("config", "isolation_unavailable", sha)
+                run = self._run(wrapped, wt, self.timeout_sec, env, untrusted=True)
+            if self._aborted.is_set():
+                # An abort wins over any outcome, including a command that finished at the same moment:
+                # never a pass, and not a test failure either (it was refused or killed, not judged).
+                return self._error("internal", "verification_aborted", sha)
             if run.timed_out or run.exit_code != 0:
                 code = f"{phase}_timeout" if run.timed_out else f"{phase}_failed"
                 # Keep the historical repeat signature without disclosing its input.
@@ -347,37 +413,55 @@ class Verifier:
         )
 
     # -- chạy tiến trình
-    def _git(self, args: list[str]) -> _Run:
+    def _git(self, args: list[str], extra_env: dict[str, str] | None = None) -> _Run:
         env = {key: value for key, value in os.environ.items() if key not in _SECRET_ENV and not key.startswith("SUPERVISOR_REVIEWER_TOKEN_")}
         env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
+        if self.fetch_identity is not None and args and args[0] in ("fetch", "ls-remote"):
+            env.update(fetch_environment(self.fetch_identity))  # network commands only
+        if extra_env:
+            env.update(extra_env)
         return self._run(["git", "-C", self.repo_path, *args], None, GIT_TIMEOUT_SEC, env)
 
-    def _run(self, args: list[str], cwd: Optional[str], timeout: float, env: dict) -> _Run:
+    def _run(self, args: list[str], cwd: Optional[str], timeout: float, env: dict, *,
+             untrusted: bool = False) -> _Run:
         """Chạy args (không shell), gộp stdout+stderr vào file tạm, chỉ đọc phần đuôi."""
+        # After abort() only untrusted commands and network fetches are refused; local git
+        # housekeeping (worktree remove/prune) must still run so nothing is left behind.
+        if self._aborted.is_set() and (untrusted or "fetch" in args[:5] or "ls-remote" in args[:5]):
+            return _Run(127, "", False)
         with tempfile.TemporaryFile() as out:
             timed_out = False
+            cgroup = None
             try:
                 if os.name == "nt":
-                    with launch_windows(args, cwd=cwd, env=env, out=out) as proc:
-                        code = proc.wait(timeout=timeout)
+                    code = self._run_windows(args, cwd, env, out, timeout)
                 else:
+                    if untrusted and self.policy is not None and self.policy.uses_cgroup:
+                        cgroup = CgroupRun(self.policy)  # limits exist before the command does; failure = not run
+                    limits = posix_limits(self.policy, timeout, cgroup) if untrusted and self.policy else None
                     with subprocess.Popen(
                         args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                        stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+                        stdout=out, stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=limits,
                     ) as proc:
                         try:
-                            code = proc.wait(timeout=timeout)
+                            code = self._wait(proc, timeout, lambda: self._kill_group(proc))
                         except subprocess.TimeoutExpired:
-                            try:
-                                os.killpg(proc.pid, signal.SIGKILL)
-                            except ProcessLookupError:
-                                pass
+                            self._kill_group(proc)
                             raise
+                        finally:
+                            if untrusted and self.policy is not None:
+                                # Descendants must not outlive the command, even after a normal exit.
+                                self._kill_group(proc)
             except OSError:
                 return _Run(127, "", False)
             except subprocess.TimeoutExpired:
                 timed_out = True
                 code = None
+            except subprocess.SubprocessError:  # the child could not apply its limits (e.g. join the cgroup)
+                return _Run(127, "", False)
+            finally:
+                if cgroup is not None and not cgroup.close():
+                    _diagnostic(logging.WARNING, "cgroup_remove_failed", "internal")
             size = out.seek(0, os.SEEK_END)
             out.seek(max(0, size - _TAIL_BYTES))
             text = out.read().decode("utf-8", errors="replace")
@@ -385,10 +469,47 @@ class Verifier:
                 text = text.split("\n", 1)[-1]  # bỏ dòng đầu có thể bị cắt dở
             return _Run(code, text, timed_out, size > _TAIL_BYTES)
 
+    def _run_windows(self, args: list[str], cwd: Optional[str], env: dict, out, timeout: float) -> int:
+        """Run args inside a kill-on-close Job Object; abort() and the timeout end the whole process tree."""
+        with launch_windows(args, cwd=cwd, env=env, out=out) as proc:
+            # Leaving the block (normally, on timeout or on abort) closes the job, which kills any leftover.
+            return self._wait(proc, timeout, proc.kill_tree)
+
+    @staticmethod
+    def _kill_group(proc: subprocess.Popen) -> None:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def _wait(self, proc, timeout: float, kill) -> int:
+        """proc.wait(timeout) that also ends early after abort(): `kill` must end the whole process tree.
+
+        Same on every platform. The abort flag is looked at every _POLL_SEC, so a running command stops within
+        about that long plus the time to kill it. Completion and abort race: if the process has already exited
+        when the flag is seen, `kill` only sweeps leftovers and the real exit code is returned; the caller then
+        discards the result because the verifier is aborted (see _run_in_worktree). The timeout is unchanged.
+        """
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(proc.args, timeout)
+            try:
+                return proc.wait(timeout=min(_POLL_SEC, remaining))
+            except subprocess.TimeoutExpired:
+                if self._aborted.is_set():
+                    kill()
+                    try:
+                        return proc.wait(timeout=_REAP_SEC)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()  # the leader itself did not go; this is bounded too
+                        return proc.wait(timeout=_REAP_SEC)
+
     # -- dọn dẹp (luôn chạy, không ném lỗi)
     def _cleanup(self, parent: str, wt: str) -> None:
         try:
-            if os.path.lexists(wt):
+            if os.path.lexists(wt) and not (self.policy is not None and self.policy.export_tree):
                 result = self._git(["worktree", "remove", "--force", wt])
                 if result.exit_code != 0 or result.timed_out:
                     _diagnostic(logging.WARNING, "worktree_remove_failed", "git",
@@ -404,6 +525,12 @@ class Verifier:
                     except OSError:
                         pass
             shutil.rmtree(parent, ignore_errors=True)
+        if os.path.exists(parent) and _RETRY_CLEANUP:
+            # A process killed a moment ago may still hold files; wait for the handles to go, bounded.
+            end = time.monotonic() + _CLEANUP_RETRY_SEC
+            while os.path.exists(parent) and time.monotonic() < end:
+                time.sleep(0.1)
+                shutil.rmtree(parent, ignore_errors=True)
         try:
             result = self._git(["worktree", "prune"])
             if result.exit_code != 0 or result.timed_out:

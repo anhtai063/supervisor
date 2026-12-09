@@ -4,7 +4,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from types import MappingProxyType
 from uuid import UUID, uuid4
@@ -16,6 +18,9 @@ from project_routing import ProjectWorkflow
 from task_manifest import FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection
 from verifier import Verifier
 
+log = logging.getLogger("supervisor.managed")
+_LOST = "managed runtime lost ownership"
+
 
 @dataclass(frozen=True, slots=True)
 class WorkflowExecution:
@@ -23,15 +28,28 @@ class WorkflowExecution:
     manifest: TaskManifest | None
     budget_limit: int
     review_timeout: float
+    max_rounds: int = 10
+    max_same_error: int = 3
 
 
 class ManagedWorkflowOperations:
-    def __init__(self, store: ManagedReportStorage, executions: dict[tuple[UUID, UUID], WorkflowExecution]):
+    def __init__(self, store: ManagedReportStorage, executions: dict[tuple[UUID, UUID], WorkflowExecution],
+                 *, lock_check_sec: float = 2.0, cleanup_sec: float = 10.0):
         self._store = store
         self._executions = MappingProxyType(dict(executions))
         self._owner = uuid4()
         self._running: set[asyncio.Task] = set()
         self._authority = None
+        self._lock_check_sec = lock_check_sec
+        self._monitor: asyncio.Task | None = None
+        self._lost = False
+        self._cleanup_sec = cleanup_sec
+        self._exit_handler: Callable[[], None] | None = None
+        self._exit_task: asyncio.Task | None = None
+
+    def set_exit_handler(self, handler: Callable[[], None] | None) -> None:
+        """Called once, after bounded cleanup, when ownership is lost (D2-c). The host terminates the process."""
+        self._exit_handler = handler
 
     async def reconcile_startup(self) -> None:
         self._authority = await asyncio.to_thread(self._store.acquire_runtime_owner)
@@ -41,8 +59,47 @@ class ManagedWorkflowOperations:
             self._authority.close()
             self._authority = None
             raise
+        self._monitor = asyncio.create_task(self._watch_ownership(self._authority))
+
+    async def _watch_ownership(self, authority) -> None:
+        """Detect loss of the lock session. The advisory lock lives exactly as long as that connection."""
+        while True:
+            await asyncio.sleep(self._lock_check_sec)
+            try:
+                await asyncio.to_thread(authority.execute, "SELECT 1")
+            except Exception:  # noqa: BLE001 - any failure of the lock session means ownership is gone
+                self._lose_ownership()
+                return
+
+    def _lose_ownership(self) -> None:
+        """Fail closed: refuse new reports and kill in-flight verifications. There is no recovery in-process."""
+        if self._lost:
+            return
+        self._lost = True
+        log.error("managed_runtime_ownership_lost")  # fixed words: no DSN, path or exception text
+        for execution in self._executions.values():
+            execution.verifier.abort()
+        self._exit_task = asyncio.create_task(self._exit_after_cleanup())
+
+    async def _exit_after_cleanup(self) -> None:
+        """Bounded cleanup, then ask the host to terminate. In-flight work already sees `_lost`."""
+        pending = tuple(self._running)
+        if pending:
+            _, unfinished = await asyncio.wait(pending, timeout=self._cleanup_sec)
+            if unfinished:
+                log.error("managed_runtime_cleanup_incomplete")  # fixed words only
+        handler = self._exit_handler
+        if handler is not None:
+            try:
+                handler()
+            except Exception:  # noqa: BLE001 - the host must still be able to stop
+                log.error("managed_runtime_exit_handler_failed")
 
     async def drain(self) -> None:
+        if self._monitor is not None:
+            self._monitor.cancel()
+            await asyncio.gather(self._monitor, return_exceptions=True)
+            self._monitor = None
         try:
             await asyncio.gather(*tuple(self._running), return_exceptions=True)
         finally:
@@ -56,6 +113,8 @@ class ManagedWorkflowOperations:
         execution = self._executions.get(scope)
         if execution is None:
             raise ValueError("workflow execution is unavailable")
+        if self._lost:
+            raise RuntimeError(_LOST)
         if not FULL_OID.fullmatch(commit):
             raise ValueError("managed reports require a full commit SHA")
         if (task_id is None) != (manifest_revision is None):
@@ -68,7 +127,8 @@ class ManagedWorkflowOperations:
             return json.dumps(record.response)
         claim = await asyncio.to_thread(self._store.claim, *scope, request_id, self._owner)
         if claim is None:
-            record = await asyncio.to_thread(self._store.status, *scope, request_id)
+            record = (await asyncio.to_thread(self._store.reject_for_stop, *scope, request_id)
+                      or await asyncio.to_thread(self._store.status, *scope, request_id))
             if record.state == "finalized":
                 return json.dumps(record.response)
             return await self.get_report_status(context, request_id)
@@ -85,6 +145,11 @@ class ManagedWorkflowOperations:
     async def _run(self, context, execution, claim, commit, summary, selection) -> str:
         try:
             return await self._process(context, execution, claim, commit, summary, selection)
+        except ManifestError:
+            if self._lost:
+                raise RuntimeError(_LOST) from None
+            await asyncio.to_thread(self._store.interrupt, claim)
+            raise
         except (Exception, asyncio.CancelledError):
             await asyncio.to_thread(self._store.interrupt, claim)
             raise
@@ -96,7 +161,10 @@ class ManagedWorkflowOperations:
         client_blocked = "Client reported a blocker." if summary.strip().startswith("BLOCKED:") else None
         result = None
         completed = None
-        if not stop and not client_blocked:
+        # Hard-rule order is unchanged (STOP, client blocker, round limit). The round limit is
+        # decided from the durable counter before any verification, evidence or LLM spend.
+        if rules.needs_verification(stop=stop, round_no=claim.round_no, max_rounds=execution.max_rounds,
+                                    blocked_reason=client_blocked):
             if selection is not None:
                 if execution.manifest is None:
                     raise ManifestError("workflow has no approved task manifest")
@@ -104,10 +172,15 @@ class ManagedWorkflowOperations:
                     verifier.validate_task_commit, execution.manifest, selection, commit,
                 )
             result = await asyncio.to_thread(verifier.verify, commit)
+            if self._lost:
+                raise RuntimeError(_LOST)  # result of an aborted or unowned run is never used
         decision = rules.decide(
-            stop=stop, round_no=1, max_rounds=1, max_same_error=3, result=result,
-            prev_signature=None, prev_same_count=0, blocked_reason=client_blocked,
+            stop=stop, round_no=claim.round_no, max_rounds=execution.max_rounds,
+            max_same_error=execution.max_same_error, result=result,
+            prev_signature=claim.prev_signature, prev_same_count=claim.prev_same_count,
+            blocked_reason=client_blocked,
         )
+        streak = (decision.last_signature, decision.same_count)
         manifest = execution.manifest
         profile = verifier.coverage_profile()
         evidence = None
@@ -163,14 +236,18 @@ class ManagedWorkflowOperations:
             )
             if reserved:
                 end = time.monotonic() + execution.review_timeout
-                while time.monotonic() < end and await asyncio.to_thread(self._store.claim_is_active, claim):
+                while (time.monotonic() < end and not self._lost
+                       and await asyncio.to_thread(self._store.claim_is_active, claim)):
                     action = await asyncio.to_thread(self._store.review_action, claim)
                     if action is not None:
                         decision = rules.apply_delegation(decision, action) or decision
                         break
                     await asyncio.sleep(0.1)
+                if self._lost:
+                    raise RuntimeError(_LOST)  # reviewer wait is cancelled; the reservation already made stays charged
         response = {key: getattr(decision, key) for key in ("verdict", "assessment", "next_instruction")}
-        if not await asyncio.to_thread(self._store.finalize, claim, response, evidence=evidence):
+        if not await asyncio.to_thread(self._store.finalize, claim, response, evidence=evidence,
+                                          signature=streak[0], same_count=streak[1]):
             raise RuntimeError("report finalization could not be confirmed")
         record = await asyncio.to_thread(
             self._store.status, claim.project_id, claim.workflow_id, claim.request_id,
@@ -185,11 +262,15 @@ class ManagedWorkflowOperations:
                            "stop_active": stop, "result": record.response if record else None})
 
     async def list_pending_decisions(self, context: ProjectWorkflow) -> str:
+        if self._lost:
+            raise RuntimeError(_LOST)
         rows = await asyncio.to_thread(self._store.pending_reviews, context.project.id, context.workflow_id)
         return json.dumps(rows)
 
     async def submit_review(self, context: ProjectWorkflow, decision_id: str, submission_id: str,
                             context_digest: str, action: str) -> str:
+        if self._lost:
+            raise RuntimeError(_LOST)
         accepted = await asyncio.to_thread(
             self._store.submit_review, context.project.id, context.workflow_id, decision_id, context_digest,
             {"submission_id": submission_id, "action": action},

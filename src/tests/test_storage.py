@@ -766,6 +766,12 @@ async def test_verifier_diagnostics_exclude_git_output_and_chained_exceptions(tm
             if failure == "exception":
                 raised()
             return _Run(128, f"{output_secret} {repo_url}", False)
+        if failure == "cleanup":
+            if command == "rev-parse":
+                return _Run(0, "a" * 40, False)
+            assert command == "worktree" and args[4] == "add"
+            Path(args[-2]).mkdir()
+            return _Run(128, output_secret, False)
         assert command == "rev-parse"
         return _Run(1, "", False)
 
@@ -773,7 +779,8 @@ async def test_verifier_diagnostics_exclude_git_output_and_chained_exceptions(tm
     engine = Engine(cfg, verifier)
     live = json.loads(await engine.report_and_wait("report", "a" * 40))
     assert live["verdict"] == "continue"
-    code = "verifier_internal_error" if failure == "exception" else "git_resolve_failed"
+    code = {"exception": "verifier_internal_error", "fetch": "git_resolve_failed",
+            "cleanup": "git_worktree_add_failed"}[failure]
     assert f"code={code}" in live["next_instruction"]
     exported = tmp_path / "history.export.jsonl"
     export_history(tmp_path, exported)
