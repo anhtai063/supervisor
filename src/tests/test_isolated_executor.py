@@ -196,6 +196,40 @@ open(os.path.join(os.environ["HOME"], "scratch-ok"), "w").write("ok")
 
 
 @scoped
+def test_offline_scoped_command_can_only_read_approved_dependency_paths(tmp_path):
+    approved = tmp_path / "approved"
+    approved.mkdir()
+    dependency = approved / "fixture.txt"
+    dependency.write_text("preinstalled")
+    lockfile = tmp_path / "approved.lock"
+    lockfile.write_text("pinned")
+    foreign = tmp_path / "foreign.txt"
+    foreign.write_text("other project")
+    sb = Sandbox(tmp_path / "project")
+    script = f"""
+from pathlib import Path
+import errno
+
+for path, expected in ((Path({str(dependency)!r}), "preinstalled"), (Path({str(lockfile)!r}), "pinned")):
+    assert path.read_text() == expected
+    try:
+        path.write_text("changed")
+    except OSError as exc:
+        assert exc.errno == errno.EROFS
+    else:
+        raise AssertionError("approved input is writable")
+assert not Path({str(foreign)!r}).exists()
+assert Path("/proc/net/route").read_text().splitlines()[1:] == []
+"""
+    policy = _scoped_policy(network="none", readonly_paths=(str(approved), str(lockfile)))
+    v, sha = verifier(sb, script, policy)
+    result = v.verify(sha)
+    assert result.status == "pass", result
+    assert dependency.read_text() == "preinstalled"
+    assert lockfile.read_text() == "pinned"
+
+
+@scoped
 def test_scoped_command_gets_no_capabilities_and_cannot_change_mounts(tmp_path):
     sb = Sandbox(tmp_path)
     script = '''
@@ -219,12 +253,15 @@ def test_scoped_failures_are_reported_as_test_failures_and_cleanup_leaves_nothin
     assert not [p for p in os.listdir(tempfile.gettempdir()) if p.startswith("supervisor-wt-")]
 
 
-def test_scope_requested_but_unavailable_fails_closed_or_degrades_as_configured(tmp_path, monkeypatch):
+@pytest.mark.parametrize("network", ["allow", "none"])
+def test_required_scope_fails_closed_when_mount_namespaces_are_unavailable(tmp_path, monkeypatch, network):
     import isolated_executor
     monkeypatch.setattr(isolated_executor, "scoping_available", lambda: False)
+    monkeypatch.setattr(isolated_executor, "network_isolation_available", lambda: True)
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
-    v, sha = verifier(sb, f"open({str(ran)!r}, 'w').write('x')\n", ExecutionPolicy(scope_filesystem=True, require_namespaces=True))
+    policy = ExecutionPolicy(scope_filesystem=True, require_namespaces=True, network=network)
+    v, sha = verifier(sb, f"open({str(ran)!r}, 'w').write('x')\n", policy)
     result = v.verify(sha)
     assert result.diagnostic()["code"] == "isolation_unavailable" and not ran.exists()
 

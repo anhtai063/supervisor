@@ -9,13 +9,21 @@ from uuid import UUID, uuid4
 import pytest
 
 from config import Config
+from isolated_executor import network_isolation_available, scoping_available
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command
 from tests.test_ping import mcp_session
 
 
-@pytest.mark.parametrize("stop_during", [None, "verification", "review"], ids=["normal", "stop-verifier", "stop-reviewer"])
-async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkeypatch, stop_during):
+@pytest.mark.parametrize("stop_during, strict_isolation", [
+    pytest.param(None, False, id="normal"),
+    pytest.param("verification", False, id="stop-verifier"),
+    pytest.param("review", False, id="stop-reviewer"),
+    pytest.param(None, True, id="isolated-advisory"),
+])
+async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkeypatch, stop_during, strict_isolation):
+    if strict_isolation and not (scoping_available() and network_isolation_available()):
+        pytest.skip("Linux mount and network namespaces are required")
     dsn = os.environ.get("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
@@ -47,6 +55,15 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
             f"assert os.environ[{allowed!r}] == {label!r}\n"
             f"assert {foreign!r} not in os.environ\n"
         )
+        isolation = {"env_allow": [allowed]}
+        if strict_isolation:
+            isolation.update(scope_filesystem=True, require_namespaces=True, export_tree=True, network="none")
+            other_label = "second" if label == "first" else "first"
+            verify_script += (
+                "assert not Path('.git').exists()\n"
+                f"assert not Path({str(tmp_path / other_label)!r}).exists()\n"
+                "assert Path('/proc/net/route').read_text().splitlines()[1:] == []\n"
+            )
         build_script = verify_script
         if label == "first" and stop_during == "verification":
             build_script += (
@@ -67,7 +84,7 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
                          "repo_path": sandbox.repo, "build_cmd": command(sys.executable, f"build_{label}.py"),
                          "test_cmd": command(sys.executable, f"test_{label}.py"),
                          "test_timeout_sec": 20, "budget_limit": 1, "review_timeout": 30,
-                         "isolation": {"env_allow": [allowed]},
+                         "isolation": isolation,
                          "manifest_path": str(manifest_file)})
         key = f"SUPERVISOR_REVIEWER_TOKEN_{label.upper()}"
         env[key] = registry.issue_reviewer_token(project)
@@ -112,11 +129,30 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
 
         async with asyncio.timeout(45):
             completed = asyncio.gather(*(report(*entry) for entry in inputs))
-            proc = await asyncio.create_subprocess_exec(
-                sys.executable, str(entry), "--mcp-url", base + "/v2/mcp",
-                "--bindings", str(config_file), "--poll-interval", "0.15", env=env,
-            )
+            proc = None
             try:
+                if strict_isolation:
+                    async with mcp_session(base + "/v2", token=env[bindings[0]["token_env"]]) as reviewer:
+                        scope = {"workflow_id": profiles[0]["workflow_id"]}
+                        async with asyncio.timeout(15):
+                            while True:
+                                listed = await reviewer.call_tool("list_pending_decisions", scope)
+                                assert not listed.isError
+                                pending = json.loads(listed.content[0].text)
+                                if pending:
+                                    break
+                                await asyncio.sleep(0.05)
+                        decision = pending[0]
+                        denied = await reviewer.call_tool("submit_review", {
+                            **scope, "decision_id": decision["decision_id"],
+                            "context_digest": decision["context_digest"],
+                            "submission_id": "attempted-done", "action": "done",
+                        })
+                        assert denied.isError
+                proc = await asyncio.create_subprocess_exec(
+                    sys.executable, str(entry), "--mcp-url", base + "/v2/mcp",
+                    "--bindings", str(config_file), "--poll-interval", "0.15", env=env,
+                )
                 if stop_during:
                     async with asyncio.timeout(18):
                         while not started.exists():
@@ -130,12 +166,14 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
                     finally:
                         release.touch()
                 answers = await completed
+                assert answers[1]["verdict"] == "continue"
                 assert "Review the architecture" in answers[1]["next_instruction"]
                 if stop_during:
                     assert answers[0]["verdict"] == "blocked"
                     assert "STOP" in answers[0]["assessment"]
                     assert await asyncio.to_thread(store.set_stop, first_project, first_workflow, False)
                 else:
+                    assert answers[0]["verdict"] == "continue"
                     assert "Review the architecture" in answers[0]["next_instruction"]
                 assert await asyncio.gather(*(report(*entry) for entry in inputs)) == answers
                 async with mcp_session(base + "/v2", token=inputs[0][0]) as agent:
@@ -147,9 +185,10 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
                 if not completed.done():
                     completed.cancel()
                     await asyncio.gather(completed, return_exceptions=True)
-                if proc.returncode is None:
-                    proc.terminate()
-                await proc.wait()
+                if proc is not None:
+                    if proc.returncode is None:
+                        proc.terminate()
+                    await proc.wait()
     with psycopg.connect(dsn) as db:
         for (profile, (_, payload)) in zip(profiles, inputs, strict=True):
             project, workflow = profile["project_id"], profile["workflow_id"]

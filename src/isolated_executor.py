@@ -190,14 +190,17 @@ _SCOPE_SCRIPT = r"""
 set -e
 R=$1; W=$2; S=$3; N=$4; shift 4
 mkdir -p "$R"; mount -t tmpfs tmpfs "$R"
-ro() { mkdir -p "$R$1"; mount --rbind "$1" "$R$1"; mount -o remount,bind,ro "$R$1" 2>/dev/null || mount -o remount,rbind,ro "$R$1"; }
-roitem() { if [ -d "$1" ]; then ro "$1"; else mkdir -p "$R$(dirname "$1")"; touch "$R$1"; mount --bind "$1" "$R$1"; mount -o remount,bind,ro "$R$1" 2>/dev/null || true; fi; }
+roitem() {
+  if [ -d "$1" ]; then mkdir -p "$R$1"; else mkdir -p "$R$(dirname "$1")"; touch "$R$1"; fi
+  mount --bind "$1" "$R$1"
+  mount -o remount,bind,ro "$R$1"
+}
 mkdir -p "$R/proc" "$R/dev" "$R/tmp"; mount -t proc proc "$R/proc"; mount -t tmpfs tmpfs "$R/tmp"
 for n in null zero urandom random full; do touch "$R/dev/$n"; mount --bind "/dev/$n" "$R/dev/$n"; done
 for d in %(system)s; do
-  if [ -L "/$d" ]; then ln -s "$(readlink "/$d")" "$R/$d"; elif [ -d "/$d" ]; then ro "/$d"; fi
+  if [ -L "/$d" ]; then ln -s "$(readlink "/$d")" "$R/$d"; elif [ -d "/$d" ]; then roitem "/$d"; fi
 done
-mkdir -p "$R/etc"; for f in %(etc)s; do [ -e "/etc/$f" ] && roitem "/etc/$f" || true; done
+mkdir -p "$R/etc"; for f in %(etc)s; do if [ -e "/etc/$f" ]; then roitem "/etc/$f"; fi; done
 i=0; while [ "$i" -lt "$N" ]; do roitem "$1"; shift; i=$((i+1)); done
 shift
 mkdir -p "$R$W" "$R$S"; mount --bind "$W" "$R$W"; mount --bind "$S" "$R$S"
@@ -228,8 +231,12 @@ def _interpreter_paths(args: list[str], env: dict[str, str]) -> list[str]:
 def _scope_prefix(scope: Scope, extra: list[str], net: bool = False) -> list[str]:
     unique = list(dict.fromkeys(p for p in extra if p and not any(p == d or p.startswith(d + "/")
                                                                  for d in ("/usr", "/bin", "/sbin", "/lib", "/lib64"))))
-    return (_prefix(net)[:-1] + ["--mount", "--", "sh", "-c", _SCOPE_SCRIPT, "sh", scope.root, scope.workdir,
-                                       scope.scratch, str(len(unique)), *unique, "--"])
+    prefix = _prefix(net)[:-1]
+    # mount needs UID 0 in the new user namespace. This maps back to the
+    # service UID outside it, and the launcher drops capabilities before exec.
+    prefix[prefix.index("--map-current-user")] = "--map-root-user"
+    return prefix + ["--mount", "--", "sh", "-c", _SCOPE_SCRIPT, "sh", scope.root, scope.workdir,
+                     scope.scratch, str(len(unique)), *unique, "--"]
 
 
 @lru_cache(maxsize=1)
@@ -266,7 +273,9 @@ def wrap_command(args: list[str], policy: ExecutionPolicy, scope: Scope | None =
     if wanted_scope and scoping_available():
         extra = [*policy.readonly_paths, *_interpreter_paths(args, env or {})]
         return _scope_prefix(scope, extra, net) + args
-    if net or (namespaces_available() and not (wanted_scope and policy.require_namespaces)):
+    if wanted_scope and policy.require_namespaces:
+        return None
+    if net or namespaces_available():
         return _prefix(net) + args
     return None if policy.require_namespaces else args
 

@@ -40,6 +40,33 @@ def test_short_hash_accepted(sb):
     assert make_verifier(sb).verify(sha[:8]).status == "pass"
 
 
+def test_managed_verifier_only_executes_commits_on_its_approved_remote_and_branch(sb, tmp_path):
+    approved_sha = sb.commit({})
+    git(sb.dev, "checkout", "-qb", "unapproved")
+    git(sb.dev, "commit", "-q", "--allow-empty", "-m", "unapproved branch")
+    git(sb.dev, "push", "-q", "origin", "unapproved")
+    git(sb.repo, "fetch", "-q", "origin")
+    unapproved_sha = git(sb.repo, "rev-parse", "origin/unapproved")
+    cfg = sb.config()
+    verifier = Verifier(cfg.repo_path, cfg.build_cmd, cfg.test_cmd, cfg.test_timeout_sec,
+                        work_root=sb.work_root, expected_remote=sb.origin, expected_branch="main")
+
+    assert verifier.verify(unapproved_sha).diagnostic()["code"] == "git_commit_outside_branch"
+    assert verifier.verify(approved_sha[:8]).diagnostic()["code"] == "commit_invalid"
+    assert not os.path.exists(sb.marker)
+
+    other = Sandbox(tmp_path / "other")
+    git(sb.repo, "remote", "set-url", "origin", other.origin)
+    assert verifier.verify(approved_sha).diagnostic()["code"] == "git_remote_mismatch"
+    assert not os.path.exists(sb.marker)
+
+    git(sb.repo, "remote", "set-url", "origin", sb.origin)
+    result = verifier.verify(approved_sha)
+    assert result.status == "pass" and result.resolved_commit == approved_sha
+    assert os.path.exists(sb.marker)
+    assert_clean(sb)
+
+
 def test_test_fail_reports_exit_code_and_tail(sb):
     sha = sb.commit({"FAIL": "boom here"})
     r = make_verifier(sb).verify(sha)
