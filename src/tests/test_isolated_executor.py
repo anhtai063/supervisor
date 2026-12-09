@@ -292,6 +292,16 @@ def test_default_policy_still_uses_a_git_worktree(tmp_path):
     assert v.verify(sha).status == "pass"
 
 
+def test_exported_tree_can_be_built_from_a_bare_clone(tmp_path):
+    sb = Sandbox(tmp_path)
+    sha = sb.commit({"qa.py": "from pathlib import Path\nassert not Path('.git').exists()\n"})
+    verifier = Verifier(sb.origin, "", command(sys.executable, "qa.py"), 20,
+                        work_root=sb.work_root, policy=ExecutionPolicy(export_tree=True))
+    result = verifier.verify(sha)
+    assert (result.status, result.resolved_commit) == ("pass", sha)
+    assert os.listdir(sb.work_root) == []
+
+
 def test_exported_tree_has_the_commit_files_and_no_git_entry(tmp_path):
     sb = Sandbox(tmp_path)
     script = """

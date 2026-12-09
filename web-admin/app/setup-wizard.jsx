@@ -2,6 +2,7 @@
 
 import {useCallback, useEffect, useState} from 'react';
 import EnvironmentProfile from './environment-profile';
+import ProjectActivation from './project-activation';
 
 const status = {
   pending: 'Ready', locked: 'Locked', queued: 'Queued', running: 'Running',
@@ -11,7 +12,8 @@ const status = {
 function JobEvidence({evidence}) {
   if (!evidence) return null;
   if (evidence.error) return <span> · {evidence.error.replaceAll('_', ' ')}</span>;
-  if (evidence.commit) return <span> · Commit <code>{evidence.commit}</code></span>;
+  if (evidence.commit) return <span> · Commit <code>{evidence.commit}</code>
+    {evidence.manifest_digest && <> · Manifest revision {evidence.manifest_revision} verified</>}</span>;
   if (evidence.tools) return <ul className="ml-4">
     {evidence.tools.map(tool => <li key={tool.name}>{tool.name} {tool.version} · {
       {host: 'Reused host tool', cache: 'Reused cached tool', installed: 'Installed'}[tool.source]
@@ -23,7 +25,7 @@ function JobEvidence({evidence}) {
   return <span> · Detected files: {detected.length ? detected.join(', ') : 'none'}. Commands unverified.</span>;
 }
 
-export default function SetupWizard({project, admin, call}) {
+export default function SetupWizard({project, admin, call, credentials, workflows}) {
   const base = 'projects/' + project.id;
   const [steps, setSteps] = useState([]);
   const [jobs, setJobs] = useState([]);
@@ -69,7 +71,7 @@ export default function SetupWizard({project, admin, call}) {
     <ol className="list-decimal space-y-1 pl-5">
       {steps.map(step => <li key={step.step}>
         {step.name} · {status[step.state]}
-        {admin && [2, 3, 4].includes(step.step) && ['pending', 'failed'].includes(step.state) &&
+        {admin && [2, 3, 4, 6].includes(step.step) && ['pending', 'failed'].includes(step.state) &&
           <button className="ml-2" disabled={busy || active || (step.step === 4 && !profileSaved)}
             onClick={() => run(() => call(base + '/jobs', {step: step.step}))}>
             {step.state === 'failed' ? 'Retry ' : 'Run '}{step.name}
@@ -84,6 +86,9 @@ export default function SetupWizard({project, admin, call}) {
           <EnvironmentProfile base={base} admin={admin} busy={busy || active} call={call} run={run} onSaved={setProfileSaved} />}
       </li>)}
     </ol>
+    {admin && steps.slice(0, 4).length === 4 && steps.slice(0, 4).every(step => step.state === 'passed') &&
+      <ProjectActivation base={base} steps={steps} jobs={jobs} call={call} refresh={refresh}
+        busy={busy || active} credentials={credentials} workflows={workflows} />}
     <button disabled={busy} onClick={() => run()}>Refresh setup</button>
     <h4 className="font-medium">Job history</h4>
     <ul className="space-y-1">

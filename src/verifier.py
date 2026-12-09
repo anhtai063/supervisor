@@ -132,6 +132,7 @@ class Verifier:
         work_root: Optional[str] = None,
         *, expected_remote: str | None = None, expected_branch: str | None = None,
         policy: ExecutionPolicy | None = None, fetch_identity: FetchIdentity | None = None,
+        portal_fetch_env=None, tool_paths: tuple[str, ...] = (), profile_key: str | None = None, cancelled=None,
     ):
         self.repo_path = repo_path
         self.build_cmd = build_cmd
@@ -142,6 +143,10 @@ class Verifier:
         self.expected_branch = expected_branch
         self.policy = policy
         self.fetch_identity = fetch_identity
+        self.portal_fetch_env = portal_fetch_env
+        self.tool_paths = tool_paths
+        self.profile_key = profile_key
+        self.cancelled = cancelled
         self._lock = threading.Lock()  # mỗi lúc chỉ một lượt verify
         self._aborted = threading.Event()  # set once: runtime lost ownership, fail closed
 
@@ -208,6 +213,8 @@ class Verifier:
         settings = ["direct-marker-v1", self.build_cmd, self.test_cmd, self.timeout_sec]
         if self.expected_remote is not None or self.expected_branch is not None:
             settings.extend([self.expected_remote, self.expected_branch])
+        if self.profile_key is not None:
+            settings.append(self.profile_key)
         return hashlib.sha256(json.dumps(settings, separators=(",", ":")).encode()).hexdigest()
 
     def marker_on_lineage(self, commit: str, candidate: str, marker: tuple[str, int]) -> bool:
@@ -303,7 +310,7 @@ class Verifier:
         and nothing in wt points back to the clone.
         """
         index = os.path.join(os.path.dirname(wt), "export.index")
-        extra = {"GIT_INDEX_FILE": index}
+        extra = {"GIT_INDEX_FILE": index, "GIT_WORK_TREE": wt}
         try:
             os.mkdir(wt, 0o700)
         except OSError:
@@ -341,6 +348,8 @@ class Verifier:
             scratch = os.path.join(os.path.dirname(wt), "scratch")
             os.makedirs(scratch, mode=0o700, exist_ok=True)
             env = explicit_environment(self.policy, scratch)
+            if self.tool_paths:
+                env["PATH"] = os.pathsep.join((*self.tool_paths, env.get("PATH", os.defpath)))
             scope = Scope(wt, scratch, os.path.join(os.path.dirname(wt), "root"))
         for phase, cmd in (("build", self.build_cmd), ("test", self.test_cmd)):
             if not cmd:
@@ -416,6 +425,19 @@ class Verifier:
     def _git(self, args: list[str], extra_env: dict[str, str] | None = None) -> _Run:
         env = {key: value for key, value in os.environ.items() if key not in _SECRET_ENV and not key.startswith("SUPERVISOR_REVIEWER_TOKEN_")}
         env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
+        if self.portal_fetch_env is not None:
+            names = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LANG"}
+            env = {key: value for key, value in env.items() if key.upper() in names}
+            env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1", GIT_CONFIG_NOSYSTEM="1",
+                       GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="https")
+            auth = self.portal_fetch_env() if args and args[0] in ("fetch", "ls-remote") else {}
+            index = int(auth.get("GIT_CONFIG_COUNT", "0"))
+            env.update(auth)
+            env.update({"GIT_CONFIG_COUNT": str(index + 2),
+                        f"GIT_CONFIG_KEY_{index}": "http.followRedirects",
+                        f"GIT_CONFIG_VALUE_{index}": "false",
+                        f"GIT_CONFIG_KEY_{index+1}": "credential.helper",
+                        f"GIT_CONFIG_VALUE_{index+1}": ""})
         if self.fetch_identity is not None and args and args[0] in ("fetch", "ls-remote"):
             env.update(fetch_environment(self.fetch_identity))  # network commands only
         if extra_env:
@@ -498,6 +520,8 @@ class Verifier:
             try:
                 return proc.wait(timeout=min(_POLL_SEC, remaining))
             except subprocess.TimeoutExpired:
+                if self.cancelled is not None and self.cancelled():
+                    self.abort()
                 if self._aborted.is_set():
                     kill()
                     try:

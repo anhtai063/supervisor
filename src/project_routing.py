@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+import json
 from typing import Protocol
 from uuid import UUID
 
@@ -30,9 +31,10 @@ class WorkflowOperations(Protocol):
 
 
 class ProjectRouter:
-    def __init__(self, registry: ProjectRegistry, operations: WorkflowOperations):
+    def __init__(self, registry: ProjectRegistry, operations: WorkflowOperations, portal=None):
         self._registry = registry
         self._operations = operations
+        self.portal = portal
 
     async def reconcile_startup(self) -> None:
         hook = getattr(self._operations, "reconcile_startup", None)
@@ -75,9 +77,25 @@ class ProjectRouter:
 
     async def list_pending_decisions(self, principal: ManagedPrincipal, workflow_id: UUID) -> str:
         context = await self._resolve(principal, workflow_id, "reviewer")
+        if self.portal is not None:
+            # Check runtime ownership before attempting a separate portal proof lookup.
+            existing = json.loads(await self._operations.list_pending_decisions(context))
+            return json.dumps(existing + await asyncio.to_thread(self.portal.pending, context, principal))
         return await self._operations.list_pending_decisions(context)
 
     async def submit_review(self, principal: ManagedPrincipal, workflow_id: UUID, decision_id: str,
                             submission_id: str, context_digest: str, action: str) -> str:
         context = await self._resolve(principal, workflow_id, "reviewer")
+        if self.portal is not None:
+            await self._operations.list_pending_decisions(context)
+            if await asyncio.to_thread(self.portal.submit, context, principal, decision_id, submission_id,
+                                       context_digest, action):
+                return json.dumps({"decision_id": decision_id, "status": "accepted"})
         return await self._operations.submit_review(context, decision_id, submission_id, context_digest, action)
+
+    async def prove_activation(self, principal: ManagedPrincipal, workflow_id: UUID) -> str:
+        context = await self._resolve(principal, workflow_id, "agent")
+        if self.portal is None:
+            raise ValueError("portal activation is unavailable")
+        await self._operations.list_pending_decisions(context)
+        return json.dumps(await asyncio.to_thread(self.portal.prove, context, principal))

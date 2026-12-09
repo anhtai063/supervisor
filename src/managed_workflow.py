@@ -34,11 +34,13 @@ class WorkflowExecution:
 
 class ManagedWorkflowOperations:
     def __init__(self, store: ManagedReportStorage, executions: dict[tuple[UUID, UUID], WorkflowExecution],
-                 *, lock_check_sec: float = 2.0, cleanup_sec: float = 10.0):
+                 *, lock_check_sec: float = 2.0, cleanup_sec: float = 10.0, resolve_execution=None):
         self._store = store
         self._executions = MappingProxyType(dict(executions))
         self._owner = uuid4()
         self._running: set[asyncio.Task] = set()
+        self._running_verifiers: dict[asyncio.Task, Verifier] = {}
+        self._resolve_execution = resolve_execution
         self._authority = None
         self._lock_check_sec = lock_check_sec
         self._monitor: asyncio.Task | None = None
@@ -79,6 +81,8 @@ class ManagedWorkflowOperations:
         log.error("managed_runtime_ownership_lost")  # fixed words: no DSN, path or exception text
         for execution in self._executions.values():
             execution.verifier.abort()
+        for verifier in self._running_verifiers.values():
+            verifier.abort()
         self._exit_task = asyncio.create_task(self._exit_after_cleanup())
 
     async def _exit_after_cleanup(self) -> None:
@@ -111,6 +115,8 @@ class ManagedWorkflowOperations:
                               test_output: str, *, task_id: str | None, manifest_revision: int | None) -> str:
         scope = (context.project.id, context.workflow_id)
         execution = self._executions.get(scope)
+        if execution is None and self._resolve_execution is not None and not self._lost:
+            execution = await asyncio.to_thread(self._resolve_execution, context)
         if execution is None:
             raise ValueError("workflow execution is unavailable")
         if self._lost:
@@ -134,11 +140,15 @@ class ManagedWorkflowOperations:
             return await self.get_report_status(context, request_id)
         task = asyncio.create_task(self._run(context, execution, claim, commit, summary, selection))
         self._running.add(task)
+        self._running_verifiers[task] = execution.verifier
+        if self._lost:
+            execution.verifier.abort()
         task.add_done_callback(self._complete)
         return await asyncio.shield(task)
 
     def _complete(self, task: asyncio.Task) -> None:
         self._running.discard(task)
+        self._running_verifiers.pop(task, None)
         if not task.cancelled():
             task.exception()
 

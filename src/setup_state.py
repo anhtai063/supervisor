@@ -19,6 +19,9 @@ def invalidate(db, project_id, step):
     rows = db.execute('SELECT step,state FROM project_setup_steps WHERE project_id=%s ORDER BY step FOR UPDATE',(project_id,)).fetchall()
     if len(rows)!=8 or any(state!='passed' for n,state in rows if n<step):
         raise ValueError('previous steps incomplete')
+    if db.execute("SELECT 1 FROM portal_workflow_activation WHERE project_id=%s AND activated_at IS NOT NULL",
+                  (project_id,)).fetchone():
+        raise ValueError("active workflow configuration is frozen")
     db.execute("""UPDATE project_setup_steps SET revision=revision+1,
         state=CASE WHEN step=%s THEN 'pending' ELSE 'locked' END
         WHERE project_id=%s AND step >= %s""",(step,project_id,step))

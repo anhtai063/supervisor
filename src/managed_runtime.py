@@ -18,11 +18,12 @@ from task_manifest import parse_manifest
 from verifier import Verifier
 
 
-def build_managed_router(dsn: str, profiles_path: str) -> ProjectRouter:
+def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=None,
+                         tool_cache=None, reviewer_models=("strong",), vault_keys=None) -> ProjectRouter:
     registry = ProjectRegistry(dsn)
     registry.migrate()
-    profiles = json.loads(Path(profiles_path).read_text(encoding="utf-8"))
-    if not isinstance(profiles, list) or not profiles:
+    profiles = json.loads(Path(profiles_path).read_text(encoding="utf-8")) if profiles_path else []
+    if not isinstance(profiles, list) or (not profiles and not portal_root):
         raise ValueError("managed profiles must be a non-empty list")
     executions = {}
     workspaces = set()
@@ -69,4 +70,12 @@ def build_managed_router(dsn: str, profiles_path: str) -> ProjectRouter:
                             expected_branch=project.git_branch, policy=ExecutionPolicy(**values),
                             fetch_identity=None if fetch is None else FetchIdentity(**fetch))
         executions[scope] = WorkflowExecution(verifier, manifest, budget, review_timeout, max_rounds, max_same_error)
-    return ProjectRouter(registry, ManagedWorkflowOperations(ManagedReportStorage(dsn), executions))
+    store = ManagedReportStorage(dsn)
+    if not portal_root:
+        return ProjectRouter(registry, ManagedWorkflowOperations(store, executions))
+
+    from portal_activation import PortalActivation
+
+    portal = PortalActivation(dsn, portal_root, tool_cache, reviewer_models, executions.keys(), vault_keys)
+    operations = ManagedWorkflowOperations(store, executions, resolve_execution=portal.execution)
+    return ProjectRouter(registry, operations, portal)

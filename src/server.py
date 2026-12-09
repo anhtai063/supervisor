@@ -136,6 +136,16 @@ def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
             return await managed_router.get_report_status(principal, managed_workflow(workflow_id), request_id)
         return await engine.get_report_status(request_id, workflow_id)
 
+    portal = getattr(managed_router, "portal", None)
+    if portal is not None:
+        @v2_mcp.tool()
+        async def prove_project_activation(workflow_id: UUID, ctx: Context) -> str:
+            """Request a reviewer connectivity check for this project's approved verification."""
+            principal = require_role(ctx, "agent")
+            if principal is None:
+                raise ValueError("not authorized for portal activation")
+            return await managed_router.prove_activation(principal, workflow_id)
+
     if review_enabled or managed_router is not None:
         @v2_mcp.tool()
         async def list_pending_decisions(ctx: Context, workflow_id: int | UUID = 1) -> str:
@@ -213,7 +223,7 @@ def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
                                       os.environ.get("SUPERVISOR_ADMIN_STATIC_DIR"),
                                       os.environ.get("SUPERVISOR_VIEWER_SECRET"),
                                       os.environ.get("SUPERVISOR_MANAGEMENT_SECRET_LOGIN", "on").strip().lower() != "off",
-                                      vault_keys=vault_keys)
+                                      vault_keys=vault_keys, portal=portal)
         async def dispatch(scope, receive, send):
             path = scope.get("path", "")
             target = management if scope["type"] == "http" and (path.startswith("/api/admin/") or path == "/admin" or path.startswith("/admin/")) else protected
@@ -231,12 +241,30 @@ def main() -> None:
     log.info("Supervisor MCP nghe tại %s:%s (endpoint /mcp)", config.host, config.port)
     dsn = os.environ.get("SUPERVISOR_POSTGRES_DSN", "").strip()
     profiles = os.environ.get("SUPERVISOR_MANAGED_PROFILES", "").strip()
-    if bool(dsn) != bool(profiles):
-        raise RuntimeError("managed runtime requires both PostgreSQL DSN and profiles")
+    portal_enabled = os.environ.get("SUPERVISOR_PORTAL_ACTIVATION", "").strip().lower() == "on"
+    if bool(dsn) != bool(profiles or portal_enabled):
+        raise RuntimeError("managed runtime requires a PostgreSQL DSN and profiles or portal activation")
     router = None
     if dsn:
         from managed_runtime import build_managed_router
-        router = build_managed_router(dsn, profiles)
+        if portal_enabled:
+            root = os.environ.get("SUPERVISOR_SETUP_ROOT", "").strip()
+            if not root or not os.environ.get("SUPERVISOR_ADMIN_SECRET", "").strip():
+                raise RuntimeError("portal activation requires a setup root and management listener")
+            models = tuple(model.strip() for model in os.environ.get("SUPERVISOR_PORTAL_REVIEWER_MODELS", "strong").split(",")
+                           if model.strip())
+            if not models:
+                raise RuntimeError("portal activation requires an approved reviewer model")
+            keys = None
+            if os.environ.get("SUPERVISOR_VAULT_KEYS", "").strip():
+                from credential_vault import Keyring
+
+                keys = Keyring.from_env()
+            router = build_managed_router(dsn, profiles, portal_root=root,
+                                          tool_cache=os.environ.get("SUPERVISOR_TOOL_CACHE"),
+                                          reviewer_models=models, vault_keys=keys)
+        else:
+            router = build_managed_router(dsn, profiles)
     sys.exit(serve(config, router))
 
 

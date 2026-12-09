@@ -66,7 +66,7 @@ def queue_limit(env):
 
 
 def enqueue(db, project, step, max_queued=None):
-    if type(step) is not int or step not in (2, 3, 4):
+    if type(step) is not int or step not in (2, 3, 4, 6):
         raise ValueError('step not implemented')
     rows = db.execute('SELECT step,state,revision FROM project_setup_steps WHERE project_id=%s ORDER BY step FOR UPDATE',(project,)).fetchall()
     if len(rows)!=8 or any(s!='passed' for n,s,r in rows if n<step):
@@ -76,6 +76,8 @@ def enqueue(db, project, step, max_queued=None):
         raise ValueError('step unavailable')
     if step == 4 and not db.execute("SELECT 1 FROM project_environment_profiles WHERE project_id=%s", (project,)).fetchone():
         raise ValueError('environment profile required')
+    if step == 6 and not db.execute("SELECT 1 FROM portal_workflow_activation WHERE project_id=%s", (project,)).fetchone():
+        raise ValueError('agent configuration required')
     # A project may have one active job; a step invalidated mid-run can look pending while its old job still runs.
     if db.execute("SELECT 1 FROM setup_jobs WHERE project_id=%s AND state IN ('queued','running')",(project,)).fetchone():
         raise ValueError('job active')
@@ -376,14 +378,15 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=N
     and never passes the step, so an accepted cancel is never followed by a pass."""
     from psycopg.types.json import Jsonb
     row = db.execute("""
-        SELECT j.id,j.project_id,j.step,j.revision,p.git_remote,p.git_branch,e.profile
+        SELECT j.id,j.project_id,j.step,j.revision,p.git_remote,p.git_branch,e.profile,a.agent
         FROM setup_jobs j JOIN projects p ON p.id=j.project_id
         LEFT JOIN project_environment_profiles e ON e.project_id=j.project_id AND j.step=4
+        LEFT JOIN portal_workflow_activation a ON a.project_id=j.project_id AND j.step=6
         WHERE j.state='queued' ORDER BY j.created_at LIMIT 1 FOR UPDATE OF j SKIP LOCKED
     """).fetchone()
     if not row:
         return None
-    ident,project,step,revision,remote,branch,profile=row
+    ident,project,step,revision,remote,branch,profile,agent=row
     db.execute("UPDATE setup_jobs SET state='running' WHERE id=%s",(ident,))
     db.commit()
 
@@ -413,6 +416,29 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=N
                 return _run_command(args, env=env, cwd=installer.cache, timeout=min(5, _limits().timeout_sec))
 
             evidence = installer.apply(profile, probe, raise_if_cancelled, _limits().timeout_sec)
+        elif step == 6:
+            from portal_activation import ActivationError, verify_onboarding
+
+            if urlsplit(remote).scheme != 'https' or urlsplit(remote).hostname not in allowed_hosts:
+                raise EnvironmentError("remote_not_allowed")
+            next_check = 0.0
+
+            def cancelled_verification():
+                nonlocal next_check
+                now = time.monotonic()
+                if now < next_check:
+                    return False
+                next_check = now + _CANCEL_POLL_SEC
+                return requested()
+
+            try:
+                raise_if_cancelled()
+                evidence = verify_onboarding(root, installer.cache if installer else None, project, remote,
+                                             branch, agent, fetch_environment if keyring else lambda: {},
+                                             cancelled_verification)
+            except ActivationError as failure:
+                code = str(failure)
+                raise EnvironmentError(code if re.fullmatch(r"[a-z_]+", code) else "verification_failed") from None
         else:
             evidence=execute(root,project,step,remote,branch,allowed_hosts)
         state='passed'

@@ -127,7 +127,8 @@ export default function Page() {
             })}>{workflow.stop_active ? 'Clear STOP' : 'STOP'}</button>}
           </p>
         )}
-        <SetupWizard key={detail.project.id} project={detail.project} admin={admin} call={call} />
+        <SetupWizard key={detail.project.id} project={detail.project} admin={admin} call={call}
+          credentials={detail.credentials} workflows={detail.workflows} />
         {admin && <>
           <GitCredentials key={detail.project.id} call={call} run={run} project={detail.project} />
           <section aria-label="Project credentials">

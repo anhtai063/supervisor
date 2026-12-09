@@ -64,14 +64,15 @@ def login_role(supplied, admin, viewer):
     return None
 
 
-ADMIN_ONLY = ('credentials', 'git-credentials', 'accounts', 'manage')
+ADMIN_ONLY = ('credentials', 'git-credentials', 'accounts', 'manage', 'activation')
 
 
 def role_allows(role, method, path):
     return role == 'admin' or (role == 'viewer' and path not in ADMIN_ONLY and (method == 'GET' or path in ('logout', 'password')))
 
 
-def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=None, secret_login=True, vault_keys=None):
+def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=None, secret_login=True, vault_keys=None,
+                     portal=None):
     import psycopg
     from psycopg.errors import UniqueViolation
     if len(admin_secret) < 32 or not origin.startswith('https://') or origin.endswith('/'):
@@ -251,7 +252,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
             if path == 'environment-catalog':
                 return JSONResponse({**catalog.describe(), 'inventory': inventory(catalog), 'enabled': environment_enabled})
             if path in ('workflows', 'setup', 'stop', 'credentials', 'git-credentials', 'jobs', 'cancel', 'invalidate',
-                        'environment-profile'):
+                        'environment-profile', 'activation'):
                 try:
                     project = UUID(request.path_params['project_id'])
                 except (ValueError, KeyError):
@@ -260,6 +261,28 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                     return error('project not found', 404)
                 if path == 'git-credentials':
                     return git_credential_endpoint(db, request, data, project, role, account)
+                if path == 'activation':
+                    if portal is None:
+                        return error("portal activation is unavailable", 503)
+                    if request.method == 'GET':
+                        return JSONResponse(portal.status(db, project, origin))
+                    if not isinstance(data, dict):
+                        return error("invalid activation request", 400)
+                    action = data.get("action")
+                    try:
+                        if action == "agent":
+                            portal.save_agent(db, project, data)
+                        elif action == "reviewer":
+                            portal.save_reviewer(db, project, data)
+                        elif action == "activate":
+                            portal.activate(db, project)
+                        else:
+                            return error("invalid activation request", 400)
+                    except ValueError as failure:
+                        db.rollback()
+                        return error(str(failure), 409)
+                    audit(db, f"portal_{action}", role, account, project)
+                    return JSONResponse(portal.status(db, project, origin))
                 if path == 'environment-profile':
                     if request.method == 'GET':
                         row = db.execute("SELECT profile FROM project_environment_profiles WHERE project_id=%s",
@@ -283,7 +306,10 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                         return JSONResponse(profile)
                     from psycopg.types.json import Jsonb
 
-                    invalidate(db, project, 4)
+                    try:
+                        invalidate(db, project, 4)
+                    except ValueError:
+                        return error("environment profile is frozen", 409)
                     cancel_queued(db, project, 4)
                     db.execute("""
                         INSERT INTO project_environment_profiles(project_id,profile) VALUES (%s,%s)
@@ -418,6 +444,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         Route('/api/admin/projects/{project_id}/invalidate', api, methods=['POST']),
         Route('/api/admin/environment-catalog', api, methods=['GET']),
         Route('/api/admin/projects/{project_id}/environment-profile', api, methods=['GET', 'POST']),
+        Route('/api/admin/projects/{project_id}/activation', api, methods=['GET', 'POST']),
     ]
     if static_dir and Path(static_dir).is_dir():
         routes.append(Mount('/admin', app=StaticFiles(directory=static_dir, html=True)))
