@@ -4,8 +4,10 @@ from hmac import compare_digest
 from secrets import token_urlsafe
 from pathlib import Path
 from uuid import uuid4, UUID
+import os
 import accounts
 import credential_vault as vault
+from environment_catalog import Catalog, EnvironmentError, inventory
 from setup_state import initialize, snapshot, invalidate
 from setup_jobs import enqueue, jobs, cancel, cancel_queued, QueueFull
 from urllib.parse import urlsplit
@@ -76,6 +78,9 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         raise ValueError('management requires a strong separate secret and HTTPS origin')
     if viewer_secret and (len(viewer_secret) < 32 or viewer_secret == admin_secret):
         raise ValueError("viewer secret must be strong and distinct")
+    catalog_path = os.environ.get("SUPERVISOR_ENVIRONMENT_CATALOG", "")
+    catalog = Catalog.load(catalog_path)
+    environment_enabled = bool(catalog_path and os.environ.get("SUPERVISOR_TOOL_CACHE", ""))
     def digest(value):
         return sha256(value.encode()).digest()
     def authorized(request):
@@ -243,7 +248,10 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                 return JSONResponse({'role': role, **({'username': username} if username else {})})
             if path in ('accounts', 'manage', 'password'):
                 return account_endpoint(db, request, data, path, role, account)
-            if path in ('workflows', 'setup', 'stop', 'credentials', 'git-credentials', 'jobs', 'cancel', 'invalidate'):
+            if path == 'environment-catalog':
+                return JSONResponse({**catalog.describe(), 'inventory': inventory(catalog), 'enabled': environment_enabled})
+            if path in ('workflows', 'setup', 'stop', 'credentials', 'git-credentials', 'jobs', 'cancel', 'invalidate',
+                        'environment-profile'):
                 try:
                     project = UUID(request.path_params['project_id'])
                 except (ValueError, KeyError):
@@ -252,6 +260,37 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                     return error('project not found', 404)
                 if path == 'git-credentials':
                     return git_credential_endpoint(db, request, data, project, role, account)
+                if path == 'environment-profile':
+                    if request.method == 'GET':
+                        row = db.execute("SELECT profile FROM project_environment_profiles WHERE project_id=%s",
+                                         (project,)).fetchone()
+                        return JSONResponse(row[0] if row else None)
+                    if not environment_enabled:
+                        return error("environment catalog is unavailable", 503)
+                    try:
+                        profile = catalog.validate(data)
+                    except EnvironmentError:
+                        return error("select only approved tool releases and services", 400)
+                    # Match job lock ordering and make profile save, revision fencing and audit atomic.
+                    states = db.execute("""
+                        SELECT step,state FROM project_setup_steps WHERE project_id=%s ORDER BY step FOR UPDATE
+                    """, (project,)).fetchall()
+                    if len(states) != 8 or any(state != 'passed' for _, state in states[:3]):
+                        return error("complete discovery before saving an environment profile", 409)
+                    current = db.execute("SELECT profile FROM project_environment_profiles WHERE project_id=%s",
+                                         (project,)).fetchone()
+                    if current and current[0] == profile:
+                        return JSONResponse(profile)
+                    from psycopg.types.json import Jsonb
+
+                    invalidate(db, project, 4)
+                    cancel_queued(db, project, 4)
+                    db.execute("""
+                        INSERT INTO project_environment_profiles(project_id,profile) VALUES (%s,%s)
+                        ON CONFLICT(project_id) DO UPDATE SET profile=excluded.profile
+                    """, (project, Jsonb(profile)))
+                    audit(db, 'environment_profile', role, account, project)
+                    return JSONResponse(profile)
                 if path == 'credentials':
                     if request.method == 'GET':
                         rows = db.execute('SELECT credential_id,role,issued_at,revoked_at FROM project_tokens WHERE project_id=%s AND credential_id IS NOT NULL ORDER BY issued_at DESC', (project,))
@@ -377,6 +416,8 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         Route('/api/admin/projects/{project_id}/jobs', api, methods=['GET', 'POST']),
         Route('/api/admin/projects/{project_id}/jobs/{job_id}/cancel', api, methods=['POST']),
         Route('/api/admin/projects/{project_id}/invalidate', api, methods=['POST']),
+        Route('/api/admin/environment-catalog', api, methods=['GET']),
+        Route('/api/admin/projects/{project_id}/environment-profile', api, methods=['GET', 'POST']),
     ]
     if static_dir and Path(static_dir).is_dir():
         routes.append(Mount('/admin', app=StaticFiles(directory=static_dir, html=True)))

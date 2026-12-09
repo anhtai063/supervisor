@@ -13,6 +13,8 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 from urllib.parse import urlsplit
 
+from environment_catalog import EnvironmentError, probe_env
+
 
 @dataclass(frozen=True)
 class JobLimits:
@@ -64,7 +66,7 @@ def queue_limit(env):
 
 
 def enqueue(db, project, step, max_queued=None):
-    if type(step) is not int or step not in (2, 3):
+    if type(step) is not int or step not in (2, 3, 4):
         raise ValueError('step not implemented')
     rows = db.execute('SELECT step,state,revision FROM project_setup_steps WHERE project_id=%s ORDER BY step FOR UPDATE',(project,)).fetchall()
     if len(rows)!=8 or any(s!='passed' for n,s,r in rows if n<step):
@@ -72,6 +74,8 @@ def enqueue(db, project, step, max_queued=None):
     _, state, revision = rows[step-1]
     if state not in ('pending','failed'):
         raise ValueError('step unavailable')
+    if step == 4 and not db.execute("SELECT 1 FROM project_environment_profiles WHERE project_id=%s", (project,)).fetchone():
+        raise ValueError('environment profile required')
     # A project may have one active job; a step invalidated mid-run can look pending while its old job still runs.
     if db.execute("SELECT 1 FROM setup_jobs WHERE project_id=%s AND state IN ('queued','running')",(project,)).fetchone():
         raise ValueError('job active')
@@ -363,7 +367,7 @@ def reconcile_interrupted(db):
     return db.execute("UPDATE setup_jobs SET state='failed',finished_at=now(),evidence=CASE WHEN cancel_requested_at IS NULL THEN '{\"error\":\"interrupted\"}'::jsonb ELSE '{\"error\":\"cancelled\"}'::jsonb END WHERE state='running'").rowcount
 
 
-def process_next(db, root, allowed_hosts, limits=None, keyring=None):
+def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=None):
     """Run the oldest queued job, if any. Returns (job id, final state) or None. The caller holds WORKER_LOCK
     and commits; the 'running' state is committed here so a crash is visible and reconciled on restart.
 
@@ -371,10 +375,15 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None):
     starts. A request that arrives after the work finished still wins: the result is recorded as cancelled
     and never passes the step, so an accepted cancel is never followed by a pass."""
     from psycopg.types.json import Jsonb
-    row=db.execute("SELECT j.id,j.project_id,j.step,j.revision,p.git_remote,p.git_branch FROM setup_jobs j JOIN projects p ON p.id=j.project_id WHERE j.state='queued' ORDER BY j.created_at LIMIT 1 FOR UPDATE OF j SKIP LOCKED").fetchone()
+    row = db.execute("""
+        SELECT j.id,j.project_id,j.step,j.revision,p.git_remote,p.git_branch,e.profile
+        FROM setup_jobs j JOIN projects p ON p.id=j.project_id
+        LEFT JOIN project_environment_profiles e ON e.project_id=j.project_id AND j.step=4
+        WHERE j.state='queued' ORDER BY j.created_at LIMIT 1 FOR UPDATE OF j SKIP LOCKED
+    """).fetchone()
     if not row:
         return None
-    ident,project,step,revision,remote,branch=row
+    ident,project,step,revision,remote,branch,profile=row
     db.execute("UPDATE setup_jobs SET state='running' WHERE id=%s",(ident,))
     db.commit()
 
@@ -395,7 +404,17 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None):
     _ctx.limits=limits
     _ctx.fetch_environment = fetch_environment if keyring is not None else None
     try:
-        evidence=execute(root,project,step,remote,branch,allowed_hosts)
+        if step == 4:
+            if installer is None:
+                raise EnvironmentError("environment_unconfigured")
+            env = probe_env()
+
+            def probe(args):
+                return _run_command(args, env=env, cwd=installer.cache, timeout=min(5, _limits().timeout_sec))
+
+            evidence = installer.apply(profile, probe, raise_if_cancelled, _limits().timeout_sec)
+        else:
+            evidence=execute(root,project,step,remote,branch,allowed_hosts)
         state='passed'
     except JobCancelled:
         evidence={'error':'cancelled'}
@@ -403,6 +422,9 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None):
         cancelled=True
     except JobLimitExceeded as exc:
         evidence={'error':exc.code}  # a fixed word only
+        state='failed'
+    except EnvironmentError as exc:
+        evidence={'error':str(exc)}
         state='failed'
     except (OSError,ValueError,subprocess.SubprocessError):
         evidence={'error':'execution_failed'}

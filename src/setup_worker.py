@@ -32,10 +32,11 @@ class WorkerLost(RuntimeError):
 
 
 class SetupWorker:
-    def __init__(self, dsn, root, allowed_hosts, poll_interval=2.0, limits=None, keyring=None):
+    def __init__(self, dsn, root, allowed_hosts, poll_interval=2.0, limits=None, keyring=None, installer=None):
         self._dsn, self._root, self._hosts, self._poll = dsn, root, set(allowed_hosts), poll_interval
         self._limits = limits or setup_jobs.JobLimits()
         self._keyring = keyring
+        self._installer = installer
         self._stop = threading.Event()
         self._db = None
 
@@ -69,7 +70,8 @@ class SetupWorker:
         processed = 0
         while not self._stop.is_set():
             try:
-                result = setup_jobs.process_next(self._db, self._root, self._hosts, self._limits, self._keyring)
+                result = setup_jobs.process_next(self._db, self._root, self._hosts, self._limits,
+                                                 self._keyring, self._installer)
                 self._db.commit()
             except psycopg.Error:
                 raise WorkerLost() from None
@@ -138,8 +140,21 @@ def main(env=None):
         except VaultError:
             log.error("invalid setup worker vault key ring")
             return EXIT_CONFIG
+    installer = None
+    filename = env.get("SUPERVISOR_ENVIRONMENT_CATALOG", "")
+    cache = env.get("SUPERVISOR_TOOL_CACHE", "")
+    if filename or cache:
+        from environment_catalog import Catalog, EnvironmentInstaller
+
+        try:
+            if not filename or not cache:
+                raise ValueError("incomplete environment settings")
+            installer = EnvironmentInstaller(Catalog.load(filename), cache)
+        except (OSError, ValueError, TypeError, KeyError):
+            log.error("invalid setup worker environment catalog or cache")
+            return EXIT_CONFIG
     worker = SetupWorker(env["SUPERVISOR_POSTGRES_DSN"], env["SUPERVISOR_SETUP_ROOT"], hosts,
-                         poll_interval(env), limits, keyring)
+                         poll_interval(env), limits, keyring, installer)
     install_signal_handlers(worker)
     try:
         interrupted = worker.start()
