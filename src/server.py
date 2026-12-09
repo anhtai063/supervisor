@@ -196,10 +196,30 @@ def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
                             await hook()
 
     app = Starlette(routes=[Mount("/v2", app=v2), Mount("", app=legacy)], lifespan=lifespan)
-    return BearerAuthMiddleware(
+    protected = BearerAuthMiddleware(
         app, config.token, review_token=config.decision_review_token if review_enabled else "",
         authenticate_managed=managed_router.authenticate if managed_router is not None else None,
     )
+
+    admin_secret = os.environ.get("SUPERVISOR_ADMIN_SECRET", "")
+    if admin_secret:
+        from management import build_management
+        vault_keys = None
+        if os.environ.get("SUPERVISOR_VAULT_KEYS", "").strip():
+            from credential_vault import Keyring
+            vault_keys = Keyring.from_env()  # an invalid key ring stops startup instead of disabling the vault
+        management = build_management(os.environ["SUPERVISOR_POSTGRES_DSN"], admin_secret,
+                                      os.environ["SUPERVISOR_ADMIN_ORIGIN"],
+                                      os.environ.get("SUPERVISOR_ADMIN_STATIC_DIR"),
+                                      os.environ.get("SUPERVISOR_VIEWER_SECRET"),
+                                      os.environ.get("SUPERVISOR_MANAGEMENT_SECRET_LOGIN", "on").strip().lower() != "off",
+                                      vault_keys=vault_keys)
+        async def dispatch(scope, receive, send):
+            path = scope.get("path", "")
+            target = management if scope["type"] == "http" and (path.startswith("/api/admin/") or path == "/admin" or path.startswith("/admin/")) else protected
+            await target(scope, receive, send)
+        return dispatch
+    return protected
 
 
 def main() -> None:

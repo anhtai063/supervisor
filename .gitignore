@@ -20,3 +20,7 @@ htmlcov/
 
 venv/
 *.pyc
+# Web administration build output
+node_modules/
+/web-admin/.next/
+/web-admin/out/
