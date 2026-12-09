@@ -4,7 +4,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -14,7 +14,8 @@ from tests.gitrepo import Sandbox, command
 from tests.test_ping import mcp_session
 
 
-async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path):
+@pytest.mark.parametrize("stop_during", [None, "verification", "review"], ids=["normal", "stop-verifier", "stop-reviewer"])
+async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkeypatch, stop_during):
     dsn = os.environ.get("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
@@ -22,6 +23,7 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path):
     import psycopg
 
     from managed_runtime import build_managed_router
+    from managed_report_storage import ManagedReportStorage
     from project_registry import ProjectRegistration, ProjectRegistry
 
     src = Path(__file__).resolve().parents[1]
@@ -29,18 +31,35 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path):
     registry.migrate()
     env = {**os.environ, "PYTHONPATH": str(src)}
     env.pop("TEST_PROJECT_REGISTRY_POSTGRES_DSN", None)
+    monkeypatch.setenv("MP12_FIRST_ENV", "first")
+    monkeypatch.setenv("MP12_SECOND_ENV", "second")
+    started = tmp_path / "stage-started"
+    release = tmp_path / "stage-release"
     bindings, inputs, profiles = [], [], []
     for label in ("first", "second"):
         project, workflow = uuid4(), uuid4()
         sandbox = Sandbox(tmp_path / label)
-        verify_script = f"from pathlib import Path\nassert Path('identity').read_text() == {label!r}\n"
+        allowed = f"MP12_{label.upper()}_ENV"
+        foreign = "MP12_SECOND_ENV" if label == "first" else "MP12_FIRST_ENV"
+        verify_script = (
+            "import os\nfrom pathlib import Path\n"
+            f"assert Path('identity').read_text() == {label!r}\n"
+            f"assert os.environ[{allowed!r}] == {label!r}\n"
+            f"assert {foreign!r} not in os.environ\n"
+        )
+        build_script = verify_script
+        if label == "first" and stop_during == "verification":
+            build_script += (
+                f"import time\nPath({str(started)!r}).touch()\n"
+                f"while not Path({str(release)!r}).exists():\n    time.sleep(0.05)\n"
+            )
         baseline = sandbox.commit({}, "approved baseline")
         manifest = f"# Task Manifest\nRevision: 1\nBaseline: {baseline}\n- [required] TASK-1@1: Verify identity\n"
         manifest_file = tmp_path / f"{label}-manifest.md"
         manifest_file.write_text(manifest, encoding="utf-8")
         sha = sandbox.commit({
             "TASK_MANIFEST.md": manifest, "TASK_COMPLETIONS.md": "# Task Completions\n- TASK-1@1\n",
-            "identity": label, f"build_{label}.py": verify_script, f"test_{label}.py": verify_script,
+            "identity": label, f"build_{label}.py": build_script, f"test_{label}.py": verify_script,
         }, label)
         registry.register(ProjectRegistration(project, f"project-{label}-{project}", label, "", sandbox.origin, "main"),
                           workflow)
@@ -48,6 +67,7 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path):
                          "repo_path": sandbox.repo, "build_cmd": command(sys.executable, f"build_{label}.py"),
                          "test_cmd": command(sys.executable, f"test_{label}.py"),
                          "test_timeout_sec": 20, "budget_limit": 1, "review_timeout": 30,
+                         "isolation": {"env_allow": [allowed]},
                          "manifest_path": str(manifest_file)})
         key = f"SUPERVISOR_REVIEWER_TOKEN_{label.upper()}"
         env[key] = registry.issue_reviewer_token(project)
@@ -62,10 +82,19 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path):
     config_file = tmp_path / "bindings.json"
     config_file.write_text(json.dumps(bindings), encoding="utf-8")
     entry = tmp_path / "worker_fixture.py"
+    review_gate = ""
+    if stop_during == "review":
+        review_gate = (
+            "    if model == 'first':\n"
+            f"        Path({str(started)!r}).touch()\n"
+            f"        while not Path({str(release)!r}).exists():\n            await asyncio.sleep(0.05)\n"
+        )
     entry.write_text(
+        "import asyncio\nfrom pathlib import Path\n"
         "from reviewer import reviewer_worker as worker\n"
         "async def inference(*, snapshot_dir, model, **kwargs):\n"
         "    assert (snapshot_dir / 'identity').read_text() == model\n"
+        f"{review_gate}"
         "    return {'action': 'technical_review', 'reason': model}\n"
         "worker.run_codex_inference = inference\n"
         "raise SystemExit(worker.main())\n", encoding="utf-8",
@@ -88,8 +117,26 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path):
                 "--bindings", str(config_file), "--poll-interval", "0.15", env=env,
             )
             try:
+                if stop_during:
+                    async with asyncio.timeout(18):
+                        while not started.exists():
+                            await asyncio.sleep(0.05)
+                    first_project, first_workflow = (
+                        UUID(profiles[0][key]) for key in ("project_id", "workflow_id")
+                    )
+                    store = ManagedReportStorage(dsn)
+                    try:
+                        assert await asyncio.to_thread(store.set_stop, first_project, first_workflow, True)
+                    finally:
+                        release.touch()
                 answers = await completed
-                assert all("Review the architecture" in answer["next_instruction"] for answer in answers)
+                assert "Review the architecture" in answers[1]["next_instruction"]
+                if stop_during:
+                    assert answers[0]["verdict"] == "blocked"
+                    assert "STOP" in answers[0]["assessment"]
+                    assert await asyncio.to_thread(store.set_stop, first_project, first_workflow, False)
+                else:
+                    assert "Review the architecture" in answers[0]["next_instruction"]
                 assert await asyncio.gather(*(report(*entry) for entry in inputs)) == answers
                 async with mcp_session(base + "/v2", token=inputs[0][0]) as agent:
                     denied = await agent.call_tool("get_report_status", {
@@ -97,6 +144,9 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path):
                     })
                     assert denied.isError
             finally:
+                if not completed.done():
+                    completed.cancel()
+                    await asyncio.gather(completed, return_exceptions=True)
                 if proc.returncode is None:
                     proc.terminate()
                 await proc.wait()
@@ -110,8 +160,13 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path):
             assert len(rows) == 1
             facts, decision, evidence, state = rows[0]
             assert state == "finalized"
+            used = db.execute("SELECT coalesce(sum(used), 0) FROM project_budget_days WHERE project_id = %s",
+                              (project,)).fetchone()[0]
+            if stop_during and profile == profiles[0]:
+                assert evidence is None and decision is None
+                assert used == (1 if stop_during == "review" else 0)
+                continue
             assert evidence["task_id"] == "TASK-1" and evidence["commit_oid"] == payload["commit"]
-            assert db.execute("SELECT sum(used) FROM project_budget_days WHERE project_id = %s",
-                              (project,)).fetchone()[0] == 1
+            assert used == 1
             assert (facts["resolved_commit"], facts["verifier_status"]) == (payload["commit"], "pass")
             assert decision["action"] == "technical_review"
