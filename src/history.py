@@ -5,13 +5,15 @@ import math
 import re
 
 VERDICTS = {"continue", "blocked", "done"}
-RULES = {"stop", "self_reported", "max_rounds", "repeat_error", "fix_failure", "next_task", "all_done"}
-SOURCES = {"hard_rule", "hard_rule_fallback", "llm"}
+RULES = {"stop", "self_reported", "max_rounds", "repeat_error", "fix_failure", "next_task", "all_done",
+         "coverage_gap", "coverage_invalid", "human_po_required"}
+SOURCES = {"hard_rule", "hard_rule_fallback", "llm", "external_mcp", "external_api"}
 STATUSES = {"pass", "fail", "error", "skipped"}
+COVERAGE_STATUSES = {"unknown", "gap", "complete", "invalid"}
 PHASES = {"build", "test", "commit", "git", "tasks", "config", "internal"}
 FALLBACKS = {"llm_config", "daily_strong_budget", "invalid_json", "timeout", "http_error",
              "network_error", "local_io", "rejected_verdict", "unsafe_instruction",
-             "irrelevant_or_empty_instruction"}
+             "irrelevant_or_empty_instruction", "provider_unavailable", "delegation_rejected"}
 _OID = re.compile(r"[0-9a-f]{7,40}")
 _SIGNATURE = re.compile(r"[0-9a-f]{40}")
 
@@ -69,8 +71,11 @@ def safe_history(record: dict) -> dict:
             resolved_commit=resolved,
         )
     for field, allowed in (("fallback_reason", FALLBACKS), ("llm_verdict", VERDICTS),
-                           ("overruled_by", RULES)):
+                           ("overruled_by", RULES), ("coverage_status", COVERAGE_STATUSES)):
         if (value := code(record.get(field), allowed)) is not None:
+            safe[field] = value
+    for field in ("coverage_manifest_revision", "coverage_missing_count"):
+        if (value := count(record.get(field))) is not None:
             safe[field] = value
     if isinstance(usage := record.get("usage"), dict):
         values = {key: value for key in ("prompt_tokens", "completion_tokens")

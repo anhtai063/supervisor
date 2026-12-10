@@ -1,0 +1,26 @@
+# Python bytecode and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pytest-tmp/
+.pytest-tmp-*/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local environments and Python build outputs
+.env
+.venv/
+/build/
+/dist/
+/src/build/
+/src/dist/
+*.egg-info/
+
+
+venv/
+*.pyc
+# Web administration build output
+node_modules/
+/web-admin/.next/
+/web-admin/out/

@@ -1,4 +1,4 @@
-"""Offline migration/restore and online export/backup for Supervisor R1."""
+"""Supervisor storage administration."""
 from __future__ import annotations
 
 import argparse
@@ -16,10 +16,12 @@ from pathlib import Path
 from uuid import uuid4
 
 from legacy_migration import import_legacy
+from llm_metrics import metrics
 from publication import rename_snapshot, sync_directory
 from storage import (
-    DB_NAME, LEGACY_NAMES, VERSION, StorageError, connect, publish_new, validate_database, validate_schema,
+    DB_NAME, LEGACY_NAMES, VERSION, Storage, StorageError, connect, publish_new, validate_database, validate_schema,
 )
+from task_manifest import ManifestError
 
 MANIFEST = "manifest.json"
 CONFIRMATION = "confirmation.sqlite3"
@@ -82,7 +84,7 @@ def _read_manifest(snapshot: Path) -> tuple[dict, str]:
             raise ValueError
     except (KeyError, TypeError, ValueError, OSError, RecursionError):
         raise StorageError("backup manifest is unreadable or malformed") from None
-    if type(manifest.get("schema_version")) is not int or manifest["schema_version"] != VERSION:
+    if type(manifest.get("schema_version")) is not int or not 2 <= manifest["schema_version"] <= VERSION:
         raise StorageError("backup schema version mismatch")
     if (type(manifest.get("backup_format")) is not int or manifest["backup_format"] != BACKUP_FORMAT
             or not isinstance(manifest.get("snapshot_id"), str)
@@ -209,7 +211,7 @@ def restore(snapshot: Path, data_dir: Path) -> None:
             os.fsync(copy.fileno())
         if manifest.get("sha256") != _checksum(staged):
             raise StorageError("backup checksum mismatch")
-        validate_database(staged)
+        validate_database(staged, version=manifest["schema_version"])
         publish_new(staged, data_dir / DB_NAME)
 
 
@@ -228,7 +230,7 @@ def prune(backup_root: Path, *, now: datetime | None = None) -> int:
             manifest = _require_confirmed_snapshot(folder)
             if manifest["sha256"] != _checksum(folder / DB_NAME):
                 continue
-            validate_database(folder / DB_NAME)
+            validate_database(folder / DB_NAME, version=manifest["schema_version"])
             if not retained_valid:
                 retained_valid = True
                 continue
@@ -255,16 +257,23 @@ def main() -> None:
     migration.add_argument("data_dir", type=Path)
     migration.add_argument("--legacy-cutoff", help="verified exclusive legacy intake cutoff with UTC offset")
     migration.add_argument("--apply", action="store_true")
+    approval = sub.add_parser("approve-manifest", help="register the approved manifest for the configured workflow")
+    approval.add_argument("data_dir", type=Path)
+    approval.add_argument("manifest", type=Path)
     for command, argument in (("export", "destination"), ("backup", "backup_root"),
                               ("restore", "snapshot")):
         command_parser = sub.add_parser(command)
         command_parser.add_argument("data_dir", type=Path)
         command_parser.add_argument(argument, type=Path)
     sub.add_parser("prune").add_argument("backup_root", type=Path)
+    sub.add_parser("llm-metrics").add_argument("data_dir", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "migrate":
             result = import_legacy(args.data_dir, dry_run=not args.apply, legacy_cutoff=args.legacy_cutoff)
+        elif args.command == "approve-manifest":
+            manifest = Storage(args.data_dir).approve_manifest(1, args.manifest.read_text(encoding="utf-8"))
+            result = {"revision": manifest.revision, "digest": manifest.digest}
         elif args.command == "export":
             result = {"rounds": export_history(args.data_dir, args.destination)}
         elif args.command == "backup":
@@ -272,11 +281,13 @@ def main() -> None:
         elif args.command == "restore":
             restore(args.snapshot, args.data_dir)
             result = {"status": "restored"}
+        elif args.command == "llm-metrics":
+            result = metrics(args.data_dir)
         else:
             result = {"removed": prune(args.backup_root)}
-    except StorageError as exc:
+    except (StorageError, ManifestError) as exc:
         parser.exit(1, f"{exc}\n")
-    except (OSError, sqlite3.Error):
+    except (OSError, sqlite3.Error, UnicodeError):
         parser.exit(1, "storage operation failed; check paths, permissions and database availability\n")
     print(json.dumps(result, ensure_ascii=True))
 

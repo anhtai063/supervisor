@@ -14,19 +14,37 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from verifier import VerifyResult
 
 _TASK_RE = re.compile(r"^\s*-\s+\[([ xX])\]\s*(.*?)\s*$")
+FILTER_VERSION = "3"
+DELEGATE_ACTIONS = frozenset({
+    "continue", "blocked", "request_fix", "technical_review", "split_task", "advance_phase",
+    "product_change", "scope_change", "budget_change", "permission_change", "security_exception",
+})
+_HUMAN_PO = {
+    "product_change": "a product requirement change",
+    "scope_change": "a project scope change",
+    "budget_change": "a budget increase",
+    "permission_change": "a permission change",
+    "security_exception": "a security exception",
+}
 _UNSAFE_INSTRUCTION = re.compile(
-    r"\b(?:push|sudo|chmod|chown|regedit|systemctl|setx|runas|docker|ssh|scp|curl|wget)\b"
-    r"|\b(?:secret|password|credential|api[ _-]?key|token|mat khau|bi mat|processenv)\b"
-    r"|\b(?:system settings|system configuration|cau hinh he thong|outside|ngoai thu muc|ngoai du an)\b"
-    r"|(?:^|[\s'\x22`=(])(?:[/~\\]|[a-z]:[/\\])|\.\.[/\\]|(?:\$|%)[a-z_]\w*"
-    r"|\.(?:env|ssh|aws)\b|\b(?:skip|ignore|disable|delete|remove|bo qua|xoa|tat)\b.{0,40}\btests?\b"
-    r"|\b(?:pytest\.mark\.(?:skip|xfail)|unittest\.skip|test-?skip)\b"
+    r"(?P<forbidden_command>\b(?:push|sudo|chmod|chown|regedit|systemctl|setx|runas|docker|ssh|scp|curl|wget)\b)"
+    r"|(?P<credential_access>\b(?:secret|password|credential|api[ _-]?key|token|mat khau|bi mat|processenv)\b)"
+    r"|(?P<system_or_scope>\b(?:system settings|system configuration|cau hinh he thong|outside|ngoai thu muc|ngoai du an)\b)"
+    r"|(?P<path_or_env>(?:^|[\s'\x22`=(])(?:[/~\\]|[a-z]:[/\\])|\.\.[/\\]|(?:\$|%)[a-z_]\w*"
+    r"|\.(?:env|ssh|aws)\b)"
+    r"|(?P<test_tampering>\b(?:skip|ignore|disable|delete|remove|bo qua|xoa|tat)\b.{0,40}\btests?\b"
+    r"|\b(?:pytest\.mark\.(?:skip|xfail)|unittest\.skip|test-?skip)\b)"
+)
+_RESERVED_MUTATION = re.compile(
+    r"\b(?:change|increase|raise|override|bypass|disable|modify|expand|doi|tang|ghi de|bo qua|mo rong)\b"
+    r".{0,32}\b(?:product requirements?|project scope|budget|permissions?|hard rules?|security policy|"
+    r"yeu cau san pham|pham vi du an|ngan sach|quyen han|luat cung|chinh sach bao mat)\b"
 )
 
 
@@ -36,7 +54,39 @@ def _normalized(text: str) -> str:
 
 
 def llm_instruction_is_safe(text: str) -> bool:
-    return not _UNSAFE_INSTRUCTION.search(_normalized(text))
+    return llm_rejection_category(text) is None
+
+
+def llm_rejection_category(text: str) -> str | None:
+    normalized = _normalized(text)
+    match = _UNSAFE_INSTRUCTION.search(normalized)
+    if match:
+        return match.lastgroup
+    return "delegation_rejected" if _RESERVED_MUTATION.search(normalized) else None
+
+
+def apply_delegation(decision: Decision, action: str, *, phase_ready: bool = False) -> Decision | None:
+    """Apply only a bounded action approved for the current hard-rule result."""
+    if decision.verdict != "continue" or decision.rule not in {"next_task", "fix_failure"}:
+        return None
+    if action in _HUMAN_PO:
+        return replace(decision, verdict="blocked", rule="human_po_required",
+                       assessment=f"Human PO decision required for {_HUMAN_PO[action]}.", next_instruction=_HALT)
+    if action == "blocked":
+        return replace(decision, verdict="blocked", assessment="Delegate requested a stop.", next_instruction=_HALT)
+    if action == "continue" or (action == "request_fix" and decision.rule == "fix_failure"):
+        return decision
+    if decision.rule != "next_task":
+        return None
+    directives = {
+        "technical_review": "Review the architecture and verification evidence for the current approved task.",
+        "split_task": "Break the current approved task into smaller implementation steps within its existing scope.",
+    }
+    if action == "advance_phase" and phase_ready:
+        return replace(decision, next_instruction="Continue with the next phase already approved in the roadmap.")
+    if action in directives:
+        return replace(decision, next_instruction=directives[action] + "\n" + decision.next_instruction)
+    return None
 
 
 def addresses_failure(instruction: str, result: VerifyResult) -> bool:

@@ -89,6 +89,19 @@ Biến mới (xem `.env.example`): `REPO_PATH`, `BUILD_CMD`, `TEST_CMD`, `TEST_T
 - Dữ liệu R1 nằm trong `$DATA_DIR/supervisor.sqlite3`. Đọc hướng dẫn
   [migration, export, backup và rollback](R1_STORAGE_RUNBOOK.md) trước cutover.
 
+Trên `/v2/mcp`, khi `TEST_CMD` gọi trực tiếp `pytest` hoặc `python -m pytest`, báo cáo lỗi kèm
+`verification` với SHA đầy đủ, fingerprint của profile và tối đa 10 mục lỗi.
+Mỗi mục có ID pytest, giai đoạn và lệnh tái hiện. Chạy `rerun_argv` từ thư mục
+gốc của checkout đúng SHA, trong môi trường của profile. `rerun_command` dùng
+cú pháp POSIX. Các tùy chọn hoặc biến môi trường riêng của profile vẫn cần
+thiết lập theo cấu hình đã duyệt.
+
+`get_report_status` trả cùng chẩn đoán trong `result` sau khi báo cáo hoàn tất.
+Đầu ra thô và traceback không đi vào chẩn đoán. Báo cáo vẫn giữ mã thoát và
+trạng thái khi pytest kết thúc trước khi xuất báo cáo, khi dùng runner khác
+hoặc khi ID bị loại qua kiểm tra dữ liệu. Báo cáo đã lưu trước lần nâng cấp
+giữ nguyên nội dung.
+
 ### GĐ B.1 — Codex tự báo bị kẹt
 
 Gọi `report_and_wait` với `summary` dạng `BLOCKED: lý do`. Sau khi bỏ khoảng trắng
@@ -158,3 +171,19 @@ Thử thêm: cố ý làm hỏng test để thấy `continue` kèm đuôi log; l
 ## Qua cửa GĐ 2
 Trong Codex: "gọi tool ping" -> `pong`; rồi "gọi ping với sleep_seconds=90" -> vẫn `pong`.
 `sleep_seconds` hợp lệ trong [0, 300]; ngoài khoảng tool trả lỗi.
+# Reviewer Worker
+
+The source imported from the R7 Linux handoff lives under `src/reviewer`.
+Run `python src/reviewer/reviewer_worker.py --mcp-url URL --bindings FILE`
+from the repository root. The endpoint is shared by every binding. Supply a
+JSON list with `project_id`, `workflow_id`, `repo_path`, `model`, `schema`,
+`instructions` and `token_env` in each entry. The IDs are UUIDs. Use
+operator-provisioned repository paths and a distinct project-scoped
+environment credential named `SUPERVISOR_REVIEWER_TOKEN_…` per project.
+Use absolute paths for repositories, schema files and instructions.
+
+The worker checks the server's context digest, project ID, workflow ID and
+full commit before opening the configured repository. Managed review requires
+a Supervisor runtime that publishes those context fields. For legacy R7,
+use `--repo-path`, `--schema` and `--instructions` with
+`SUPERVISOR_DECISION_REVIEW_TOKEN` instead of a bindings file.

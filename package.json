@@ -1,0 +1,8 @@
+{
+  "name": "supervisor",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter ./web-admin run dev",
+    "build": "pnpm --filter ./web-admin run build"
+  }
+}

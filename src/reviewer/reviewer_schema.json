@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action", "reason"],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "continue",
+        "blocked",
+        "request_fix",
+        "technical_review",
+        "split_task",
+        "advance_phase",
+        "product_change",
+        "scope_change",
+        "budget_change",
+        "permission_change",
+        "security_exception"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    }
+  }
+}

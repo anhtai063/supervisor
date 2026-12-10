@@ -36,4 +36,40 @@ R1 bắt đầu từ commit R0.1 `22412a9ce94ba53752bab913985efe8134f919c9`. Sui
 | RISK-002 | Fallback timeout Windows chưa chứng minh dọn toàn bộ descendant process. Đưa vào acceptance criteria của R2 Recovery. |
 | RISK-003 | Hai deprecation warnings từ websockets/Uvicorn. Theo dõi ở maintenance backlog. |
 
+## Roadmap R7
+
+Sau R6, triển khai theo thứ tự abstraction → routing → queue → API provider → MCP provider → project context → delegation policy → acceptance. DEC-R7-001–008 xác định quyền của Supervisor và Human PO. Kiểm chứng trong môi trường cô lập, giữ runtime điều phối hiện tại.
+
 [ADR](src/DECISIONS.md) · [Runbook R1](src/deploy/R1_STORAGE_RUNBOOK.md)
+# Multi-project platform
+
+## Product requirements
+
+One Supervisor release and listener serve project-scoped MCP and an integrated administrative website. The minimum operator journey is sign in, register and clone a repository, review discovery, select or install tools, configure agents, execute required verification, configure the workflow and reviewer, then activate. The portal also covers Git connections, credentials, environments, policies, usage, audit and system settings. The administrator completes onboarding in the browser.
+
+Projects own their Git repository and branch, workspace, environment, commands, timeout, workflow, manifest, agent and reviewer settings, credentials and budgets. Shared tool versions and caches are reused. Existing projects continue operating during registration. PostgreSQL is the final persistence target.
+
+## Audit at R7.8
+
+| Component | Existing contract and required change |
+| --- | --- |
+| `src/server.py`, `src/auth.py`, `src/config.py` | Starlette mounts two FastMCP applications with one Engine. Bearer authentication assigns a role, while repo and test command come from the process. Managed v2 calls need an authenticated project principal and a workflow resolved within that project. Preserve legacy credentials and wire shapes. |
+| `src/engine.py`, `src/storage.py` | The Engine owns one verifier, lock, SQLite store and repo STOP path. Several reads and writes assume workflow 1. Reuse rule evaluation and state transitions through explicit scoped dependencies. Preserve atomic round, session, request result, fence, coverage, outbox and attempt updates and ambiguous-write reconciliation. |
+| `src/task_manifest.py`, `src/rules.py` | Reuse approved manifest revisions, hard rules and coverage gates. Repository content remains untrusted. Bind evidence to project, workflow, immutable commit and verification profile revision. |
+| `src/verifier.py`, `src/windows_job.py` | Reuse Git and process lifecycle logic where appropriate. A worktree and environment denylist cannot enforce project isolation. Require an isolated executor with scoped mounts, explicit environment, resource limits and descendant cleanup. Keep trusted credentialed fetching separate. Pin approved branch lineage and require executed tests. |
+| `src/decision_provider.py`, `src/decision_context.py` | Reuse bounded provider modes and advisory authority. Authorize each review grant, bind its digest to workflow and immutable repository context, preserve submission idempotency and STOP. The external MCP contract is present. The worker implementation and live integration are absent from this checkout. |
+| `src/tests`, `src/deploy` | R7 tests cover provider modes and legacy R2–R6 invariants. The service already uses one non-root systemd process. Service hardening alone does not isolate untrusted repository execution. |
+
+## Persistence and application boundaries
+
+SQLite owns the existing R7 workflow and all of its state until an authorized cutover. PostgreSQL owns managed project registration and the complete execution aggregates for managed workflows as they ship. Each operation commits to one authority. Avoid cross-store joins and duplicate writes. Use explicit legacy and managed adapters behind shared domain contracts. In PostgreSQL, include project ownership in foreign keys, fence workflow claims transactionally and key budget reservations by project and UTC day. Preserve raw-secret exclusions and retention semantics.
+
+Resolve the server-side principal before selecting a project. Resolve the workflow within that project and pass immutable context into routing, verification and review. Isolate legacy bearer access. Use stateless managed MCP transport or principal-bound sessions, with denial tests for foreign project IDs, review grants, and replay lookups.
+
+## Integrated web and setup
+
+Mount the same-origin Management API and portal before the legacy root mount. Starlette serves Next.js static export at a dedicated prefix. Use fixed exported pages and client navigation with backend project lookup. Keep session cookies, authorization, CSRF controls and audit records in Python. Keep API responses and credentials out of build output. The release builds CSS through Next.js with Tailwind v4 PostCSS. CLI v4 can use the same Tailwind input for standalone work without a second release CSS pipeline. See [Next.js Static Export](https://nextjs.org/docs/app/guides/static-exports) and [Tailwind CSS with Next.js](https://tailwindcss.com/docs/installation/framework-guides/nextjs).
+
+PostgreSQL owns setup state and jobs. Advance only from persisted acceptance evidence. Enforce one runnable attempt per step and configuration revision, fence retried work, invalidate dependent evidence after changes, and reconcile interrupted jobs on startup. Distinguish observed discovery from suggestions. Use a versioned installer catalog, prefer existing compatible versions, limit privilege and resources, and keep per-project service configuration separate. Return structured diagnostics and redact sensitive output before persisting it.
+
+See [TASKS.md](TASKS.md) for delivery dependencies and [Decisions](src/DECISIONS.md) for approved constraints.

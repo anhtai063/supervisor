@@ -40,6 +40,33 @@ def test_short_hash_accepted(sb):
     assert make_verifier(sb).verify(sha[:8]).status == "pass"
 
 
+def test_managed_verifier_only_executes_commits_on_its_approved_remote_and_branch(sb, tmp_path):
+    approved_sha = sb.commit({})
+    git(sb.dev, "checkout", "-qb", "unapproved")
+    git(sb.dev, "commit", "-q", "--allow-empty", "-m", "unapproved branch")
+    git(sb.dev, "push", "-q", "origin", "unapproved")
+    git(sb.repo, "fetch", "-q", "origin")
+    unapproved_sha = git(sb.repo, "rev-parse", "origin/unapproved")
+    cfg = sb.config()
+    verifier = Verifier(cfg.repo_path, cfg.build_cmd, cfg.test_cmd, cfg.test_timeout_sec,
+                        work_root=sb.work_root, expected_remote=sb.origin, expected_branch="main")
+
+    assert verifier.verify(unapproved_sha).diagnostic()["code"] == "git_commit_outside_branch"
+    assert verifier.verify(approved_sha[:8]).diagnostic()["code"] == "commit_invalid"
+    assert not os.path.exists(sb.marker)
+
+    other = Sandbox(tmp_path / "other")
+    git(sb.repo, "remote", "set-url", "origin", other.origin)
+    assert verifier.verify(approved_sha).diagnostic()["code"] == "git_remote_mismatch"
+    assert not os.path.exists(sb.marker)
+
+    git(sb.repo, "remote", "set-url", "origin", sb.origin)
+    result = verifier.verify(approved_sha)
+    assert result.status == "pass" and result.resolved_commit == approved_sha
+    assert os.path.exists(sb.marker)
+    assert_clean(sb)
+
+
 def test_test_fail_reports_exit_code_and_tail(sb):
     sha = sb.commit({"FAIL": "boom here"})
     r = make_verifier(sb).verify(sha)
@@ -62,6 +89,16 @@ def test_empty_build_cmd_skips_build(sb):
     sha = sb.commit({"BUILD_FAIL": "x"})
     r = make_verifier(sb, build_cmd="").verify(sha)
     assert r.status == "pass"
+
+
+def test_whitespace_test_command_cannot_pass(sb):
+    sha = sb.commit({})
+    result = make_verifier(sb, test_cmd=" \t ").verify(sha)
+    assert (result.status, result.phase, result.diagnostic_code) == (
+        "error", "config", "test_command_missing",
+    )
+    assert not os.path.exists(sb.marker)
+    assert_clean(sb)
 
 
 def test_timeout_kills_and_cleans(sb):
@@ -179,12 +216,20 @@ def test_argv_roundtrip_and_utf8_tasks(sb):
     assert result.tasks_md == "# Tasks\n- [ ] kiểm chứng tiếng Việt\n"
 
 
-def test_secrets_not_leaked_to_test_process(sb, monkeypatch):
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "super-secret")
-    monkeypatch.setenv("LLM_KEY", "llm-secret")
-    sha = sb.commit({"secrets.py": "import os\nassert not {'SUPERVISOR_TOKEN', 'LLM_KEY'} & os.environ.keys()\n"})
-    r = make_verifier(sb, test_cmd=command(sys.executable, "secrets.py")).verify(sha)
-    assert r.status == "pass" and r.log_tail == ""
+def test_service_configuration_not_inherited_by_legacy_commands(sb, monkeypatch):
+    for name in ("SUPERVISOR_TOKEN", "SUPERVISOR_ADMIN_SECRET", "SUPERVISOR_VAULT_KEYS",
+                 "SUPERVISOR_PORTAL_ACTIVATION", "SUPERVISOR_MCP_HTTPS_ORIGIN", "LLM_KEY"):
+        monkeypatch.setenv(name, "fixture-value")
+    monkeypatch.setenv("REPOSITORY_BUILD_FLAG", "enabled")
+    script = """import os
+assert not any(name.startswith("SUPERVISOR_") for name in os.environ)
+assert "LLM_KEY" not in os.environ
+assert os.environ["REPOSITORY_BUILD_FLAG"] == "enabled"
+"""
+    sha = sb.commit({"check_env.py": script})
+    check = command(sys.executable, "check_env.py")
+    result = make_verifier(sb, build_cmd=check, test_cmd=check).verify(sha)
+    assert result.status == "pass" and result.log_tail == ""
 
 
 def test_only_one_verification_at_a_time(sb, monkeypatch):
@@ -213,3 +258,13 @@ def test_same_failure_gives_same_signature_across_runs(sb):
     b = sb.commit({"FAIL": "same problem"}, "again")
     v = make_verifier(sb)
     assert v.verify(a).signature == v.verify(b).signature
+
+
+def test_aborted_verifier_refuses_new_work_without_running_anything(tmp_path):
+    marker = tmp_path / "ran"
+    verifier = Verifier(str(tmp_path), "", f"python -c \"open(r'{marker}', 'w')\"", 5)
+    verifier.abort()
+    result = verifier.verify("a" * 40)
+    assert result.status == "error"
+    assert not marker.exists()
+    verifier.abort()  # idempotent

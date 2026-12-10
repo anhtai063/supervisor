@@ -127,6 +127,22 @@ def test_competing_initializers_keep_winning_authority(tmp_path, monkeypatch):
     assert restarted.recent() == first.recent() and not restarted.reserve_strong_call(1)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX publication uses a staging hardlink")
+def test_startup_revalidates_after_staging_hardlink_is_removed(tmp_path, monkeypatch):
+    first = Storage(tmp_path)
+    staged = tmp_path / "staged"
+    staged.hardlink_to(first.path)
+    check_idle = storage._check_idle_authority
+
+    def unlink_during_preflight(path, artifacts):
+        staged.unlink(missing_ok=True)
+        check_idle(path, artifacts)
+
+    monkeypatch.setattr(storage, "_check_idle_authority", unlink_during_preflight)
+    restarted = Storage(tmp_path)
+    assert restarted.next_round() == first.next_round()
+
+
 @pytest.mark.parametrize("contents", [b"", b"unrecognized database"])
 def test_unknown_authority_is_preserved(tmp_path, contents):
     authority = tmp_path / DB_NAME
@@ -750,6 +766,12 @@ async def test_verifier_diagnostics_exclude_git_output_and_chained_exceptions(tm
             if failure == "exception":
                 raised()
             return _Run(128, f"{output_secret} {repo_url}", False)
+        if failure == "cleanup":
+            if command == "rev-parse":
+                return _Run(0, "a" * 40, False)
+            assert command == "worktree" and args[4] == "add"
+            Path(args[-2]).mkdir()
+            return _Run(128, output_secret, False)
         assert command == "rev-parse"
         return _Run(1, "", False)
 
@@ -757,7 +779,8 @@ async def test_verifier_diagnostics_exclude_git_output_and_chained_exceptions(tm
     engine = Engine(cfg, verifier)
     live = json.loads(await engine.report_and_wait("report", "a" * 40))
     assert live["verdict"] == "continue"
-    code = "verifier_internal_error" if failure == "exception" else "git_resolve_failed"
+    code = {"exception": "verifier_internal_error", "fetch": "git_resolve_failed",
+            "cleanup": "git_worktree_add_failed"}[failure]
     assert f"code={code}" in live["next_instruction"]
     exported = tmp_path / "history.export.jsonl"
     export_history(tmp_path, exported)
@@ -835,7 +858,7 @@ async def test_no_transaction_during_external_io_and_secret_sentinel(tmp_path, m
         return llm.Reply(json.dumps({"verdict": "blocked", "assessment": sentinel,
                                      "next_instruction": ""}), sentinel, {})
 
-    def notify(payload):
+    def notify(payload, *_):
         probe("webhook")
         assert engine.storage.recent()[-1]["verdict"] == "blocked"
 

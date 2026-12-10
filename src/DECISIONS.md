@@ -103,7 +103,7 @@ Chi tiết cutover, tương thích và recovery nằm trong [runbook R1](deploy/
 - **DEC-R1-004 · Positive Backup Confirmation.** Archive format 2 bổ sung manifest có snapshot identity và ledger receipt độc lập trong mỗi snapshot. Ledger được dựng rỗng trong staging, đồng bộ và publish cùng snapshot. Chỉ chốt receipt sau tất cả checkpoint đồng bộ publication. Dùng SQLite rollback DELETE với synchronous EXTRA cho riêng receipt. Restore/prune kiểm metadata, positive row và snapshot bytes. Không suy ra eligibility từ sự vắng mặt của marker hay sự tồn tại của ledger file. Giữ nguyên schema v2 của authority.
 - **Legacy và recovery.** Kiểm mọi legacy record theo hard-rule và đường LLM thực tế của commit `344506ea42c10f9265c3448ca45a4f67e2e974cc`, gồm repeat transitions. Authority khởi động bằng probe read-only. Với journal hot, xác minh clone có cùng DB/journal và provenance v2, rồi kiểm lại identity/digest trước khi cho SQLite recover source trong ranh giới một active owner và ACL thư mục.
 
-[Runbook R1](deploy/R1_STORAGE_RUNBOOK.md) · [R1.3 report](../R1_SECOND_REMEDIATION_REPORT.md)
+[Runbook R1](deploy/R1_STORAGE_RUNBOOK.md) · [R1.3 report](https://github.com/anhtai063/supervisor/blob/f838648cc1ae5eba37294b58aad0e8512e023fd2/R1_SECOND_REMEDIATION_REPORT.md)
 
 ## R1.7 — Technical acceptance và roadmap
 
@@ -111,8 +111,49 @@ Chi tiết cutover, tương thích và recovery nằm trong [runbook R1](deploy/
 |---|---|
 | DEC-R1-005 | R1 technical acceptance **ACCEPTED** dựa trên R1.6. R1 production readiness **PENDING**. R1 deployment **NOT AUTHORIZED**. |
 | DEC-R1-006 | Phê duyệt một local commit R1 sau final regression và kiểm tra staged inventory. Push và deployment cần phê duyệt riêng. |
-| DEC-R1-007 | Audit Evidence Preservation Exception. Giữ nguyên bytes R1_INDEPENDENT_REVIEW.md (SHA-256 8f88f89d2ee4cd77cefdbeb8adbedf0d577928f732c291a8618632ed4d6204c9). Chỉ chấp thuận trailing whitespace tại dòng 11 trong staged whitespace check. |
+| DEC-R1-007 | Audit Evidence Preservation Exception. Giữ nguyên bytes [R1_INDEPENDENT_REVIEW.md](https://github.com/anhtai063/supervisor/blob/f838648cc1ae5eba37294b58aad0e8512e023fd2/R1_INDEPENDENT_REVIEW.md) (SHA-256 8f88f89d2ee4cd77cefdbeb8adbedf0d577928f732c291a8618632ed4d6204c9). Chỉ chấp thuận trailing whitespace tại dòng 11 trong staged whitespace check. |
 | DEC-ROADMAP-001 | Supervisor Dogfooding Pilot **APPROVED AFTER DEPLOYMENT GATES**. Chạy sau deployment được phê duyệt và MCP smoke đạt. |
 | DEC-ROADMAP-002 | Phê duyệt định hướng Supervisor-assisted development cho R2–R6, theo approval và acceptance của từng Wave. R2 implementation **BLOCKED UNTIL DOGFOODING GATE**. |
 
-[Xem hồ sơ nghiệm thu R1](../R1_ACCEPTANCE_REPORT.md).
+[Xem hồ sơ nghiệm thu R1](https://github.com/anhtai063/supervisor/blob/f838648cc1ae5eba37294b58aad0e8512e023fd2/R1_ACCEPTANCE_REPORT.md).
+
+### Ngoại lệ DEC-ROADMAP-002 cho R2
+
+PO phê duyệt một lần toàn bộ R2.1–R2.6 trên `agent/supervisor` với Supervisor MCP hiện tại, trước Dogfooding Gate chính thức. Supervisor MCP điều phối và kiểm chứng từng task. Agent tự triển khai, sửa lỗi, chạy test, commit, push và gửi SHA cho Supervisor. Chỉ thị hợp lệ trong phạm vi được thực hiện ngay, không cần PO phê duyệt lại từng task hay quyết định kỹ thuật thông thường.
+
+Chỉ hỏi PO khi cần mở rộng phạm vi, quyết định hành vi sản phẩm chưa được duyệt, hoặc gặp blocker không thể tự xử lý. Giữ nguyên hard rules, security boundaries và quyền thực thi của môi trường. Đối soát trạng thái report khi MCP bị gián đoạn trước khi thử lại hoặc chuyển task.
+
+### Phê duyệt R3
+
+PO phê duyệt toàn bộ R3.1–R3.6 trên `agent/supervisor` từ baseline `8bfb2f931572818a5cd7414f3468e1cebfa17972`. Supervisor MCP hiện tại điều phối và kiểm chứng trong phạm vi này. Không cần phê duyệt lại từng task hoặc chờ Dogfooding Gate. Triển khai source và test trong repository, giữ nguyên runtime đang phục vụ.
+
+ADR 04 và PO-03/PO-06 áp dụng cho coverage. Chỉ dùng bằng chứng trực tiếp từ Git snapshot bất biến trong đúng workflow, manifest revision và verification profile. MCP v1 giữ contract hiện tại. Legacy coverage là unknown. Enforce dành cho workflow v2 với manifest đã duyệt sau khi đối chiếu ở chế độ observe.
+
+Operator đăng ký manifest đã duyệt qua `storage_admin.py approve-manifest DATA_DIR MANIFEST`. `SUPERVISOR_COVERAGE_MODE` mặc định là `observe`, ghi kết quả so sánh khi v2 đề xuất hoàn tất. `enforce` áp dụng cổng coverage cho verdict v2 mới. Replay trả verdict đã lưu và các round lịch sử không được bổ sung evidence.
+
+### Phê duyệt R4–R6
+
+PO phê duyệt một lần toàn bộ R4–R6 từ baseline `20bbc4519f02151f169c1a28fa1a43201d735c98`. Supervisor MCP tiếp tục điều phối từng task. Chuyển phase khi đạt tiêu chí nghiệm thu của phase hiện tại, với Agent Resume ở repository sample-pilot theo PO-08. R6 kiểm chứng candidate MCP v2 và các workflow tích hợp trong môi trường riêng. Verdict của runtime điều phối chỉ xác nhận lượt kiểm chứng commit tương ứng.
+
+### R7 — Các quyết định đã được PO phê duyệt
+
+| Quyết định | Nội dung |
+|---|---|
+| DEC-R7-001 | Ba mode `internal_llm`, `external_api` và `external_mcp` lần lượt dùng engine hiện tại, LLM qua API, và quyết định từ MCP client bên ngoài. |
+| DEC-R7-002 | AI PO Delegate được phân tích báo cáo và evidence, đánh giá kiến trúc, yêu cầu sửa lỗi, phân rã và điều phối task, quyết định kỹ thuật và chuyển phase trong roadmap đã duyệt. |
+| DEC-R7-003 | Supervisor giữ quyền Git/build/test verification, hard rules, task coverage, request registry, persistence, idempotency, cancellation recovery và budget. Delegate không ghi đè hard rules hoặc kết quả verifier. |
+| DEC-R7-004 | Human PO duyệt phạm vi một lần và giữ quyền đổi yêu cầu sản phẩm, mở rộng phạm vi, tăng ngân sách, đổi quyền và duyệt ngoại lệ bảo mật. Delegate không tự mở rộng quyền. |
+| DEC-R7-005 | Một Supervisor MCP làm cầu nối giữa Codex và ChatGPT, tái sử dụng R1–R6. |
+| DEC-R7-006 | Chọn provider tường minh. Chỉ chuyển provider khi được cấu hình cho phép, không gọi đồng thời và giữ hard rules khi provider lỗi, quá hạn hoặc trả dữ liệu sai. |
+| DEC-R7-007 | R7 bắt đầu sau nghiệm thu R6 tại baseline `f05bbb4ea97310f547c84f52525211715ab129cd`. |
+| DEC-R7-008 | R7.0 PASS cho MCP bridge cục bộ. Secure MCP Tunnel, MCP Events, Workspace Agent API Trigger và luồng ChatGPT thật → quyết định → Codex thực thi còn chưa xác minh. Dùng tích hợp chính thức và không dùng cookie hoặc ChatGPT session token. |
+## Multi-project platform
+
+| PO decision | Approved scope |
+| --- | --- |
+| DEC-001–003 | Multiple projects share one Supervisor runtime and one MCP endpoint. |
+| DEC-004–007 | The portal ships with Supervisor and uses its Python backend, React/Next.js and Tailwind CSS v4 with CLI v4 support. |
+| DEC-008–009 | PostgreSQL is the target database. Existing SQLite data moves in a later phase. |
+| DEC-010–012 | Register projects through the portal, enforce sequential setup and support shared environment installation and reuse. |
+
+The implementation uses a modular monolith. The SQLite R7 workflow remains its own authority during the transition. PostgreSQL owns managed projects and their execution state. Starlette serves the Next.js static export from the same release and listener. See [Architecture Baseline](../ARCHITECTURE_BASELINE.md).
