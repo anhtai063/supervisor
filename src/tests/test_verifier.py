@@ -216,12 +216,20 @@ def test_argv_roundtrip_and_utf8_tasks(sb):
     assert result.tasks_md == "# Tasks\n- [ ] kiểm chứng tiếng Việt\n"
 
 
-def test_secrets_not_leaked_to_test_process(sb, monkeypatch):
-    monkeypatch.setenv("SUPERVISOR_TOKEN", "super-secret")
-    monkeypatch.setenv("LLM_KEY", "llm-secret")
-    sha = sb.commit({"secrets.py": "import os\nassert not {'SUPERVISOR_TOKEN', 'LLM_KEY'} & os.environ.keys()\n"})
-    r = make_verifier(sb, test_cmd=command(sys.executable, "secrets.py")).verify(sha)
-    assert r.status == "pass" and r.log_tail == ""
+def test_service_configuration_not_inherited_by_legacy_commands(sb, monkeypatch):
+    for name in ("SUPERVISOR_TOKEN", "SUPERVISOR_ADMIN_SECRET", "SUPERVISOR_VAULT_KEYS",
+                 "SUPERVISOR_PORTAL_ACTIVATION", "SUPERVISOR_MCP_HTTPS_ORIGIN", "LLM_KEY"):
+        monkeypatch.setenv(name, "fixture-value")
+    monkeypatch.setenv("REPOSITORY_BUILD_FLAG", "enabled")
+    script = """import os
+assert not any(name.startswith("SUPERVISOR_") for name in os.environ)
+assert "LLM_KEY" not in os.environ
+assert os.environ["REPOSITORY_BUILD_FLAG"] == "enabled"
+"""
+    sha = sb.commit({"check_env.py": script})
+    check = command(sys.executable, "check_env.py")
+    result = make_verifier(sb, build_cmd=check, test_cmd=check).verify(sha)
+    assert result.status == "pass" and result.log_tail == ""
 
 
 def test_only_one_verification_at_a_time(sb, monkeypatch):

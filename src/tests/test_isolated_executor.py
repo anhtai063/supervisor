@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import tempfile
 import time
 
 import pytest
@@ -176,6 +177,9 @@ def test_scoped_command_cannot_see_other_projects_the_trusted_clone_or_the_host(
     sb = Sandbox(tmp_path / "mine")
     script = f'''
 import os
+import sys
+from pathlib import Path
+
 def gone(path):
     return not os.path.exists(path)
 git_pointer = open(".git").read().split("gitdir:")[1].strip() if os.path.isfile(".git") else None
@@ -184,7 +188,10 @@ assert gone({str(home_marker)!r}), "service files visible"
 assert gone({sb.repo!r}), "trusted clone visible"
 assert gone({sb.origin!r}), "origin visible"
 assert git_pointer is None or gone(git_pointer), "gitdir pointer reachable"
-assert set(os.listdir("/")) <= {{"bin", "sbin", "lib", "lib64", "usr", "etc", "dev", "proc", "tmp", "tmp", "{str(tmp_path).split("/")[1]}"}}, os.listdir("/")
+allowed_roots = {{"bin", "sbin", "lib", "lib64", "usr", "etc", "dev", "proc", "tmp", {tmp_path.parts[1]!r}}}
+for interpreter_path in (Path(sys.executable), Path(sys.executable).resolve(), Path(sys.base_prefix)):
+    allowed_roots.update(interpreter_path.parts[1:2])
+assert set(os.listdir("/")) <= allowed_roots, os.listdir("/")
 assert not os.access("/usr", os.W_OK) and not os.path.exists("/root")
 open("created-in-worktree", "w").write("ok")
 open(os.path.join(os.environ["HOME"], "scratch-ok"), "w").write("ok")
@@ -243,14 +250,17 @@ assert subprocess.run(["mount", "-t", "tmpfs", "tmpfs", "/tmp"], capture_output=
 
 
 @scoped
-def test_scoped_failures_are_reported_as_test_failures_and_cleanup_leaves_nothing(tmp_path):
-    sb = Sandbox(tmp_path)
+def test_scoped_failures_are_reported_as_test_failures_and_cleanup_leaves_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    outer_run = tmp_path / "supervisor-wt-outer"
+    outer_run.mkdir()
+    sb = Sandbox(tmp_path / "nested")
     v, sha = verifier(sb, "raise SystemExit(3)\n", _scoped_policy())
     result = v.verify(sha)
     assert result.status == "fail" and result.phase == "test" and result.exit_code == 3
     assert sb.worktrees() == [f"worktree {sb.repo}"]
-    import tempfile
-    assert not [p for p in os.listdir(tempfile.gettempdir()) if p.startswith("supervisor-wt-")]
+    assert os.listdir(sb.work_root) == []
+    assert outer_run.is_dir()
 
 
 @pytest.mark.parametrize("network", ["allow", "none"])

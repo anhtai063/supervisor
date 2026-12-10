@@ -40,10 +40,15 @@ _POLL_SEC = 0.2          # how often a running command looks at the abort flag
 _REAP_SEC = 10.0         # how long a killed command is given to be reaped
 _CLEANUP_RETRY_SEC = 3.0  # Windows: files of a just-killed process stay locked for a moment
 _RETRY_CLEANUP = os.name == "nt"
-# Bí mật của chính Supervisor, không cho lọt vào môi trường chạy build/test.
-_SECRET_ENV = ("SUPERVISOR_TOKEN", "LLM_KEY", "NOTIFY_URL", "SUPERVISOR_DECISION_API_KEY",
-               "SUPERVISOR_DECISION_REVIEW_TOKEN", "SUPERVISOR_POSTGRES_DSN",
-               "TEST_PROJECT_REGISTRY_POSTGRES_DSN", "SUPERVISOR_MANAGED_PROFILES")
+_SERVICE_ENV_NAMES = frozenset({"LLM_KEY", "NOTIFY_URL", "TEST_PROJECT_REGISTRY_POSTGRES_DSN"})
+
+
+def _subprocess_environment() -> dict[str, str]:
+    # Server configuration must not activate Supervisor services inside a repository command.
+    return {
+        key: value for key, value in os.environ.items()
+        if not key.upper().startswith("SUPERVISOR_") and key.upper() not in _SERVICE_ENV_NAMES
+    }
 
 
 @dataclass
@@ -376,8 +381,8 @@ class Verifier:
         # stdout, stderr or file writes cannot become task instructions.
         tasks = None if self._preflight else self._read_committed_tasks(sha, wt)
 
-        if self.policy is None:  # legacy: inherit the service environment minus known secrets
-            env = {k: v for k, v in os.environ.items() if k not in _SECRET_ENV and not k.startswith("SUPERVISOR_REVIEWER_TOKEN_")}
+        if self.policy is None:  # legacy commands keep repository-defined environment settings
+            env = _subprocess_environment()
             scratch = os.path.join(os.path.dirname(wt), "scratch")
         else:
             scratch = os.path.join(os.path.dirname(wt), "scratch")
@@ -473,7 +478,7 @@ class Verifier:
 
     # -- chạy tiến trình
     def _git(self, args: list[str], extra_env: dict[str, str] | None = None) -> _Run:
-        env = {key: value for key, value in os.environ.items() if key not in _SECRET_ENV and not key.startswith("SUPERVISOR_REVIEWER_TOKEN_")}
+        env = _subprocess_environment()
         env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
         if self.portal_fetch_env is not None:
             names = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LANG"}
