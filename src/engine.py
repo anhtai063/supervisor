@@ -289,7 +289,7 @@ class Engine:
             elif metadata["source"] == "llm":
                 durable_payload["assessment"] = "Review blocked the request."
             notice = (self._destination_digest(cfg.notify_url), durable_payload)
-        if result is not None and d.rule != "stop":
+        if claim is not None and result is not None and d.rule != "stop":
             diagnostic = result.report_diagnostic(lambda text: llm.mask(text, cfg) == text)
             if diagnostic is not None:
                 response["verification"] = diagnostic

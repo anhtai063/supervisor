@@ -89,7 +89,7 @@ Biến mới (xem `.env.example`): `REPO_PATH`, `BUILD_CMD`, `TEST_CMD`, `TEST_T
 - Dữ liệu R1 nằm trong `$DATA_DIR/supervisor.sqlite3`. Đọc hướng dẫn
   [migration, export, backup và rollback](R1_STORAGE_RUNBOOK.md) trước cutover.
 
-Khi `TEST_CMD` gọi trực tiếp `pytest` hoặc `python -m pytest`, báo cáo lỗi kèm
+Trên `/v2/mcp`, khi `TEST_CMD` gọi trực tiếp `pytest` hoặc `python -m pytest`, báo cáo lỗi kèm
 `verification` với SHA đầy đủ, fingerprint của profile và tối đa 10 mục lỗi.
 Mỗi mục có ID pytest, giai đoạn và lệnh tái hiện. Chạy `rerun_argv` từ thư mục
 gốc của checkout đúng SHA, trong môi trường của profile. `rerun_command` dùng
