@@ -1,0 +1,69 @@
+# Pilot review mã nguồn trên GitHub
+
+PO chọn GitHub trên repository Supervisor cho giai đoạn này. Phạm vi kết
+thúc tại review mã nguồn. Reviewer gửi **Approve** hoặc **Request changes**
+trên GitHub và người dùng thực hiện merge. [So sánh các phương án](pr-mr-integration.md)
+ghi lại những lựa chọn đã đánh giá cho các bước sau review.
+
+## Cấu hình candidate
+
+Dùng một workflow managed đã có manifest được duyệt, verifier profile cô lập
+và preflight được bật theo [hướng dẫn](preflight.md). Đăng ký đúng Git remote
+HTTPS có đuôi `.git`, nhánh đích và quy ước nhánh nguồn trong workflow.
+
+Tạo GitHub App riêng cho pilot, cài đặt trên repository Supervisor và cấp
+**Pull requests: Read-only** cùng quyền metadata mặc định. Có thể tắt webhook.
+Lưu PEM và JSON cấu hình ở thư mục bí mật dành cho service, bên ngoài mọi
+checkout, worktree và các đường dẫn mount cho lệnh build/test. Cấp quyền đọc
+tối thiểu cho tiến trình Supervisor và trỏ `SUPERVISOR_GITHUB_REVIEW_CONFIG`
+đến đường dẫn tuyệt đối của JSON. Mỗi cấu hình ràng buộc một workflow với ID
+repository bất biến, installation ID và danh sách ID reviewer GitHub đã được
+project giao quyền.
+
+~~~json
+{
+  "00000000-0000-0000-0000-000000000001": {
+    "repository_id": 1483094886,
+    "installation_id": 12345678,
+    "client_id": "Iv1_example",
+    "private_key_file": "/srv/supervisor/credentials/github-review.pem",
+    "reviewer_ids": [123456]
+  }
+}
+~~~
+
+Mỗi token cài đặt được cấp cho đúng repository với quyền đọc PR. API gọi qua
+HTTPS tới `api.github.com`. Tích hợp đọc PR mở, sẵn sàng review, với source và
+target thuộc repository đã cấu hình. Pilot dùng PR cùng repository.
+
+## Developer và Reviewer
+
+1. Developer push nhánh theo quy ước của project, gọi `start_preflight` và
+   chờ PASS trên đúng SHA. Sau đó mở PR vào nhánh đích của workflow.
+2. Agent hoặc reviewer dùng MCP token của chính project gọi
+   `get_github_review_context` với `workflow_id`, `pull_number`,
+   `request_id` preflight, `task_id` và `manifest_revision` đã duyệt.
+   Kết quả gồm URL diff cố định theo base/head, tiêu chí task và marker
+   gắn với repo, PR, workflow, task, manifest, preflight và verifier profile.
+3. Reviewer kiểm tra diff và tiêu chí. Khi gửi review GitHub, đặt
+   `review_marker` do MCP trả về trên một dòng riêng trong nội dung review.
+   Marker cho phép Supervisor gắn dấu xác nhận của reviewer có quyền với
+   đúng base, head và tiêu chí mà reviewer vừa kiểm tra.
+4. Gọi lại MCP để đọc kết quả. `changes_requested` trả PR về developer sửa.
+   `approved` cho biết đã có review hợp lệ. Review bị dismiss, review của
+   tác giả PR và review thiếu marker hiện hành không được tính.
+
+Khi head đổi, chạy preflight cho SHA mới. Khi base hoặc task/manifest đổi,
+lấy lại diff và gửi review cho marker mới. Khi workflow STOP, cấu hình
+verifier đổi hoặc token nộp preflight bị thu hồi, lấy PASS mới trước review.
+Verdict R7 vẫn do workflow Supervisor xử lý theo hợp đồng hiện tại.
+
+### Nghiệm thu trước khi bật
+
+Thử trên listener cô lập với một GitHub App dành riêng cho pilot. Dùng hai tài
+khoản GitHub khác nhau cho developer và reviewer, cùng hai project MCP để
+kiểm tra từ chối truy cập chéo. Bao gồm các lượt approve, request changes,
+dismiss, đổi head, đổi base, STOP và review của người ngoài danh sách. Xác
+nhận API đọc đúng PR và diff thuộc SHA đã preflight.
+
+[GitHub App và installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) · [GitHub Pull Request Reviews API](https://docs.github.com/en/rest/pulls/reviews).

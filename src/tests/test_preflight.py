@@ -3,9 +3,10 @@ import json
 import os
 import sys
 import time
+from types import SimpleNamespace
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -156,7 +157,12 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
     for label in ("first", "second"):
         repo = Sandbox(tmp_path / label)
         project, workflow, token = register(registry, repo.origin)
+        manifest = tmp_path / f"{label}-manifest.md"
+        baseline = git(repo.repo, "rev-parse", "HEAD")
+        manifest.write_text(f"# Task Manifest\nRevision: 1\nBaseline: {baseline}\n"
+                            "- [required] TASK-1@1: Review the current diff\n", encoding="utf-8")
         profile = {"project_id": str(project), "workflow_id": str(workflow), "repo_path": repo.repo,
+                   "manifest_path": str(manifest),
                    "build_cmd": command(sys.executable, "build_check.py"),
                    "test_cmd": command(sys.executable, "test_check.py"),
                    "test_timeout_sec": 20,
@@ -187,6 +193,11 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
     router = build_managed_router(dsn, str(config_file))
     queue = router.preflight.queue
     last = requests[-1][1]
+    first_workflow = UUID(requests[0][1]["workflow_id"])
+    router.github_reviews[first_workflow] = SimpleNamespace(read=lambda _, number, evidence: {
+        "number": number, "task": evidence["task_id"], "commit": evidence["commit"],
+        "criteria": evidence["criteria"],
+    })
     finish = queue.finish
     expired_attempts = []
 
@@ -251,6 +262,23 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
             assert result["result"]["resolved_commit"] == args["commit"]
         assert expired_attempts == [False]
         assert call(first_token, "start_preflight", first) == results[0]
+        review = {"workflow_id": first["workflow_id"], "request_id": first["request_id"],
+                  "pull_number": 10, "task_id": "TASK-1", "manifest_revision": 1}
+        assert call(first_token, "get_github_review_context", review) == {
+            "number": 10, "task": "TASK-1", "commit": first["commit"], "criteria": "Review the current diff",
+        }
+        assert "unavailable" in call(requests[-1][0], "get_github_review_context", review)
+        assert "managed project credential" in call(config.token, "get_github_review_context", review)
+        assert "approved task manifest" in call(
+            first_token, "get_github_review_context", {**review, "manifest_revision": 2},
+        )
+        from managed_report_storage import ManagedReportStorage
+
+        principal = registry.authenticate(first_token.encode())
+        storage = ManagedReportStorage(dsn)
+        storage.set_stop(principal.project_id, first_workflow, True)
+        storage.set_stop(principal.project_id, first_workflow, False)
+        assert "current matching preflight PASS" in call(first_token, "get_github_review_context", review)
         with router.preflight.queue.connect() as db:
             assert db.execute("SELECT fence FROM preflight_runs WHERE (workflow_id, request_id) = (%s, %s)",
                               (first["workflow_id"], first["request_id"])).fetchone() == (1,)

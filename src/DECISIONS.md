@@ -157,3 +157,11 @@ PO phê duyệt một lần toàn bộ R4–R6 từ baseline `20bbc4519f02151f16
 | DEC-010–012 | Register projects through the portal, enforce sequential setup and support shared environment installation and reuse. |
 
 The implementation uses a modular monolith. The SQLite R7 workflow remains its own authority during the transition. PostgreSQL owns managed projects and their execution state. Starlette serves the Next.js static export from the same release and listener. See [Architecture Baseline](../ARCHITECTURE_BASELINE.md).
+
+## Pilot review mã nguồn PR
+
+PO chọn GitHub trên repository Supervisor cho pilot. Phạm vi triển khai kết
+thúc tại review mã nguồn. Reviewer quyết định trên GitHub, người dùng thực hiện
+merge. Kết quả review gắn với preflight, task, head SHA và base SHA theo
+[hướng dẫn pilot](deploy/github-review.md). Quyền phán quyết R7 vẫn theo
+DEC-R7-003 và DEC-R7-004.

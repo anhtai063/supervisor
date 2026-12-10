@@ -31,3 +31,5 @@ fence. A worker with an expired or superseded lease cannot publish a result.
 STOP generation changes and revoked request credentials also block publication.
 The API returns diagnostics and exit status. Build logs, reviewer decisions,
 task completion and merge remain outside this tool.
+
+For the GitHub source review pilot, use the [review workflow](github-review.md).

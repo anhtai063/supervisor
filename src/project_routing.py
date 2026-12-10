@@ -31,11 +31,13 @@ class WorkflowOperations(Protocol):
 
 
 class ProjectRouter:
-    def __init__(self, registry: ProjectRegistry, operations: WorkflowOperations, portal=None, *, preflight=None):
+    def __init__(self, registry: ProjectRegistry, operations: WorkflowOperations, portal=None, *,
+                 preflight=None, github_reviews=None):
         self._registry = registry
         self._operations = operations
         self.portal = portal
         self.preflight = preflight
+        self.github_reviews = github_reviews or {}
 
     async def reconcile_startup(self) -> None:
         hook = getattr(self._operations, "reconcile_startup", None)
@@ -89,6 +91,22 @@ class ProjectRouter:
     async def get_preflight_status(self, principal, workflow_id, request_id):
         context = await self._resolve(principal, workflow_id, "agent")
         return await self.preflight.status(context, request_id)
+
+    async def get_github_review_context(self, principal, workflow_id, number, request_id, task_id,
+                                        manifest_revision):
+        if principal.role not in ("agent", "reviewer"):
+            raise ValueError("workflow is unavailable")
+        context = await self._resolve(principal, workflow_id, principal.role)
+        integration = self.github_reviews.get(workflow_id)
+        if integration is None:
+            raise ValueError("GitHub review is unavailable for this workflow")
+        selection = (context, request_id, task_id, manifest_revision)
+        evidence = await asyncio.to_thread(self.preflight.review_evidence, *selection)
+        result = await asyncio.to_thread(integration.read, context, number, evidence)
+        current = await self._resolve(principal, workflow_id, principal.role)
+        if current != context or evidence != await asyncio.to_thread(self.preflight.review_evidence, *selection):
+            raise ValueError("workflow or preflight changed during GitHub review lookup")
+        return result
 
     async def list_pending_decisions(self, principal: ManagedPrincipal, workflow_id: UUID) -> str:
         context = await self._resolve(principal, workflow_id, "reviewer")

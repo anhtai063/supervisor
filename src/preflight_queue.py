@@ -65,6 +65,21 @@ class PreflightQueue:
         with self.connect() as db:
             return self._status(db, key) or {"request_id": key[2], "status": "unknown_request"}
 
+    def review_status(self, key):
+        with self.connect() as db:
+            row = db.execute("""
+                SELECT q.branch, q.commit_sha, q.profile, q.result
+                FROM preflight_runs q
+                JOIN project_workflows w ON (w.project_id, w.id) = (q.project_id, q.workflow_id)
+                JOIN project_tokens t ON (t.project_id, t.digest) = (q.project_id, q.token_digest)
+                WHERE (q.project_id, q.workflow_id, q.request_id) = (%s, %s, %s)
+                  AND q.state = 'finished' AND NOT w.stop_active AND w.stop_generation = q.stop_generation
+                  AND t.role = 'agent' AND t.revoked_at IS NULL
+            """, key).fetchone()
+            if row is None:
+                return None
+            return dict(zip(("request_id", "branch", "commit", "profile", "result"), (key[2], *row)))
+
     @staticmethod
     def _status(db, key):
         row = db.execute("""
