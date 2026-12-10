@@ -43,3 +43,13 @@ export function AdminDialog({title, children, busy, message, onClose}) {
     {children}
   </dialog>;
 }
+
+export function PageHeader({id, title, description, action}) {
+  return <header className="admin-section-header">
+    <div>
+      <h1 className="text-2xl font-bold tracking-tight" id={id}>{title}</h1>
+      {description && <p className="admin-muted">{description}</p>}
+    </div>
+    {action}
+  </header>;
+}

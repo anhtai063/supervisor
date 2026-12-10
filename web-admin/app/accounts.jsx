@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect, useId, useState} from 'react';
-import {AdminDialog, Badge} from './admin-ui';
+import {AdminDialog, Badge, PageHeader} from './admin-ui';
 
 const MIN_PASSWORD = 12;
 
@@ -18,22 +18,22 @@ export function SignInForm({onSecret, onAccount, busy, signingIn}) {
   }}>
     {useSecret ? (
       <div>
-        <label htmlFor="login-secret">Administrator secret</label>
+        <label htmlFor="login-secret">Khóa quản trị</label>
         <input className="admin-input" id="login-secret" name="secret" type="password" required autoComplete="off" />
       </div>
     ) : <>
       <div>
-        <label htmlFor="login-username">Username</label>
+        <label htmlFor="login-username">Tên đăng nhập</label>
         <input className="admin-input" id="login-username" name="username" required autoComplete="username" />
       </div>
       <div>
-        <label htmlFor="login-password">Password</label>
+        <label htmlFor="login-password">Mật khẩu</label>
         <input className="admin-input" id="login-password" name="password" type="password" required autoComplete="current-password" />
       </div>
     </>}
-    <button className="admin-button primary" disabled={busy}>{signingIn ? 'Signing in…' : 'Sign in'}</button>
+    <button className="admin-button primary" disabled={busy}>{signingIn ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
     <button type="button" className="admin-button" disabled={busy} onClick={() => setUseSecret(value => !value)}>
-      {useSecret ? 'Sign in with an account' : 'Use the shared administrator secret (first-time setup)'}
+      {useSecret ? 'Đăng nhập bằng tài khoản' : 'Dùng khóa quản trị (thiết lập lần đầu)'}
     </button>
   </form>;
 }
@@ -119,35 +119,30 @@ export function AccountsPanel({call, run, username, pending, message, clearMessa
   }
 
   const activeAdminCount = accounts?.filter(account => account.role === 'admin' && !account.disabled).length;
-  const createTitle = bootstrap ? 'Create the first administrator' : 'Create account';
+  const createTitle = bootstrap ? 'Tạo quản trị viên đầu tiên' : 'Tạo tài khoản';
   const dialogMessage = message?.scope === 'accountDialog' ? message : null;
   const dialogBusy = pending.accountDialog;
 
   return <section className="admin-section" id="accounts" aria-labelledby="accounts-title">
-    <header className="admin-section-header">
-      <div>
-        <h2 id="accounts-title">Accounts</h2>
-        <p className="admin-muted">Manage who can access Supervisor Administration.</p>
-      </div>
-      {(!bootstrap || accounts?.length === 0) && <button className="admin-button primary" type="button"
-        disabled={pending.accounts} onClick={() => openDialog('create')}>+ {createTitle}</button>}
-    </header>
-    {pending.accounts && !accounts && <p className="admin-muted" role="status">Loading accounts…</p>}
+    <PageHeader id="accounts-title" title="Tài khoản" description="Ai có thể đăng nhập và quyền hạn của họ."
+      action={(!bootstrap || accounts?.length === 0) && <button className="admin-button primary" type="button"
+        disabled={pending.accounts} onClick={() => openDialog('create')}>+ {createTitle}</button>} />
+    {pending.accounts && !accounts && <p className="admin-muted" role="status">Đang tải tài khoản…</p>}
     {!accounts && message?.scope === 'accounts' && message.error && <button className="admin-button" type="button"
-      onClick={() => run(load, 'accounts')}>Reload accounts</button>}
+      onClick={() => run(load, 'accounts')}>Tải lại tài khoản</button>}
     {bootstrap && accounts?.length > 0 && (
-      <p className="admin-card admin-padded">Accounts exist. Sign out and sign in with an administrator account to manage them.</p>
+      <p className="admin-card admin-padded">Đã có tài khoản. Hãy đăng xuất rồi đăng nhập bằng tài khoản quản trị để quản lý.</p>
     )}
-    {!bootstrap && accounts && <div className="admin-card admin-table-scroll" tabIndex={0} role="region" aria-label="Accounts table">
+    {!bootstrap && accounts && <div className="admin-card admin-table-scroll" tabIndex={0} role="region" aria-label="Bảng tài khoản">
       <table className="admin-table">
         <thead><tr>
-          <th scope="col">Username</th>
-          <th scope="col">Role</th>
-          <th scope="col">Status</th>
-          <th scope="col" className="admin-actions">Actions</th>
+          <th scope="col">Tên đăng nhập</th>
+          <th scope="col">Vai trò</th>
+          <th scope="col">Trạng thái</th>
+          <th scope="col" className="admin-actions">Thao tác</th>
         </tr></thead>
         <tbody>
-          {accounts.length === 0 && <tr><td colSpan={4}>No accounts yet.</td></tr>}
+          {accounts.length === 0 && <tr><td colSpan={4}>Chưa có tài khoản.</td></tr>}
           {accounts.map(account => {
             const currentUser = account.username === username;
             const lastAdmin = currentUser && account.role === 'admin' && !account.disabled && activeAdminCount === 1;
@@ -156,24 +151,24 @@ export function AccountsPanel({call, run, username, pending, message, clearMessa
             return <tr key={account.id}>
               <td><div className="admin-inline">
                 <strong>{account.username}</strong>
-                {currentUser && <Badge>You</Badge>}
+                {currentUser && <Badge>Bạn</Badge>}
               </div></td>
               <td><Badge tone={account.role === 'admin' ? 'info' : 'neutral'}>{account.role}</Badge></td>
-              <td><Badge tone={account.disabled ? 'neutral' : 'success'}>{account.disabled ? 'Disabled' : 'Active'}</Badge></td>
+              <td><Badge tone={account.disabled ? 'neutral' : 'success'}>{account.disabled ? 'Đã vô hiệu hóa' : 'Đang hoạt động'}</Badge></td>
               <td>
                 <div className="admin-row-actions" aria-busy={busy}>
                   <button className="admin-button compact" type="button" disabled={busy}
-                    onClick={() => openDialog('reset', account)}>Reset password</button>
+                    onClick={() => openDialog('reset', account)}>Đặt lại mật khẩu</button>
                   <button className="admin-button compact" type="button" disabled={busy}
-                    onClick={() => manage(account, {action: 'role', role: nextRole}, 'Account role updated.')}>
-                    {busy ? 'Updating…' : 'Make ' + nextRole}
+                    onClick={() => manage(account, {action: 'role', role: nextRole}, 'Đã cập nhật vai trò.')}>
+                    {busy ? 'Đang cập nhật…' : 'Chuyển thành ' + nextRole}
                   </button>
                   {account.disabled ? <button className="admin-button compact" type="button" disabled={busy}
-                    onClick={() => manage(account, {action: 'enable'}, 'Account enabled.')}>
-                    {busy ? 'Updating…' : 'Enable'}
+                    onClick={() => manage(account, {action: 'enable'}, 'Đã kích hoạt tài khoản.')}>
+                    {busy ? 'Đang cập nhật…' : 'Kích hoạt'}
                   </button> : <button className="admin-button compact danger" type="button" disabled={busy || lastAdmin}
-                    title={lastAdmin ? 'The last active administrator cannot be disabled.' : undefined}
-                    onClick={() => openDialog('disable', account)}>Disable</button>}
+                    title={lastAdmin ? 'Quản trị viên đang hoạt động cuối cùng không thể bị vô hiệu hóa.' : undefined}
+                    onClick={() => openDialog('disable', account)}>Vô hiệu hóa</button>}
                 </div>
               </td>
             </tr>;
@@ -190,62 +185,62 @@ export function AccountsPanel({call, run, username, pending, message, clearMessa
           await call('accounts', {username: data.username, password: data.password, role: bootstrap ? 'admin' : data.role});
           setDialog(null);
           await load();
-          return 'Account created.';
+          return 'Đã tạo tài khoản.';
         }, 'accountDialog');
       }}>
         <div>
-          <label htmlFor="create-username">Username</label>
+          <label htmlFor="create-username">Tên đăng nhập</label>
           <input className="admin-input" id="create-username" name="username" required autoComplete="off" aria-describedby="create-username-note" />
-          <small className="admin-form-note" id="create-username-note">3–64 characters. Use a–z, 0–9, periods, underscores or hyphens.</small>
+          <small className="admin-form-note" id="create-username-note">3–64 ký tự. Dùng a–z, 0–9, dấu chấm, gạch dưới hoặc gạch nối.</small>
         </div>
         <div>
-          <label htmlFor="create-password">Password</label>
+          <label htmlFor="create-password">Mật khẩu</label>
           <input className="admin-input" id="create-password" name="password" type="password" required
             minLength={MIN_PASSWORD} autoComplete="new-password" aria-describedby="create-password-note" />
-          <small className="admin-form-note" id="create-password-note">At least 12 characters.</small>
+          <small className="admin-form-note" id="create-password-note">Tối thiểu 12 ký tự.</small>
         </div>
         {!bootstrap && <div>
-          <label htmlFor="create-role">Role</label>
+          <label htmlFor="create-role">Vai trò</label>
           <select className="admin-input" id="create-role" name="role" defaultValue="viewer">
             <option value="viewer">viewer</option>
             <option value="admin">admin</option>
           </select>
         </div>}
         <div className="admin-dialog-footer">
-          <button className="admin-button" type="button" disabled={dialogBusy} onClick={closeDialog}>Cancel</button>
-          <button className="admin-button primary" disabled={dialogBusy}>{dialogBusy ? 'Creating…' : 'Create account'}</button>
+          <button className="admin-button" type="button" disabled={dialogBusy} onClick={closeDialog}>Hủy</button>
+          <button className="admin-button primary" disabled={dialogBusy}>{dialogBusy ? 'Đang tạo…' : 'Tạo tài khoản'}</button>
         </div>
       </form>
     </AdminDialog>}
 
-    {dialog?.type === 'reset' && <AdminDialog title="Reset password" busy={dialogBusy} message={dialogMessage} onClose={closeDialog}>
+    {dialog?.type === 'reset' && <AdminDialog title="Đặt lại mật khẩu" busy={dialogBusy} message={dialogMessage} onClose={closeDialog}>
       <form className="admin-form" onSubmit={event => {
         event.preventDefault();
         const password = new FormData(event.currentTarget).get('password');
-        manage(dialog.account, {action: 'reset_password', password}, 'Password reset.', true);
+        manage(dialog.account, {action: 'reset_password', password}, 'Đã đặt lại mật khẩu.', true);
       }}>
-        <p>Set a new password for <strong>{dialog.account.username}</strong>.</p>
+        <p>Đặt mật khẩu mới cho <strong>{dialog.account.username}</strong>.</p>
         <div>
-          <label htmlFor="reset-password">New password</label>
+          <label htmlFor="reset-password">Mật khẩu mới</label>
           <input className="admin-input" id="reset-password" name="password" type="password" required
             minLength={MIN_PASSWORD} autoComplete="new-password" aria-describedby="reset-password-note" />
-          <small className="admin-form-note" id="reset-password-note">At least 12 characters.</small>
+          <small className="admin-form-note" id="reset-password-note">Tối thiểu 12 ký tự.</small>
         </div>
         <div className="admin-dialog-footer">
-          <button className="admin-button" type="button" disabled={dialogBusy} onClick={closeDialog}>Cancel</button>
-          <button className="admin-button primary" disabled={dialogBusy}>{dialogBusy ? 'Resetting…' : 'Confirm reset'}</button>
+          <button className="admin-button" type="button" disabled={dialogBusy} onClick={closeDialog}>Hủy</button>
+          <button className="admin-button primary" disabled={dialogBusy}>{dialogBusy ? 'Đang đặt lại…' : 'Xác nhận đặt lại'}</button>
         </div>
       </form>
     </AdminDialog>}
 
-    {dialog?.type === 'disable' && <AdminDialog title="Disable account" busy={dialogBusy} message={dialogMessage} onClose={closeDialog}>
+    {dialog?.type === 'disable' && <AdminDialog title="Vô hiệu hóa" busy={dialogBusy} message={dialogMessage} onClose={closeDialog}>
       <div className="admin-form">
-        <p><strong>{dialog.account.username}</strong> will lose access until the account is enabled again.</p>
+        <p><strong>{dialog.account.username}</strong> sẽ mất quyền truy cập cho đến khi tài khoản được kích hoạt lại.</p>
         <div className="admin-dialog-footer">
-          <button className="admin-button" type="button" disabled={dialogBusy} onClick={closeDialog}>Cancel</button>
+          <button className="admin-button" type="button" disabled={dialogBusy} onClick={closeDialog}>Hủy</button>
           <button className="admin-button danger" type="button" disabled={dialogBusy}
-            onClick={() => manage(dialog.account, {action: 'disable'}, 'Account disabled.', true)}>
-            {dialogBusy ? 'Disabling…' : 'Disable account'}
+            onClick={() => manage(dialog.account, {action: 'disable'}, 'Đã vô hiệu hóa tài khoản.', true)}>
+            {dialogBusy ? 'Đang vô hiệu hóa…' : 'Vô hiệu hóa'}
           </button>
         </div>
       </div>
