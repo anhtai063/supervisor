@@ -48,8 +48,8 @@ function PasswordField({label, name, autoComplete, minLength, note}) {
       <input className="admin-input" id={id} name={name} type={visible ? 'text' : 'password'}
         autoComplete={autoComplete} minLength={minLength} required aria-describedby={note ? id + '-note' : undefined} />
       <button className="admin-button" type="button" aria-controls={id}
-        aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()} onClick={() => setVisible(value => !value)}>
-        {visible ? 'Hide' : 'Show'}
+        aria-label={(visible ? 'Ẩn ' : 'Hiện ') + label.toLowerCase()} onClick={() => setVisible(value => !value)}>
+        {visible ? 'Ẩn' : 'Hiện'}
       </button>
     </div>
     {note && <small id={id + '-note'} className="admin-form-note">{note}</small>}
@@ -58,30 +58,25 @@ function PasswordField({label, name, autoComplete, minLength, note}) {
 
 export function PasswordForm({call, run, onChanged, busy}) {
   return <section className="admin-section" id="security" aria-labelledby="security-title">
-    <header className="admin-section-header">
-      <div>
-        <h2 id="security-title">Security</h2>
-        <p className="admin-muted">Manage the password for your account.</p>
-      </div>
-    </header>
+    <PageHeader id="security-title" title="Bảo mật" description="Đổi mật khẩu tài khoản Supervisor." />
     <form className="admin-form admin-card admin-padded admin-security" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
       const data = Object.fromEntries(new FormData(form));
       run(async () => {
-        if (data.new !== data.confirm) throw Error('The new passwords do not match.');
+        if (data.new !== data.confirm) throw Error('Hai mật khẩu mới chưa khớp.');
         await call('password', {current: data.current, new: data.new});
         form.reset();
         return onChanged();
       }, 'password');
     }}>
-      <PasswordField label="Current password" name="current" autoComplete="current-password" />
-      <PasswordField label="New password" name="new" autoComplete="new-password" minLength={MIN_PASSWORD}
-        note="At least 12 characters." />
-      <PasswordField label="Repeat new password" name="confirm" autoComplete="new-password" minLength={MIN_PASSWORD} />
+      <PasswordField label="Mật khẩu hiện tại" name="current" autoComplete="current-password" />
+      <PasswordField label="Mật khẩu mới" name="new" autoComplete="new-password" minLength={MIN_PASSWORD}
+        note="Tối thiểu 12 ký tự." />
+      <PasswordField label="Nhập lại mật khẩu mới" name="confirm" autoComplete="new-password" minLength={MIN_PASSWORD} />
       <div>
-        <button className="admin-button primary" disabled={busy}>{busy ? 'Changing password…' : 'Change password'}</button>
-        <small className="admin-form-note">You will be signed out and must sign in again.</small>
+        <button className="admin-button primary" disabled={busy}>{busy ? 'Đang đổi mật khẩu…' : 'Đổi mật khẩu'}</button>
+        <small className="admin-form-note">Sau khi đổi mật khẩu, bạn cần đăng nhập lại.</small>
       </div>
     </form>
   </section>;
