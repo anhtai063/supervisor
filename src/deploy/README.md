@@ -102,49 +102,6 @@ trạng thái khi pytest kết thúc trước khi xuất báo cáo, khi dùng ru
 hoặc khi ID bị loại qua kiểm tra dữ liệu. Báo cáo đã lưu trước lần nâng cấp
 giữ nguyên nội dung.
 
-## Nghiệm thu production ngày 2026-12-10
-
-Đã nghiệm thu bản triển khai từ `main` tại SHA
-`33f9dea8b6ea2bbc8692378d7860c7ff19a49b38`. Tiến trình MCP trên host
-được đối chiếu với đúng SHA. Schema PostgreSQL ở phiên bản `019`; lượt
-triển khai này không chạy migration.
-
-### Kiểm thử sau triển khai
-
-- Request ID `supervisor-reverify-33f9dea-20261210T082857758Z`.
-  `report_and_wait` trả `verdict=done`. `get_report_status` trả
-  `status=finalized` và `canonical_sha` trùng SHA triển khai. Verifier
-  hoàn tất bước `test` với mã thoát `0`.
-- Lượt chạy đích danh trên bản sao cô lập của cùng SHA xác nhận **17/17 test
-  từng lỗi đạt**, gồm 15 lỗi setup và 2 lỗi isolated executor trước đây.
-  Không có test nào bị bỏ qua.
-- Cả **2/2 workflow managed đang hoạt động** giữ `private_loopback=true`.
-  Kiểm thử cô lập xác nhận tiến trình dùng được loopback trong namespace
-  riêng và không truy cập được listener trên host. AppArmor ở chế độ
-  `enforce` trên tiến trình phục vụ MCP.
-
-### Chẩn đoán managed qua HTTPS
-
-Request ID `postdeploy-8920477aba474ddb85c6e6194d75ec96` chạy một test
-cố ý thất bại trong workflow thử nghiệm. SHA của commit mẫu là
-`a8ca081b2c3e67807e5f64706eecf8a9b7d7c95c`.
-
-- `report_and_wait` trả `verification.commit` đúng SHA mẫu và
-  `verification.state=tests_failed`. Mục lỗi có ID
-  `test_release_probe.py::test_release_diagnostic`, giai đoạn `call`
-  và lệnh chạy lại bên dưới.
-- `get_report_status` trả `status=finalized` và cùng chẩn đoán trong
-  `result.verification`. Đã đối chiếu SHA, ID và lệnh với báo cáo lưu
-  trên host.
-- Chạy lệnh từ thư mục gốc của checkout mẫu trong môi trường thử nghiệm
-  tái hiện đúng một lỗi. Cả hai phản hồi đều không chứa dấu kiểm tra từ
-  đầu ra pytest hoặc nội dung `test_output` đã gửi. Token thử nghiệm
-  đã được thu hồi và profile tạm đã được gỡ.
-
-```bash
-python -m pytest -q --rootdir . -- test_release_probe.py::test_release_diagnostic
-```
-
 ### GĐ B.1 — Codex tự báo bị kẹt
 
 Gọi `report_and_wait` với `summary` dạng `BLOCKED: lý do`. Sau khi bỏ khoảng trắng
@@ -230,3 +187,46 @@ full commit before opening the configured repository. Managed review requires
 a Supervisor runtime that publishes those context fields. For legacy R7,
 use `--repo-path`, `--schema` and `--instructions` with
 `SUPERVISOR_DECISION_REVIEW_TOKEN` instead of a bindings file.
+
+## Nghiệm thu production ngày 2026-12-10
+
+Đã nghiệm thu bản triển khai từ `main` tại SHA
+`33f9dea8b6ea2bbc8692378d7860c7ff19a49b38`. Tiến trình MCP trên host
+được đối chiếu với đúng SHA. Schema PostgreSQL ở phiên bản `019`; lượt
+triển khai này không chạy migration.
+
+### Kiểm thử sau triển khai
+
+- Request ID `supervisor-reverify-33f9dea-20261210T082857758Z`.
+  `report_and_wait` trả `verdict=done`. `get_report_status` trả
+  `status=finalized` và `canonical_sha` trùng SHA triển khai. Verifier
+  hoàn tất bước `test` với mã thoát `0`.
+- Lượt chạy đích danh trên bản sao cô lập của cùng SHA xác nhận **17/17 test
+  từng lỗi đạt**, gồm 15 lỗi setup và 2 lỗi isolated executor trước đây.
+  Không có test nào bị bỏ qua.
+- Cả **2/2 workflow managed đang hoạt động** giữ `private_loopback=true`.
+  Kiểm thử cô lập xác nhận tiến trình dùng được loopback trong namespace
+  riêng và không truy cập được listener trên host. AppArmor ở chế độ
+  `enforce` trên tiến trình phục vụ MCP.
+
+### Chẩn đoán managed qua HTTPS
+
+Request ID `postdeploy-8920477aba474ddb85c6e6194d75ec96` chạy một test
+cố ý thất bại trong workflow thử nghiệm. SHA của commit mẫu là
+`a8ca081b2c3e67807e5f64706eecf8a9b7d7c95c`.
+
+- `report_and_wait` trả `verification.commit` đúng SHA mẫu và
+  `verification.state=tests_failed`. Mục lỗi có ID
+  `test_release_probe.py::test_release_diagnostic`, giai đoạn `call`
+  và lệnh chạy lại bên dưới.
+- `get_report_status` trả `status=finalized` và cùng chẩn đoán trong
+  `result.verification`. Đã đối chiếu SHA, ID và lệnh với báo cáo lưu
+  trên host.
+- Chạy lệnh từ thư mục gốc của checkout mẫu trong môi trường thử nghiệm
+  tái hiện đúng một lỗi. Cả hai phản hồi đều không chứa dấu kiểm tra từ
+  đầu ra pytest hoặc nội dung `test_output` đã gửi. Token thử nghiệm
+  đã được thu hồi và profile tạm đã được gỡ.
+
+```bash
+python -m pytest -q --rootdir . -- test_release_probe.py::test_release_diagnostic
+```
