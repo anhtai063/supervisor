@@ -233,3 +233,95 @@ cố ý thất bại trong workflow thử nghiệm. SHA của commit mẫu là
 ```bash
 python -m pytest -q --rootdir . -- test_release_probe.py::test_release_diagnostic
 ```
+
+## Rollback runtime từ `33f9dea` về `5fa66d9`
+
+Thực hiện trên host production bằng tài khoản `ubuntu` sau khi được phê
+duyệt rollback. Hai commit có cùng cây Git, dùng chung cấu hình production
+và schema PostgreSQL `019`. Giữ nguyên PostgreSQL, SQLite, listener HTTPS
+và cấu hình workflow. Giữ sẵn bản sao lưu đã kiểm tra khôi phục trước khi
+chuyển tiến trình.
+
+### Chuẩn bị và chuyển runtime
+
+1. Đợi báo cáo legacy đang `registered` hoặc `running` và báo cáo managed
+   đang `running` hoàn tất. Kiểm tra schema vẫn ở `019`, dịch vụ đang chạy
+   đúng `33f9dea` và launcher của hai bản đọc cùng cấu hình production.
+   So sánh cấu hình trong bộ nhớ, tránh ghi giá trị bí mật vào log.
+2. Chuẩn bị một workflow thử nghiệm riêng với profile có filesystem scope,
+   namespace bắt buộc và `network=loopback`. Dùng fixture lỗi ở mục nghiệm
+   thu hoặc fixture tương đương. Nếu dùng profile tạm do launcher nạp lúc
+   khởi động, chuẩn bị profile trước khi chuyển runtime và dành một request
+   ID mới cho lần kiểm tra này.
+3. Chạy khối lệnh dưới đây trong một phiên Bash. Các launcher của cả hai
+   bản dùng chế độ `candidate` với systemd user unit hiện tại.
+
+```bash
+set -euo pipefail
+umask 077
+base=/home/ubuntu/supervisor-canary-a
+current="$base/releases/33f9dea8b6ea2bbc8692378d7860c7ff19a49b38"
+target="$base/releases/5fa66d955accb3355f8104f81557d59de3f64a33"
+python="$base/venv-379bca9/bin/python"
+unit=supervisor-companion-review-timeout-a.service
+
+check_runtime() {
+    local release="$1" pid
+    systemctl --user is-active --quiet "$unit"
+    pid="$(systemctl --user show "$unit" -p MainPID --value)"
+    test "$pid" -gt 0
+    tr '\0' '\n' <"/proc/$pid/cmdline" | grep -Fx "$release/source/src/server.py" >/dev/null
+    test "$(cat "/proc/$pid/attr/current")" = 'supervisor-umbraco-canary-runtime (enforce)'
+}
+
+switch_runtime() {
+    local release="$1" state
+    test -r "$release/launch.py" && test -r "$release/source/src/server.py" || return 1
+    systemctl --user stop "$unit" || return 1
+    for attempt in $(seq 1 25); do
+        state="$(systemctl --user show "$unit" -p LoadState --value 2>/dev/null || true)"
+        if [ -z "$state" ] || [ "$state" = not-found ]; then
+            systemd-run --user --quiet --unit="$unit" --collect -p TimeoutStopSec=45s \
+                -p "StandardOutput=append:$release/private/runtime-manual-switch.log" \
+                -p StandardError=inherit -- "$python" -B "$release/launch.py" candidate
+            return $?
+        fi
+        sleep .2
+    done
+    return 1
+}
+
+check_runtime "$current"
+switch_runtime "$target"
+```
+
+### Xác minh và quyết định kết thúc
+
+1. Khi listener sẵn sàng, chạy `check_runtime "$target"` trong cùng phiên
+   Bash. Xác nhận `ping` trả `pong` trên `/mcp` và kết nối MCP managed qua
+   HTTPS trên `/v2/mcp`.
+2. Đọc cấu hình workflow từ PostgreSQL và xác nhận mọi workflow đang
+   hoạt động vẫn có `private_loopback=true` (baseline **2/2**). Chạy
+   `src/tests/test_isolated_executor.py::test_private_loopback_is_usable_without_reaching_the_host`
+   từ checkout của SHA đích trong môi trường kiểm thử cô lập có namespace
+   thật. Test phải chạy và đạt. Nó kiểm tra kết nối loopback nội bộ thành
+   công và listener bên ngoài namespace không thể truy cập.
+3. Với SHA đích và request ID mới, gọi `report_and_wait` trên workflow
+   kiểm thử của repo Supervisor. Xác nhận `done` và verifier thoát mã
+   `0`. Gọi `get_report_status` với cùng request ID để xác nhận
+   `finalized` và `canonical_sha=5fa66d955accb3355f8104f81557d59de3f64a33`.
+4. Trên workflow managed thử nghiệm, dùng request ID mới và gọi
+   `report_and_wait` với SHA của fixture lỗi. Xác nhận `tests_failed` và
+   đúng SHA fixture, ID từng test lỗi, giai đoạn và lệnh chạy lại trong
+   `verification`. Gọi `get_report_status` với cùng workflow và request
+   ID. Kết quả phải là `finalized` với chẩn đoán trùng trong
+   `result.verification`. Chạy lại `rerun_argv` từ checkout đúng SHA
+   trong môi trường của profile để xác nhận đúng test lỗi. Dùng dấu kiểm
+   tra riêng cho đầu ra test và cho `test_output`, rồi xác nhận cả hai
+   phản hồi đều không chứa các dấu này hoặc traceback thô.
+5. Thu hồi token thử nghiệm và gỡ profile tạm. Ghi SHA runtime, request ID,
+   SHA fixture, ID test lỗi, lệnh chạy lại và kết quả xác minh. Chỉ ghi
+   metadata đã lọc. Nếu bước khởi động hoặc nghiệm thu thất bại, thu dọn
+   fixture, chạy `switch_runtime "$current"`, rồi xác nhận lại SHA
+   `33f9dea`, `ping` và trạng thái dịch vụ. Nếu không phục hồi được,
+   báo ngay cho người vận hành.
