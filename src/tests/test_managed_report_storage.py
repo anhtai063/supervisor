@@ -95,5 +95,7 @@ def test_managed_report_registry_isolation_replay_and_fencing():
         reservations = list(workers.map(lambda _: budget.reserve(first, 2), range(6)))
     assert sum(reservations) == 2
     assert not budget.reserve(first, 2)
+    assert budget.reserve(first, None)
+    assert not budget.reserve(first, 3)
     assert budget.reserve(second, 1)
     assert not budget.reserve(second, 1)

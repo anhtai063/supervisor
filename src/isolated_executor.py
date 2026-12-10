@@ -43,7 +43,7 @@ class ExecutionPolicy:
     scope_filesystem: bool = False        # private root: read-only system dirs, worktree and scratch only
     readonly_paths: tuple[str, ...] = ()  # extra absolute paths exposed read-only (interpreters, caches)
     export_tree: bool = False             # run on an exported copy of the commit: no .git, no link to the clone
-    network: str = "allow"                # "none": private empty network namespace (no interfaces but loopback, down)
+    network: str = "allow"                # "none": private namespace with lo down. "loopback": private lo only.
     max_processes: int | None = None      # RLIMIT_NPROC, counted per user id (shared with the service user)
     cgroup_parent: str | None = None      # delegated cgroup v2 directory; a leaf per command is created under it
     cgroup_memory_mb: int | None = None   # memory.max of the leaf (whole tree, swap off); needs cgroup_parent
@@ -57,8 +57,10 @@ class ExecutionPolicy:
         if type(self.export_tree) is not bool or type(self.scope_filesystem) is not bool \
                 or type(self.require_namespaces) is not bool:
             raise ValueError("invalid isolation flag")
-        if self.network not in ("allow", "none"):
+        if self.network not in ("allow", "none", "loopback"):
             raise ValueError("invalid network policy")
+        if self.network == "loopback" and not (self.scope_filesystem and self.require_namespaces):
+            raise ValueError("private loopback requires filesystem scoping and namespaces")
         if self.max_processes is not None and (type(self.max_processes) is not int or not 8 <= self.max_processes <= 1_048_576):
             raise ValueError("invalid process limit")
         if self.cgroup_memory_mb is not None and (type(self.cgroup_memory_mb) is not int
@@ -228,14 +230,16 @@ def _interpreter_paths(args: list[str], env: dict[str, str]) -> list[str]:
     return [p for p in paths if p != os.sep]
 
 
-def _scope_prefix(scope: Scope, extra: list[str], net: bool = False) -> list[str]:
+def _scope_prefix(scope: Scope, extra: list[str], net: bool = False, *, loopback: bool = False) -> list[str]:
     unique = list(dict.fromkeys(p for p in extra if p and not any(p == d or p.startswith(d + "/")
                                                                  for d in ("/usr", "/bin", "/sbin", "/lib", "/lib64"))))
-    prefix = _prefix(net)[:-1]
+    prefix = _prefix(net or loopback)[:-1]
     # mount needs UID 0 in the new user namespace. This maps back to the
     # service UID outside it, and the launcher drops capabilities before exec.
     prefix[prefix.index("--map-current-user")] = "--map-root-user"
-    return prefix + ["--mount", "--", "sh", "-c", _SCOPE_SCRIPT, "sh", scope.root, scope.workdir,
+    # Initialize only lo in the fresh network namespace before dropping every capability.
+    script = "set -e\nip link set dev lo up\n" + _SCOPE_SCRIPT if loopback else _SCOPE_SCRIPT
+    return prefix + ["--mount", "--", "sh", "-c", script, "sh", scope.root, scope.workdir,
                      scope.scratch, str(len(unique)), *unique, "--"]
 
 
@@ -266,14 +270,14 @@ def wrap_command(args: list[str], policy: ExecutionPolicy, scope: Scope | None =
     """
     if policy.uses_cgroup and not cgroup_available(policy):
         return None  # requested resource limits never degrade
-    net = policy.network == "none"
+    net = policy.network != "allow"
     if net and not network_isolation_available():
         return None
     wanted_scope = policy.scope_filesystem and scope is not None
     if wanted_scope and scoping_available():
         extra = [*policy.readonly_paths, *_interpreter_paths(args, env or {})]
-        return _scope_prefix(scope, extra, net) + args
-    if wanted_scope and policy.require_namespaces:
+        return _scope_prefix(scope, extra, net, loopback=policy.network == "loopback") + args
+    if (wanted_scope and policy.require_namespaces) or policy.network == "loopback":
         return None
     if net or namespaces_available():
         return _prefix(net) + args

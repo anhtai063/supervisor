@@ -64,7 +64,8 @@ def portal_verifier(root, cache, project, remote, branch, agent, fetch, cancelle
         str(scoped_repo(root, project)), agent["build_cmd"], agent["test_cmd"], agent["timeout"],
         expected_remote=remote, expected_branch=branch,
         policy=ExecutionPolicy(scope_filesystem=True, require_namespaces=True, export_tree=True,
-                               network="none", readonly_paths=tuple(paths)),
+                               network="loopback" if agent.get("private_loopback") else "none",
+                               readonly_paths=tuple(paths)),
         portal_fetch_env=fetch, tool_paths=tuple(paths), profile_key=digest(agent), cancelled=cancelled,
     )
 
@@ -99,7 +100,8 @@ def completed_job(db, project, step):
 
 
 class PortalActivation:
-    def __init__(self, dsn, root, cache, models, static_scopes=(), vault_keys=None):
+    def __init__(self, dsn, root, cache, models, static_scopes=(), vault_keys=None, *, verifier_timeout_caps=None,
+                 verifier_loopback_projects=()):
         self.dsn = dsn
         self.root = Path(root).resolve(strict=True)
         if not self.root.is_dir():
@@ -108,6 +110,13 @@ class PortalActivation:
         self.models = tuple(models)
         self.static_scopes = frozenset(static_scopes)
         self.vault_keys = vault_keys
+        self.verifier_loopback_projects = frozenset(verifier_loopback_projects)
+        if any(not isinstance(project, UUID) for project in self.verifier_loopback_projects):
+            raise ValueError("invalid project loopback permission")
+        self.verifier_timeout_caps = dict(verifier_timeout_caps or {})
+        if any(not isinstance(project, UUID) or type(cap) is not int or not 120 <= cap <= 600
+               for project, cap in self.verifier_timeout_caps.items()):
+            raise ValueError("invalid project verifier timeout cap")
 
     @staticmethod
     def lock_steps(db, project):
@@ -171,7 +180,7 @@ class PortalActivation:
         build, test, timeout = data.get("build_cmd", ""), data.get("test_cmd"), data.get("timeout")
         if (not isinstance(commit, str) or not FULL_OID.fullmatch(commit) or not isinstance(manifest, str)
                 or not isinstance(build, str) or not isinstance(test, str) or not test.strip()
-                or type(timeout) is not int or not 1 <= timeout <= 120):
+                or type(timeout) is not int or not 1 <= timeout <= self.verifier_timeout_caps.get(project, 120)):
             raise ActivationError("invalid commit, manifest, or verifier commands")
         parse_manifest(manifest)
         if (build.strip() and not split_command(build)) or not split_command(test):
@@ -179,6 +188,8 @@ class PortalActivation:
         env_job, environment = completed_job(db, project, 4)
         agent = {"credential_id": credential, "commit": commit, "manifest": manifest, "build_cmd": build,
                  "test_cmd": test, "timeout": timeout, "environment_job": str(env_job), "environment": environment}
+        if project in self.verifier_loopback_projects:
+            agent["private_loopback"] = True
         invalidate(db, project, 5)
         from setup_jobs import cancel_queued
         cancel_queued(db, project, 5)
@@ -194,15 +205,29 @@ class PortalActivation:
 
         states = self.lock_steps(db, project)
         current = self.row(db, project)
-        if not isinstance(data, dict) or not current or current[4] or states[:6] != ["passed"] * 6:
+        if not isinstance(data, dict) or not current or states[:6] != ["passed"] * 6:
             raise ActivationError("complete verification before configuring the reviewer")
         credential = str(uuid_value(data.get("credential_id")))
         self.check_credential(db, project, credential, "reviewer")
         model, budget = data.get("model"), data.get("budget")
-        if model not in self.models or type(budget) is not int or not 1 <= budget <= 100:
+        if (model not in self.models or "budget" not in data
+                or (budget is not None and (type(budget) is not int or not 1 <= budget <= 100))):
             raise ActivationError("invalid reviewer model or budget")
         config = {"credential_id": credential, "model": model, "budget": budget}
+        if "review_timeout" in data:
+            timeout = data["review_timeout"]
+            if type(timeout) is not int or not 1 <= timeout <= 300:
+                raise ActivationError("invalid reviewer timeout")
+            config["review_timeout"] = timeout
+        elif current[2] and "review_timeout" in current[2]:
+            config["review_timeout"] = current[2]["review_timeout"]
         if config == current[2]:
+            return
+        if current[4]:
+            if (not current[2] or any(config[key] != current[2][key] for key in ("credential_id", "model"))):
+                raise ActivationError("active reviewer binding cannot be changed")
+            db.execute("UPDATE portal_workflow_activation SET reviewer=%s WHERE project_id=%s",
+                       (Jsonb(config), project))
             return
         invalidate(db, project, 7)
         db.execute("UPDATE portal_workflow_activation SET reviewer=%s,proof=NULL WHERE project_id=%s",
@@ -364,4 +389,5 @@ class PortalActivation:
         if urlsplit(project.git_remote).scheme != "https":
             raise ActivationError("portal Git remote must use HTTPS")
         verifier = portal_verifier(self.root, self.cache, project.id, project.git_remote, project.git_branch, agent, fetch)
-        return WorkflowExecution(verifier, parse_manifest(agent["manifest"]), reviewer["budget"], 45)
+        return WorkflowExecution(verifier, parse_manifest(agent["manifest"]), reviewer["budget"],
+                                 reviewer.get("review_timeout", 45))

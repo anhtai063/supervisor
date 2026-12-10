@@ -47,10 +47,18 @@ def test_activation_requires_current_project_credentials_and_stop_generation(sch
                       VALUES (%s,%s,4,1,'passed',%s,now())""",
                    (uuid4(), project, Jsonb({"tools": [], "services": []})))
         assert client.post(path, json={**spec, "credential_id": outsider["id"]}).status_code == 409
-        assert client.post(path, json=spec).status_code == 200
+        assert client.post(path, json={**spec, "timeout": 300}).status_code == 409
+        operator_portal = PortalActivation(schema_dsn, tmp_path, None, ("fixture",),
+                                           verifier_timeout_caps={project: 300}, verifier_loopback_projects={project})
+        assert operator_portal.verifier_timeout_caps.get(UUID(other["id"]), 120) == 120
+        with db.transaction():
+            operator_portal.save_agent(db, project, {**spec, "timeout": 300})
+        assert portal.row(db, project)[1]["timeout"] == 300
+        assert portal.row(db, project)[1]["private_loopback"] is True
         assert client.post(path, json=spec).status_code == 409
-        configured = client.post(path, json={**spec, "replace": True})
+        configured = client.post(path, json={**spec, "replace": True, "private_loopback": True})
         assert configured.status_code == 200
+        assert "private_loopback" not in portal.row(db, project)[1]
         assert agent["token"] not in configured.text
         assert "/v2/mcp" in configured.json()["agent_config"]
         reviewer_input = {"action": "reviewer", "credential_id": reviewer["id"], "model": "fixture", "budget": 4}
@@ -85,6 +93,17 @@ def test_activation_requires_current_project_credentials_and_stop_generation(sch
                              pending["context_digest"], "technical_review")
         activated = client.post(path, json={"action": "activate"})
         assert activated.status_code == 200 and activated.json()["activated"]
+        unchanged_proof = portal.row(db, project)[3]
+        policy = client.post(path, json={**reviewer_input, "budget": None})
+        assert policy.status_code == 200 and policy.json()["reviewer"]["budget"] is None
+        assert policy.json()["activated"] and portal.row(db, project)[3] == unchanged_proof
+        timeout = client.post(path, json={**reviewer_input, "budget": None, "review_timeout": 120})
+        assert timeout.status_code == 200 and timeout.json()["reviewer"]["review_timeout"] == 120
+        assert timeout.json()["activated"] and portal.row(db, project)[3] == unchanged_proof
+        assert client.post(path, json={**reviewer_input, "review_timeout": 301}).status_code == 409
+        assert client.post(path, json=reviewer_input).json()["reviewer"]["review_timeout"] == 120
+        replacement = credential(project, "reviewer")
+        assert client.post(path, json={**reviewer_input, "credential_id": replacement["id"], "budget": None}).status_code == 409
         assert client.post(f"/api/admin/projects/{project}/invalidate", json={"step": 5}).status_code == 409
         states = client.get(f"/api/admin/projects/{project}/setup").json()
         assert all(step["state"] == "passed" for step in states)

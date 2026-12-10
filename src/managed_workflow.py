@@ -26,7 +26,7 @@ _LOST = "managed runtime lost ownership"
 class WorkflowExecution:
     verifier: Verifier
     manifest: TaskManifest | None
-    budget_limit: int
+    budget_limit: int | None
     review_timeout: float
     max_rounds: int = 10
     max_same_error: int = 3

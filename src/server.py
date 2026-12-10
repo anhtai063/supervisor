@@ -9,10 +9,12 @@ import sys
 import threading
 from contextlib import asynccontextmanager
 from typing import Protocol
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import uvicorn
 from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
@@ -53,8 +55,23 @@ class ManagedRouter(Protocol):
     ) -> str: ...
 
 
+def mcp_transport_security(config: Config) -> TransportSecuritySettings | None:
+    origin = os.environ.get("SUPERVISOR_MCP_HTTPS_ORIGIN", "").strip()
+    if not origin:
+        return None
+    public = urlsplit(origin)
+    if (public.scheme != "https" or not public.hostname or public.username or public.password
+            or origin != f"https://{public.netloc}" or "*" in public.netloc or public.port not in (None, 443)):
+        raise ValueError("invalid MCP HTTPS origin")
+    address = f"[{config.host}]" if ":" in config.host else config.host
+    direct = f"{address}:{config.port}"
+    return TransportSecuritySettings(allowed_hosts=[public.netloc, direct],
+                                     allowed_origins=[origin, f"http://{direct}"])
+
+
 def build_mcp(config: Config, engine: Engine | None = None) -> FastMCP:
-    mcp = FastMCP("supervisor", host=config.host, port=config.port)
+    mcp = FastMCP("supervisor", host=config.host, port=config.port,
+                  transport_security=mcp_transport_security(config))
     engine = engine or Engine(config)
 
     @mcp.tool()
@@ -98,6 +115,7 @@ def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
     v2_mcp = FastMCP(
         "supervisor-v2", host=config.host, port=config.port,
         stateless_http=review_enabled or managed_router is not None,
+        transport_security=mcp_transport_security(config),
     )
 
     def require_role(ctx: Context, role: str) -> ManagedPrincipal | None:

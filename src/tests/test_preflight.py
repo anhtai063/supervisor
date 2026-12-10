@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -32,6 +33,62 @@ def register(registry, remote):
     project, workflow = uuid4(), uuid4()
     registry.register(ProjectRegistration(project, f"preflight-{project}", "Preflight", "", remote, "main"), workflow)
     return project, workflow, registry.issue_agent_token(project)
+
+
+
+def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path, monkeypatch):
+    dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
+    if not dsn:
+        pytest.skip("A disposable PostgreSQL database is required")
+    import psycopg
+    from psycopg import sql
+    from psycopg.conninfo import make_conninfo
+    from psycopg.types.json import Jsonb
+
+    import project_registry
+
+    schema = f"preflight_upgrade_{uuid4().hex}"
+    migrations = tmp_path / "postgres_migrations"
+    migrations.mkdir()
+    for migration in Path(project_registry.__file__).with_name("postgres_migrations").glob("*.sql"):
+        if int(migration.name.split("_", 1)[0]) <= 18:
+            (migrations / migration.name).write_bytes(migration.read_bytes())
+
+    with psycopg.connect(dsn, autocommit=True) as admin:
+        admin.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+        try:
+            isolated_dsn = make_conninfo(dsn, options=f"-c search_path={schema}")
+            registry = project_registry.ProjectRegistry(isolated_dsn)
+            with monkeypatch.context() as patch:
+                patch.setattr(project_registry, "__file__", str(tmp_path / "project_registry.py"))
+                registry.migrate()
+            with psycopg.connect(isolated_dsn) as db:
+                assert db.execute("SELECT max(version), to_regclass('preflight_runs') "
+                                  "FROM supervisor_schema_migrations").fetchone() == (18, None)
+
+            project, workflow, _ = register(registry, "https://example.test/supervisor")
+            response = {"status": "pass", "commit": "a" * 40}
+            with psycopg.connect(isolated_dsn) as db:
+                db.execute("""
+                    INSERT INTO managed_report_requests
+                        (project_id, workflow_id, request_id, fingerprint, state, response)
+                    VALUES (%s, %s, 'existing', %s, 'finalized', %s)
+                    """, (project, workflow, b"0" * 32, Jsonb(response)))
+
+            for _ in range(2):
+                registry.migrate()
+                with psycopg.connect(isolated_dsn) as db:
+                    assert db.execute("SELECT version FROM supervisor_schema_migrations ORDER BY version").fetchall() == [
+                        (version,) for version in range(1, 20)
+                    ]
+                    assert db.execute("SELECT to_regclass('preflight_dispatch')::text").fetchone() == (
+                        "preflight_dispatch",
+                    )
+                    assert db.execute("SELECT count(*) FROM preflight_runs").fetchone() == (0,)
+                    assert db.execute("SELECT response FROM managed_report_requests").fetchone() == (response,)
+                    assert registry.get_workflow(project, workflow) is not None
+        finally:
+            admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
 
 
 def test_preflight_postgres_limits_reclaim_and_fencing(registry):

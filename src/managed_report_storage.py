@@ -225,7 +225,7 @@ class ManagedReportStorage:
             ).fetchone()
         return row is not None
 
-    def publish_verification(self, claim: ManagedReportClaim, facts: dict, review: dict | None, limit: int) -> bool:
+    def publish_verification(self, claim: ManagedReportClaim, facts: dict, review: dict | None, limit: int | None) -> bool:
         key = (claim.project_id, claim.workflow_id, claim.request_id, claim.owner, claim.fence)
         with psycopg.connect(self._dsn) as db:
             workflow = db.execute(

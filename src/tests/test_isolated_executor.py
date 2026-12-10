@@ -423,6 +423,27 @@ def test_network_and_process_settings_are_validated():
     assert ExecutionPolicy(network="none", max_processes=64).network == "none"
 
 
+def test_private_loopback_requires_scoped_namespace(monkeypatch):
+    import isolated_executor
+
+    with pytest.raises(ValueError, match="scoping and namespaces"):
+        ExecutionPolicy(network="loopback")
+    policy = ExecutionPolicy(network="loopback", scope_filesystem=True, require_namespaces=True)
+    monkeypatch.setattr(isolated_executor, "network_isolation_available", lambda: True)
+    assert isolated_executor.wrap_command(["true"], policy) is None
+    scope = isolated_executor.Scope("/work", "/scratch", "/root")
+    monkeypatch.setattr(isolated_executor, "scoping_available", lambda: False)
+    assert isolated_executor.wrap_command(["true"], policy, scope) is None
+    monkeypatch.setattr(isolated_executor, "scoping_available", lambda: True)
+    args = isolated_executor.wrap_command(["true"], policy, scope)
+    script = args[args.index("-c") + 1]
+    assert "--net" in args
+    assert script.index("ip link set dev lo up") < script.index("setpriv --no-new-privs")
+    ordinary = ExecutionPolicy(network="none", scope_filesystem=True, require_namespaces=True)
+    args = isolated_executor.wrap_command(["true"], ordinary, scope)
+    assert "ip link set dev lo up" not in args[args.index("-c") + 1]
+
+
 @posix_only
 def test_private_network_blocks_a_local_listener_that_is_reachable_by_default(tmp_path):
     import socket
@@ -444,6 +465,45 @@ def test_private_network_blocks_a_local_listener_that_is_reachable_by_default(tm
         assert reachable.status == "fail" and reachable.exit_code == 7, "without the policy the listener is reachable"
     finally:
         server.close()
+
+
+
+@posix_only
+def test_private_loopback_is_usable_without_reaching_the_host(tmp_path):
+    import socket
+
+    from isolated_executor import network_isolation_available, scoping_available
+
+    if not (network_isolation_available() and scoping_available()):
+        assert not os.getenv("TEST_PREFLIGHT_REQUIRE_NAMESPACES"), "Linux namespace isolation unavailable"
+        pytest.skip("private scoped network namespaces are unavailable")
+
+    with socket.socket() as host:
+        host.bind(("127.0.0.1", 0))
+        host.listen()
+        port = host.getsockname()[1]
+        script = f"""
+import socket
+
+assert [name for _, name in socket.if_nameindex()] == ["lo"]
+address = ("127.0.0.1", {port})
+with socket.socket() as client:
+    client.settimeout(2)
+    assert client.connect_ex(address) != 0
+with socket.socket() as listener, socket.socket() as client:
+    listener.bind(address)
+    listener.listen()
+    client.settimeout(2)
+    client.connect(address)
+    server, _ = listener.accept()
+    with server:
+        client.sendall(b"private")
+        assert server.recv(7) == b"private"
+"""
+        isolated, sha = verifier(Sandbox(tmp_path), script, ExecutionPolicy(
+            network="loopback", scope_filesystem=True, require_namespaces=True, export_tree=True,
+        ))
+        assert isolated.verify(sha).status == "pass"
 
 
 def test_network_restriction_fails_closed_when_unavailable(tmp_path, monkeypatch):
@@ -729,9 +789,6 @@ def test_managed_profile_accepts_cgroup_settings_and_rejects_bad_ones(tmp_path, 
             return SimpleNamespace(git_remote=sb.origin, git_branch="main")
 
     monkeypatch.setattr(managed_runtime, "ProjectRegistry", FakeRegistry)
-    monkeypatch.setattr(managed_runtime, "ManagedReportStorage", lambda dsn: object())
-    monkeypatch.setattr(managed_runtime, "ProjectRouter", lambda registry, ops: SimpleNamespace(operations=ops))
-    monkeypatch.setattr(managed_runtime, "ManagedWorkflowOperations", lambda storage, executions: SimpleNamespace(executions=executions))
     base = {"project_id": str(project), "workflow_id": str(workflow), "repo_path": sb.repo,
             "test_cmd": command(sys.executable, "check.py")}
 
@@ -750,7 +807,7 @@ def test_managed_profile_accepts_cgroup_settings_and_rejects_bad_ones(tmp_path, 
             build(valid)
         return
     router = build(valid)
-    policy = next(iter(router.operations.executions.values())).verifier.policy
+    policy = next(iter(router._operations._executions.values())).verifier.policy
     assert (policy.cgroup_parent, policy.cgroup_memory_mb, policy.cgroup_max_pids) == (str(tmp_path), 512, 128)
 
 

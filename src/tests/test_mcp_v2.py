@@ -3,14 +3,35 @@ import json
 
 import httpx
 import pytest
+from starlette.testclient import TestClient
 
 import storage
 from config import Config
 from engine import Engine
+from server import build_app
 from tests.test_ping import mcp_session
 
 
 REPORT = {"request_id": "r2-request", "summary": "BLOCKED: private reason", "commit": "a" * 40}
+
+
+@pytest.mark.parametrize("path", ["/mcp", "/v2/mcp"])
+def test_mcp_accepts_only_configured_https_and_direct_hosts(tmp_path, monkeypatch, path):
+    origin = "https://supervisor.example.test"
+    monkeypatch.setenv("SUPERVISOR_MCP_HTTPS_ORIGIN", origin)
+    config = Config(token="test-token", host="100.64.0.1", port=8765, data_dir=str(tmp_path))
+    headers = {"Authorization": "Bearer test-token", "Accept": "application/json, text/event-stream"}
+    initialize = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"},
+    }}
+    with TestClient(build_app(config)) as client:
+        for host in ("supervisor.example.test", "100.64.0.1:8765"):
+            response = client.post(path, headers={**headers, "Host": host}, json=initialize)
+            assert response.status_code == 200
+        assert client.post(path, headers={**headers, "Host": "foreign.example.test"}, json=initialize).status_code == 421
+        denied = client.post(path, headers={**headers, "Host": "supervisor.example.test", "Origin": "https://foreign.example.test"},
+                             json=initialize)
+        assert denied.status_code == 403
 
 
 async def test_v2_uses_same_authentication_boundary(server_url):

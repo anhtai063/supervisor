@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import subprocess
 import sys
 from uuid import uuid4
@@ -113,9 +114,14 @@ async def test_managed_pytest_diagnostics_are_persisted(tmp_path):
             status = await session.call_tool("get_report_status", request)
 
     report = json.loads(result.content[0].text)
-    assert json.loads(status.content[0].text)["result"] == report
+    stored = json.loads(status.content[0].text)
+    assert stored["result"] == report
+    assert "PRIVATE_TEST_OUTPUT" not in result.content[0].text
     assert "PRIVATE_TEST_OUTPUT" not in status.content[0].text
     assert report["verification"]["commit"] == sha
     failure, = report["verification"]["failures"]
     assert failure["nodeid"] == "test_project.py::test_project"
     assert failure["rerun_argv"][-1] == failure["nodeid"]
+    assert shlex.split(failure["rerun_command"]) == failure["rerun_argv"]
+    rerun = subprocess.run(failure["rerun_argv"], cwd=repo.dev, capture_output=True, text=True)
+    assert rerun.returncode == 1 and "1 failed" in rerun.stdout

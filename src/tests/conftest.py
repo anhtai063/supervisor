@@ -15,8 +15,7 @@ from server import build_app
 TOKEN = "test-token-123"
 
 
-@pytest.fixture(autouse=True)
-def isolate_config(monkeypatch, tmp_path):
+def _clear_runtime_config(monkeypatch):
     names = {
         "REPO_PATH", "BUILD_CMD", "TEST_CMD", "TEST_TIMEOUT_SEC", "DATA_DIR",
         "MAX_ROUNDS", "MAX_SAME_ERROR", "DAILY_STRONG_BUDGET", "NOTIFY_URL",
@@ -24,6 +23,19 @@ def isolate_config(monkeypatch, tmp_path):
     for name in os.environ.copy():
         if name in names or name.startswith(("SUPERVISOR_", "LLM_")):
             monkeypatch.delenv(name)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def isolate_session_config():
+    # Session fixtures can build a server before function fixtures run.
+    with pytest.MonkeyPatch.context() as patch:
+        _clear_runtime_config(patch)
+        yield
+
+
+@pytest.fixture(autouse=True)
+def isolate_config(monkeypatch, tmp_path):
+    _clear_runtime_config(monkeypatch)
     monkeypatch.chdir(tmp_path)
 
 

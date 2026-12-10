@@ -49,7 +49,7 @@ def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=Non
         if (type(max_rounds) is not int or not 1 <= max_rounds <= 1000
                 or type(max_same_error) is not int or not 1 <= max_same_error <= 100):
             raise ValueError("invalid managed round limits")
-        if (type(timeout) is not int or timeout < 1 or type(budget) is not int or budget < 0
+        if (type(timeout) is not int or timeout < 1 or (budget is not None and (type(budget) is not int or budget < 0))
                 or type(review_timeout) is not int or not 1 <= review_timeout <= 300):
             raise ValueError("invalid managed execution limits")
         manifest_path = item.get("manifest_path")
