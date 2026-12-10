@@ -5,24 +5,16 @@ import asyncio
 import hashlib
 import json
 import logging
-import re
 import threading
 from dataclasses import asdict
 
 import psycopg
 
+from git_branch import valid_branch
 from project_routing import ProjectWorkflow
 from task_manifest import FULL_OID
 
 log = logging.getLogger(__name__)
-_BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}")
-
-
-def valid_branch(branch):
-    return (_BRANCH.fullmatch(branch) is not None
-            and ".." not in branch and not branch.endswith(".")
-            and all(part and not part.startswith(".") and not part.endswith(".lock")
-                    for part in branch.split("/")))
 
 
 def profile_digest(verifier):

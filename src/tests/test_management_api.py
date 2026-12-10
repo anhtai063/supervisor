@@ -187,3 +187,45 @@ def test_credentials_issue_list_revoke_and_project_isolation(schema_dsn):
         stored = db.execute("SELECT count(*) FROM project_tokens WHERE project_id=%s AND digest=%s", (first, token.encode())).fetchone()[0]
     assert actions.count("credential_issue") == 2 and actions.count("credential_revoke") == 1
     assert stored == 0  # only a digest is persisted, never the token text
+
+
+
+def test_release_branches_are_project_scoped_and_audited(schema_dsn):
+    from project_registry import ProjectRegistry
+
+    registry = ProjectRegistry(schema_dsn)
+    registry.migrate()
+    admin = _login(schema_dsn, ADMIN)
+    viewer = _login(schema_dsn, VIEWER, "203.0.113.2")
+    first = _register(admin, "first")["id"]
+    second = _register(admin, "second")["id"]
+    path = f"/api/admin/projects/{first}/release-branches"
+
+    assert _client(schema_dsn).get(path).status_code == 401
+    assert admin.get(path).json() is None
+    assert admin.get(f"/api/admin/projects/{uuid4()}/release-branches").status_code == 404
+
+    branches = {"review_branch": "release/review", "main_branch": "trunk"}
+    assert viewer.post(path, json=branches).status_code == 403
+    assert admin.post(path, json=branches, headers={"Origin": "https://other.test"}).status_code == 403
+    for invalid in (
+        {"review_branch": "trunk", "main_branch": "trunk"},
+        {"review_branch": "HEAD", "main_branch": "trunk"},
+        {"review_branch": "release/.hidden", "main_branch": "trunk"},
+        {"review_branch": "release/review", "main_branch": None},
+    ):
+        assert admin.post(path, json=invalid).status_code == 400
+
+    assert admin.post(path, json=branches).json() == branches
+    assert admin.post(path, json=branches).json() == branches
+    assert viewer.get(path).json() == branches
+    assert viewer.get(f"/api/admin/projects/{second}/release-branches").json() is None
+    assert all(project["git_branch"] == "main" for project in viewer.get("/api/admin/projects").json())
+
+    changed = {**branches, "main_branch": "main"}
+    assert admin.post(path, json=changed).json() == changed
+    assert viewer.get(path).json() == changed
+    audit = [entry for entry in admin.get("/api/admin/audit").json()
+             if entry["action"] == "release_branches"]
+    assert len(audit) == 2
+    assert all(entry["project_id"] == first for entry in audit)

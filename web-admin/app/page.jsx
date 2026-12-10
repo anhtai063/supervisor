@@ -4,6 +4,7 @@ import {useState} from 'react';
 import {AccountsPanel, PasswordForm, SignInForm} from './accounts';
 import GitCredentials from './git-credentials';
 import SetupWizard from './setup-wizard';
+import ReleaseBranches from './release-branches';
 
 const field = 'block w-full rounded border bg-white p-2';
 
@@ -127,6 +128,7 @@ export default function Page() {
             })}>{workflow.stop_active ? 'Clear STOP' : 'STOP'}</button>}
           </p>
         )}
+        <ReleaseBranches key={detail.project.id} project={detail.project} admin={admin} call={call} />
         <SetupWizard key={detail.project.id} project={detail.project} admin={admin} call={call}
           credentials={detail.credentials} workflows={detail.workflows} />
         {admin && <>

@@ -325,3 +325,20 @@ switch_runtime "$target"
    fixture, chạy `switch_runtime "$current"`, rồi xác nhận lại SHA
    `33f9dea`, `ping` và trạng thái dịch vụ. Nếu không phục hồi được,
    báo ngay cho người vận hành.
+
+
+
+## Cấu hình nhánh phát hành theo project
+
+Trong Web Admin, mở project và chọn **Nhánh phát hành**. Admin lưu nhánh
+nhận PR/MR để review và nhánh chính. Viewer xem được cấu hình đã lưu. PostgreSQL
+lưu một cặp nhánh cho mỗi project trong migration 020. Project hiện có bắt đầu
+với trạng thái chưa cấu hình. Mỗi lần thay đổi tạo một mục audit. Cấu hình
+này dành cho luồng phát hành. Managed verifier tiếp tục đọc nhánh đã đăng ký
+với project. Web Admin kiểm tra cú pháp tên nhánh và yêu cầu hai tên khác nhau.
+
+Staging và Production dùng database riêng. Chạy migration trên Staging rồi
+xác nhận lưu, đọc lại sau restart và kiểm tra cách ly hai project trước khi
+chuyển bản phát hành sang Production. Migration chỉ thêm bảng. Nếu quay về
+bản ứng dụng trước, giữ bảng 020 và cấu hình đã lưu để bản mới đọc lại khi
+chạy tiếp.
