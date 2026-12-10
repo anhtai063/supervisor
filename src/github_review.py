@@ -15,6 +15,7 @@ import httpx
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+from preflight import valid_branch
 from task_manifest import FULL_OID
 
 _REMOTE = re.compile(r"https://github\.com/([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*)\.git")
@@ -50,6 +51,13 @@ class GitHubReview:
                 or not isinstance(reviewers, list) or not reviewers
                 or any(type(user_id) is not int or user_id <= 0 for user_id in reviewers)):
             raise ValueError("invalid GitHub review configuration")
+        self.target_branch = config.get("target_branch")
+        if "target_branch" in config and (
+            not isinstance(self.target_branch, str)
+            or not valid_branch(self.target_branch)
+            or self.target_branch == "HEAD"
+        ):
+            raise ValueError("invalid GitHub review target_branch")
         key_path = Path(config["private_key_file"])
         if not key_path.is_absolute():
             raise ValueError("GitHub App key path must be absolute")
@@ -100,12 +108,13 @@ class GitHubReview:
             raise ValueError("GitHub review requires a configured HTTPS repository and PR number")
         repo = match[1]
         path = f"/repos/{repo}/pulls/{number}"
+        target = self.target_branch if self.target_branch is not None else context.project.git_branch
         try:
             with httpx.Client(base_url=_API, timeout=8, trust_env=False, headers={
                 "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
             }) as client:
                 client.headers["Authorization"] = f"Bearer {self._installation_token(client)}"
-                revision = self._revision(client, path, repo, number, context.project.git_branch)
+                revision = self._revision(client, path, repo, number, target)
                 if (revision.branch, revision.head) != (evidence["branch"], evidence["commit"]):
                     raise ValueError("the current GitHub branch and SHA require matching preflight")
                 subject = {
@@ -120,7 +129,7 @@ class GitHubReview:
                 digest = hashlib.sha256(json.dumps(subject, sort_keys=True).encode()).hexdigest()
                 marker = f"<!-- supervisor-review: {digest} -->"
                 decisions = self._reviews(client, path, revision, marker)
-                if revision != self._revision(client, path, repo, number, context.project.git_branch):
+                if revision != self._revision(client, path, repo, number, target):
                     raise ValueError("GitHub revision changed during review lookup")
         except (httpx.HTTPError, KeyError, TypeError, json.JSONDecodeError):
             raise ValueError("GitHub review API is unavailable") from None

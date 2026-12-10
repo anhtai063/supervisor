@@ -14,16 +14,22 @@ HEAD = "a" * 40
 BASE = "b" * 40
 
 
-def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_path):
+@pytest.mark.parametrize("configured_target", [False, True])
+def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_path, configured_target):
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     pem = tmp_path / "test.pem"
     pem.write_bytes(private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                           serialization.NoEncryption()))
-    integration = github_review.GitHubReview({
+    config = {
         "client_id": "Iv1.test", "installation_id": 101, "repository_id": 202,
         "reviewer_ids": [300, 301], "private_key_file": str(pem),
-    })
-    project = SimpleNamespace(id=uuid4(), git_remote="https://github.com/example/supervisor.git", git_branch="main")
+    }
+    report_branch = "codex/umbraco-canary-a" if configured_target else "main"
+    if configured_target:
+        config["target_branch"] = "main"
+    integration = github_review.GitHubReview(config)
+    project = SimpleNamespace(id=uuid4(), git_remote="https://github.com/example/supervisor.git",
+                              git_branch=report_branch)
     context = SimpleNamespace(project=project, workflow_id=uuid4())
     pull = {
         "number": 3, "state": "open", "draft": False, "user": {"id": 301},
@@ -61,6 +67,12 @@ def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_pa
                         lambda **kwargs: real_client(transport=httpx.MockTransport(github), **kwargs))
     pending = integration.read(context, 3, evidence)
     assert pending["status"] == "pending"
+    assert pending["target_branch"] == "main"
+    pull["base"]["ref"] = "codex/umbraco-canary-a"
+    with pytest.raises(ValueError, match="configured review scope"):
+        integration.read(context, 3, evidence)
+    pull["base"]["ref"] = "main"
+    assert project.git_branch == report_branch
     assert pending["diff_url"].endswith(f"{BASE}...{HEAD}")
     review = {"id": 55, "state": "APPROVED", "user": {"id": 300}, "commit_id": HEAD,
               "body": f"Reviewed\n{pending['review_marker']}"}
@@ -95,3 +107,12 @@ def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_pa
     reviews.append({**review, "id": 61, "state": "CHANGES_REQUESTED", "body": current_marker})
     assert integration.read(context, 3, evidence)["status"] == "changes_requested"
     assert token_requests == [{"repository_ids": [202], "permissions": {"pull_requests": "read"}}]
+
+
+@pytest.mark.parametrize("target", [None, 42, "", "HEAD", "main ", "release/../main", "release//main"])
+def test_invalid_review_target_branch_fails_at_configuration_load(target):
+    with pytest.raises(ValueError, match="invalid GitHub review target_branch"):
+        github_review.GitHubReview({
+            "client_id": "Iv1.test", "installation_id": 101, "repository_id": 202,
+            "reviewer_ids": [300], "target_branch": target,
+        })

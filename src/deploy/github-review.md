@@ -9,7 +9,11 @@ ghi lại những lựa chọn đã đánh giá cho các bước sau review.
 
 Dùng một workflow managed đã có manifest được duyệt, verifier profile cô lập
 và preflight được bật theo [hướng dẫn](preflight.md). Đăng ký đúng Git remote
-HTTPS có đuôi `.git`, nhánh đích và quy ước nhánh nguồn trong workflow.
+HTTPS có đuôi `.git` và quy ước nhánh nguồn trong workflow. Đặt
+`target_branch` trong cấu hình GitHub review của workflow để chọn nhánh đích
+của PR. Ví dụ Umbraco dùng `main` làm đích PR và giữ `codex/umbraco-canary-a`
+trong `git_branch` cho managed report. Nếu bỏ `target_branch`, review dùng
+`git_branch`. Cấu hình này chỉ áp dụng cho review GitHub.
 
 Tạo GitHub App riêng cho pilot, cài đặt trên repository Supervisor và cấp
 **Pull requests: Read-only** cùng quyền metadata mặc định. Có thể tắt webhook.
@@ -28,6 +32,7 @@ project giao quyền.
     "client_id": "Iv1.example",
     "private_key_file": "/srv/supervisor/credentials/github-review.pem",
     "reviewer_ids": [123456],
+    "target_branch": "main",
     "allow_author_self_review": false
   }
 }
