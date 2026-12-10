@@ -38,7 +38,7 @@ export default function EnvironmentProfile({base, admin, busy, call, run, onSave
     {!catalog.enabled && <p>The operator has not configured an environment catalog.</p>}
     {available.map(tool => <div key={tool.name}>
       <label htmlFor={'environment-tool-' + tool.name}>{tool.name}</label>{' '}
-        <select id={'environment-tool-' + tool.name} className="rounded border"
+        <select id={'environment-tool-' + tool.name} className="admin-input"
           value={tools[tool.name] || ''} disabled={!admin || !catalog.enabled || busy}
           onChange={event => {
             const version = event.target.value;
@@ -63,6 +63,6 @@ export default function EnvironmentProfile({base, admin, busy, call, run, onSave
           onSaved(false);
         }} /> {service.id} ({service.kind})
     </label>)}
-    {admin && catalog.enabled && <button className="rounded border px-2" disabled={busy}>Save environment profile</button>}
+    {admin && catalog.enabled && <button className="admin-button primary" disabled={busy}>Save environment profile</button>}
   </form>;
 }

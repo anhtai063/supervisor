@@ -1,11 +1,12 @@
 'use client';
 
 import {useEffect, useState} from 'react';
+import {Feedback} from './admin-ui';
 
 export default function ReleaseBranches({project, admin, call}) {
   const path = 'projects/' + project.id + '/release-branches';
   const [branches, setBranches] = useState(undefined);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -13,7 +14,7 @@ export default function ReleaseBranches({project, admin, call}) {
     call(path).then(result => {
       if (active) setBranches(result);
     }).catch(error => {
-      if (active) setStatus(error.message);
+      if (active) setStatus({text: error.message, error: true});
     });
     return () => { active = false; };
   }, [path, call]);
@@ -22,32 +23,32 @@ export default function ReleaseBranches({project, admin, call}) {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
     setSaving(true);
-    setStatus('');
+    setStatus(null);
     try {
       setBranches(await call(path, data));
-      setStatus('Đã lưu cấu hình nhánh.');
+      setStatus({text: 'Đã lưu cấu hình nhánh.'});
     } catch (error) {
-      setStatus(error.message);
+      setStatus({text: error.message, error: true});
     } finally {
       setSaving(false);
     }
   }
 
-  return <section className="space-y-2 rounded bg-white p-4" aria-label="Cấu hình nhánh phát hành">
-    <h3 className="font-semibold">Nhánh phát hành</h3>
-    {branches === undefined ? <p>{status || 'Đang tải cấu hình…'}</p> : admin ?
-      <form className="grid gap-3" onSubmit={save}>
+  return <section className="admin-section space-y-2" aria-label="Cấu hình nhánh phát hành">
+    <h4 className="font-semibold">Nhánh phát hành</h4>
+    {branches === undefined ? <p>{status?.text || 'Đang tải cấu hình…'}</p> : admin ?
+      <form className="admin-form" onSubmit={save}>
         <label className="grid gap-1">Nhánh nhận PR/MR để review
-          <input className="rounded border p-2" name="review_branch" required maxLength={200}
+          <input className="admin-input" name="review_branch" required maxLength={200}
             defaultValue={branches?.review_branch ?? ''} disabled={saving} placeholder="release/review" />
         </label>
         <label className="grid gap-1">Nhánh chính
-          <input className="rounded border p-2" name="main_branch" required maxLength={200}
+          <input className="admin-input" name="main_branch" required maxLength={200}
             defaultValue={branches?.main_branch ?? ''} disabled={saving} placeholder="main" />
         </label>
-        <button className="justify-self-start rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
+        <button className="admin-button primary justify-self-start"
           disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu cấu hình'}</button>
-        <p role="status">{status}</p>
+        <Feedback message={status} />
       </form> : branches ?
         <dl>
           <dt>Nhánh nhận PR/MR để review</dt><dd>{branches.review_branch}</dd>

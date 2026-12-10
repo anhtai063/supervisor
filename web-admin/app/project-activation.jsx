@@ -2,7 +2,7 @@
 
 import {useCallback, useEffect, useState} from 'react';
 
-const input = 'block w-full rounded border p-2';
+const input = 'admin-input block';
 
 function Credential({role, credentials, selected}) {
   return <label>{role === 'agent' ? 'Agent credential' : 'Reviewer credential'}
@@ -41,7 +41,7 @@ export default function ProjectActivation({base, steps, jobs, call, refresh, bus
   return <section aria-label="Project activation" className="space-y-3">
     <h3 className="font-semibold">Project activation</h3>
     {error && <p role="alert">{error}</p>}
-    {config && !config.activated && <form className="space-y-2" onSubmit={event => {
+    {config && !config.activated && <form className="admin-form" onSubmit={event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       run({action: 'agent', ...Object.fromEntries(form), timeout: Number(form.get('timeout')),
@@ -61,12 +61,12 @@ export default function ProjectActivation({base, steps, jobs, call, refresh, bus
       <label>Timeout in seconds<input className={input} name="timeout" type="number" min="1" max="120" required
         defaultValue={config.agent?.timeout || 30} /></label>
       {config.agent && <label className="block"><input type="checkbox" name="replace" required /> Replace approved agent configuration</label>}
-      <button disabled={disabled}>Approve manifest and save agent</button>
+      <button className="admin-button" disabled={disabled}>Approve manifest and save agent</button>
     </form>}
     {config?.agent_config && <label className="block">Agent MCP configuration
       <textarea className={input} readOnly rows={4} value={config.agent_config} />
     </label>}
-    {config && !config.activated && steps[5]?.state === 'passed' && <form className="space-y-2" onSubmit={event => {
+    {config && !config.activated && steps[5]?.state === 'passed' && <form className="admin-form" onSubmit={event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       run({action: 'reviewer', ...Object.fromEntries(form), budget: Number(form.get('budget'))});
@@ -78,7 +78,7 @@ export default function ProjectActivation({base, steps, jobs, call, refresh, bus
       </select></label>
       <label>Daily review budget<input className={input} type="number" name="budget" min="1" max="100" required
         defaultValue={config.reviewer?.budget || 4} /></label>
-      <button disabled={disabled}>Save reviewer</button>
+      <button className="admin-button" disabled={disabled}>Save reviewer</button>
     </form>}
     {config?.reviewer_binding && <label className="block">Reviewer Worker binding
       <textarea className={input} readOnly rows={8} value={JSON.stringify(config.reviewer_binding, null, 2)} />
@@ -86,8 +86,8 @@ export default function ProjectActivation({base, steps, jobs, call, refresh, bus
     {config?.reviewer && !config.activated && <>
       <p>Call <code>prove_project_activation</code> using the selected agent credential and workflow <code>{config.workflow_id}</code>.</p>
       {config.proof && <p>Reviewer check: {config.proof.action || 'Awaiting reviewer'}</p>}
-      <button disabled={disabled} onClick={() => run()}>Refresh activation evidence</button>{' '}
-      <button disabled={disabled || !['continue', 'technical_review'].includes(config.proof?.action)}
+      <button className="admin-button" disabled={disabled} onClick={() => run()}>Refresh activation evidence</button>{' '}
+      <button className="admin-button" disabled={disabled || !['continue', 'technical_review'].includes(config.proof?.action)}
         onClick={() => run({action: 'activate'})}>Activate project</button>
     </>}
     {config?.activated && <p>Project activated</p>}
