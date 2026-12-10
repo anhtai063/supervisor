@@ -100,4 +100,12 @@ def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=Non
         queue = PreflightQueue(dsn, parallel=int(os.environ.get("SUPERVISOR_PREFLIGHT_PARALLEL", "2")),
                                per_project=int(os.environ.get("SUPERVISOR_PREFLIGHT_PER_PROJECT", "1")))
         preflight = Preflight(queue, registry, resolve, allowed, operations.owns_runtime)
-    return ProjectRouter(registry, operations, portal, preflight=preflight)
+    github_reviews = {}
+    review_config = os.getenv("SUPERVISOR_GITHUB_REVIEW_CONFIG")
+    if review_config:
+        from github_review import load_github_reviews
+
+        github_reviews = load_github_reviews(review_config)
+        if preflight is None or not github_reviews.keys() <= preflight.allowed_prefixes.keys():
+            raise ValueError("GitHub review requires preflight on each configured workflow")
+    return ProjectRouter(registry, operations, portal, preflight=preflight, github_reviews=github_reviews)

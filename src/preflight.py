@@ -51,7 +51,7 @@ class Preflight:
         if self.closed.is_set() or not self.owned() or workflow not in self.allowed_prefixes:
             raise ValueError("preflight is unavailable for this workflow")
 
-    def _verifier(self, context):
+    def _execution(self, context):
         execution = self.resolve_execution(context)
         if execution is None:
             raise ValueError("workflow verification profile is unavailable")
@@ -60,7 +60,31 @@ class Preflight:
         if (verifier.expected_remote != context.project.git_remote or policy is None
                 or not policy.export_tree or not policy.scope_filesystem or not policy.require_namespaces):
             raise ValueError("preflight requires an isolated repository verifier")
-        return verifier
+        return execution
+
+    def _verifier(self, context):
+        return self._execution(context).verifier
+
+    def review_evidence(self, context, request_id, task_id, manifest_revision):
+        self._enabled(context.workflow_id)
+        execution = self._execution(context)
+        manifest = execution.manifest
+        if manifest is None or manifest.revision != manifest_revision:
+            raise ValueError("review requires the current approved task manifest")
+        task = next((task for task in manifest.tasks if task.task_id == task_id), None)
+        if task is None:
+            raise ValueError("task is outside the approved manifest")
+        evidence = self.queue.review_status((context.project.id, context.workflow_id, request_id))
+        if (not evidence or evidence["profile"] != profile_digest(execution.verifier)
+                or not evidence["branch"].startswith(self.allowed_prefixes[context.workflow_id])
+                or evidence["result"].get("status") != "pass"
+                or evidence["result"].get("resolved_commit") != evidence["commit"]):
+            raise ValueError("review requires a current matching preflight PASS")
+        return {
+            **evidence, "task_id": task.task_id, "task_revision": task.revision,
+            "manifest_revision": manifest.revision, "manifest_digest": manifest.digest,
+            "criteria": task.criteria,
+        }
 
     async def submit(self, context, digest, request_id, branch, commit):
         self._enabled(context.workflow_id)

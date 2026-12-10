@@ -171,6 +171,20 @@ def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
                 raise ValueError("preflight requires a managed project agent")
             return json.dumps(await managed_router.get_preflight_status(principal, workflow_id, request_id))
 
+    if getattr(managed_router, "github_reviews", None):
+        @v2_mcp.tool()
+        async def get_github_review_context(workflow_id: UUID, pull_number: int, request_id: str,
+                                            task_id: str, manifest_revision: int, ctx: Context) -> str:
+            """Read the task, diff and current GitHub review for a verified pull request."""
+            request = ctx.request_context.request
+            principal = getattr(request.state, "supervisor_managed_principal", None) if request else None
+            if principal is None:
+                raise ValueError("GitHub review requires a managed project credential")
+            result = await managed_router.get_github_review_context(
+                principal, workflow_id, pull_number, request_id, task_id, manifest_revision,
+            )
+            return json.dumps(result)
+
     portal = getattr(managed_router, "portal", None)
     if portal is not None:
         @v2_mcp.tool()
