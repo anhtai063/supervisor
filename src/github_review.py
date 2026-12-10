@@ -41,10 +41,12 @@ class GitHubReview:
         self.installation_id = config["installation_id"]
         self.client_id = config["client_id"]
         reviewers = config["reviewer_ids"]
+        self.allow_author_self_review = config.get("allow_author_self_review", False)
         if (any(type(value) is not int or value <= 0
                 for value in (self.repository_id, self.installation_id))
                 or not isinstance(self.client_id, str)
-                or not re.fullmatch(r"[A-Za-z0-9_]{1,100}", self.client_id)
+                or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", self.client_id)
+                or type(self.allow_author_self_review) is not bool
                 or not isinstance(reviewers, list) or not reviewers
                 or any(type(user_id) is not int or user_id <= 0 for user_id in reviewers)):
             raise ValueError("invalid GitHub review configuration")
@@ -124,7 +126,8 @@ class GitHubReview:
             raise ValueError("GitHub review API is unavailable") from None
         states = {decision["state"] for decision in decisions}
         status = ("changes_requested" if "changes_requested" in states
-                  else "approved" if "approved" in states else "pending")
+                  else "approved" if "approved" in states
+                  else "self_reviewed" if "self_reviewed" in states else "pending")
         return {
             **subject, "criteria": evidence["criteria"], "status": status, "review_marker": marker,
             "pull_url": f"https://github.com/{repo}/pull/{number}",
@@ -134,6 +137,7 @@ class GitHubReview:
 
     def _reviews(self, client, path, revision, marker):
         latest = {}
+        author_review = None
         # GitHub returns reviews chronologically. Unbound and dismissed decisions cannot revive
         # an older approval from the same reviewer.
         for page in range(1, 6):
@@ -141,19 +145,28 @@ class GitHubReview:
             response.raise_for_status()
             for review in response.json():
                 user = (review.get("user") or {}).get("id")
-                if (user in self.reviewer_ids and user != revision.author
-                        and review["state"] in _ACTIONS):
+                if user not in self.reviewer_ids:
+                    continue
+                if user == revision.author:
+                    if (self.allow_author_self_review and review["state"] == "COMMENTED"
+                            and review["commit_id"] == revision.head
+                            and marker in (review.get("body") or "").splitlines()):
+                        author_review = {"review_id": review["id"], "reviewer_id": user, "state": "self_reviewed"}
+                elif review["state"] in _ACTIONS:
                     latest[user] = review
             if "next" not in response.links:
                 break
         else:
             raise ValueError("too many GitHub reviews to establish a current decision")
-        return [
+        decisions = [
             {"review_id": review["id"], "reviewer_id": user, "state": review["state"].lower()}
             for user, review in latest.items()
             if review["state"] != "DISMISSED" and review["commit_id"] == revision.head
             and marker in (review.get("body") or "").splitlines()
         ]
+        if author_review is not None:
+            decisions.append(author_review)
+        return decisions
 
 
 def load_github_reviews(path: str) -> dict[UUID, GitHubReview]:

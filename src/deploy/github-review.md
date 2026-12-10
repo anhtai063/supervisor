@@ -25,9 +25,10 @@ project giao quyền.
   "00000000-0000-0000-0000-000000000001": {
     "repository_id": 1483094886,
     "installation_id": 12345678,
-    "client_id": "Iv1_example",
+    "client_id": "Iv1.example",
     "private_key_file": "/srv/supervisor/credentials/github-review.pem",
-    "reviewer_ids": [123456]
+    "reviewer_ids": [123456],
+    "allow_author_self_review": false
   }
 }
 ~~~
@@ -51,7 +52,17 @@ target thuộc repository đã cấu hình. Pilot dùng PR cùng repository.
    đúng base, head và tiêu chí mà reviewer vừa kiểm tra.
 4. Gọi lại MCP để đọc kết quả. `changes_requested` trả PR về developer sửa.
    `approved` cho biết đã có review hợp lệ. Review bị dismiss, review của
-   tác giả PR và review thiếu marker hiện hành không được tính.
+   tác giả PR và review thiếu marker hiện hành không được tính vào phê duyệt
+   độc lập.
+
+### Workflow solo
+
+Mỗi workflow có thể bật `allow_author_self_review: true` và thêm ID GitHub
+của tác giả vào `reviewer_ids`. Tác giả mở tab **Files changed**, chọn
+**Review changes**, dán marker trên dòng riêng rồi gửi review dạng
+**Comment**. Supervisor hiển thị `self_reviewed` khi PR, head, base, task và
+preflight vẫn khớp. GitHub giữ nguyên quy tắc phê duyệt và quyền merge của
+repository. Tùy chọn này mặc định tắt.
 
 Khi head đổi, chạy preflight cho SHA mới. Khi base hoặc task/manifest đổi,
 lấy lại diff và gửi review cho marker mới. Khi workflow STOP, cấu hình

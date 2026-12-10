@@ -20,7 +20,7 @@ def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_pa
     pem.write_bytes(private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                           serialization.NoEncryption()))
     integration = github_review.GitHubReview({
-        "client_id": "Iv1_test", "installation_id": 101, "repository_id": 202,
+        "client_id": "Iv1.test", "installation_id": 101, "repository_id": 202,
         "reviewer_ids": [300, 301], "private_key_file": str(pem),
     })
     project = SimpleNamespace(id=uuid4(), git_remote="https://github.com/example/supervisor.git", git_branch="main")
@@ -81,4 +81,17 @@ def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_pa
     pull["head"]["repo"] = {"id": 9, "full_name": "fork/supervisor"}
     with pytest.raises(ValueError, match="configured review scope"):
         integration.read(context, 3, evidence)
+    pull["head"].update(sha=HEAD, repo={"id": 202, "full_name": "example/supervisor"})
+    solo_marker = integration.read(context, 3, evidence)["review_marker"]
+    author_review = {**review, "id": 60, "state": "COMMENTED", "user": {"id": 301}, "body": solo_marker}
+    reviews[:] = [author_review]
+    assert integration.read(context, 3, evidence)["status"] == "pending"
+    integration.allow_author_self_review = True
+    assert integration.read(context, 3, evidence)["status"] == "self_reviewed"
+    integration.reviewer_ids = frozenset({300})
+    assert integration.read(context, 3, evidence)["status"] == "pending"
+    integration.reviewer_ids = frozenset({300, 301})
+    current_marker = integration.read(context, 3, evidence)["review_marker"]
+    reviews.append({**review, "id": 61, "state": "CHANGES_REQUESTED", "body": current_marker})
+    assert integration.read(context, 3, evidence)["status"] == "changes_requested"
     assert token_requests == [{"repository_ids": [202], "permissions": {"pull_requests": "read"}}]
