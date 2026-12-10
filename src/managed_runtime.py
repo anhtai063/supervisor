@@ -5,6 +5,7 @@ This transitional bootstrap is not the future web onboarding interface.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from uuid import UUID
 
@@ -71,11 +72,32 @@ def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=Non
                             fetch_identity=None if fetch is None else FetchIdentity(**fetch))
         executions[scope] = WorkflowExecution(verifier, manifest, budget, review_timeout, max_rounds, max_same_error)
     store = ManagedReportStorage(dsn)
-    if not portal_root:
-        return ProjectRouter(registry, ManagedWorkflowOperations(store, executions))
+    portal = None
+    if portal_root:
+        from portal_activation import PortalActivation
 
-    from portal_activation import PortalActivation
+        portal = PortalActivation(dsn, portal_root, tool_cache, reviewer_models, executions.keys(), vault_keys)
+    operations = ManagedWorkflowOperations(store, executions, resolve_execution=portal.execution if portal else None)
+    preflight = None
+    prefixes = json.loads(os.environ.get("SUPERVISOR_PREFLIGHT_BRANCH_PREFIXES", "{}"))
+    if not isinstance(prefixes, dict):
+        raise ValueError("preflight branch prefixes must be mapped by workflow UUID")
+    if prefixes:
+        from preflight import Preflight, valid_branch
+        from preflight_queue import PreflightQueue
 
-    portal = PortalActivation(dsn, portal_root, tool_cache, reviewer_models, executions.keys(), vault_keys)
-    operations = ManagedWorkflowOperations(store, executions, resolve_execution=portal.execution)
-    return ProjectRouter(registry, operations, portal)
+        allowed = {}
+        for workflow_id, prefix in prefixes.items():
+            if not isinstance(prefix, str) or not prefix.endswith("/") or not valid_branch(prefix + "task"):
+                raise ValueError("invalid preflight branch prefix")
+            allowed[UUID(workflow_id)] = prefix
+
+        def resolve(context):
+            return executions.get((context.project.id, context.workflow_id)) or (
+                portal.execution(context) if portal else None
+            )
+
+        queue = PreflightQueue(dsn, parallel=int(os.environ.get("SUPERVISOR_PREFLIGHT_PARALLEL", "2")),
+                               per_project=int(os.environ.get("SUPERVISOR_PREFLIGHT_PER_PROJECT", "1")))
+        preflight = Preflight(queue, registry, resolve, allowed, operations.owns_runtime)
+    return ProjectRouter(registry, operations, portal, preflight=preflight)

@@ -31,20 +31,27 @@ class WorkflowOperations(Protocol):
 
 
 class ProjectRouter:
-    def __init__(self, registry: ProjectRegistry, operations: WorkflowOperations, portal=None):
+    def __init__(self, registry: ProjectRegistry, operations: WorkflowOperations, portal=None, *, preflight=None):
         self._registry = registry
         self._operations = operations
         self.portal = portal
+        self.preflight = preflight
 
     async def reconcile_startup(self) -> None:
         hook = getattr(self._operations, "reconcile_startup", None)
         if hook is not None:
             await hook()
+        if self.preflight is not None:
+            self.preflight.start()
 
     async def drain(self) -> None:
         hook = getattr(self._operations, "drain", None)
-        if hook is not None:
-            await hook()
+        try:
+            if self.preflight is not None:
+                await self.preflight.drain()
+        finally:
+            if hook is not None:
+                await hook()
 
     def set_exit_handler(self, handler) -> None:
         hook = getattr(self._operations, "set_exit_handler", None)
@@ -74,6 +81,14 @@ class ProjectRouter:
     async def get_report_status(self, principal: ManagedPrincipal, workflow_id: UUID, request_id: str) -> str:
         context = await self._resolve(principal, workflow_id, "agent")
         return await self._operations.get_report_status(context, request_id)
+
+    async def start_preflight(self, principal, workflow_id, request_id, branch, commit):
+        context = await self._resolve(principal, workflow_id, "agent")
+        return await self.preflight.submit(context, principal.token_digest, request_id, branch, commit)
+
+    async def get_preflight_status(self, principal, workflow_id, request_id):
+        context = await self._resolve(principal, workflow_id, "agent")
+        return await self.preflight.status(context, request_id)
 
     async def list_pending_decisions(self, principal: ManagedPrincipal, workflow_id: UUID) -> str:
         context = await self._resolve(principal, workflow_id, "reviewer")

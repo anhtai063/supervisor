@@ -18,6 +18,7 @@ import threading
 import time
 from dataclasses import dataclass
 from typing import Optional
+from uuid import uuid4
 
 from command_args import split_command
 from isolated_executor import (CgroupRun, ExecutionPolicy, FetchIdentity, Scope, explicit_environment, fetch_environment,
@@ -133,6 +134,7 @@ class Verifier:
         *, expected_remote: str | None = None, expected_branch: str | None = None,
         policy: ExecutionPolicy | None = None, fetch_identity: FetchIdentity | None = None,
         portal_fetch_env=None, tool_paths: tuple[str, ...] = (), profile_key: str | None = None, cancelled=None,
+        preflight: bool = False,
     ):
         self.repo_path = repo_path
         self.build_cmd = build_cmd
@@ -147,6 +149,7 @@ class Verifier:
         self.tool_paths = tool_paths
         self.profile_key = profile_key
         self.cancelled = cancelled
+        self._preflight = preflight
         self._lock = threading.Lock()  # mỗi lúc chỉ một lượt verify
         self._aborted = threading.Event()  # set once: runtime lost ownership, fail closed
 
@@ -244,6 +247,16 @@ class Verifier:
         """
         self._aborted.set()
 
+    def for_preflight(self, branch: str, *, cancelled=None) -> Verifier:
+        """Use the configured remote and tools with fresh cancellation and scratch state."""
+        return Verifier(
+            self.repo_path, self.build_cmd, self.test_cmd, self.timeout_sec, self.work_root,
+            expected_remote=self.expected_remote, expected_branch=branch, policy=self.policy,
+            fetch_identity=self.fetch_identity, portal_fetch_env=self.portal_fetch_env,
+            tool_paths=self.tool_paths, profile_key=self.profile_key, cancelled=cancelled,
+            preflight=True,
+        )
+
     def verify(self, commit: str) -> VerifyResult:
         """Không bao giờ ném ngoại lệ: mọi lỗi thành VerifyResult(status="error")."""
         if self._aborted.is_set():
@@ -276,13 +289,22 @@ class Verifier:
             if branch.exit_code != 0 or branch.timed_out or branch.text.strip() != self.expected_branch:
                 return self._error("git", "git_branch_invalid")
             ref = "refs/heads/" + self.expected_branch
-            target = "refs/remotes/origin/" + self.expected_branch
-            fetched = self._git(["fetch", "--quiet", "origin", "+" + ref + ":" + target])
-            if fetched.exit_code != 0 or fetched.timed_out:
-                return self._error("git", "git_fetch_failed", run=fetched)
-            ancestry = self._git(["merge-base", "--is-ancestor", commit, target])
-            if ancestry.exit_code != 0 or ancestry.timed_out:
-                return self._error("git", "git_commit_outside_branch", run=ancestry)
+            if self._preflight:
+                target = f"refs/supervisor/preflight/{uuid4().hex}"
+                options = ["--no-write-fetch-head", "--refmap=", "--no-tags", "--no-auto-gc"]
+            else:
+                target = "refs/remotes/origin/" + self.expected_branch
+                options = []
+            try:
+                fetched = self._git(["fetch", "--quiet", *options, "origin", "+" + ref + ":" + target])
+                if fetched.exit_code != 0 or fetched.timed_out:
+                    return self._error("git", "git_fetch_failed", run=fetched)
+                ancestry = self._git(["merge-base", "--is-ancestor", commit, target])
+                if ancestry.exit_code != 0 or ancestry.timed_out:
+                    return self._error("git", "git_commit_outside_branch", run=ancestry)
+            finally:
+                if self._preflight:
+                    self._git(["update-ref", "-d", target])
         # git fetch: lỗi không chặn nếu commit đã có sẵn trong repo
         if self.expected_branch is None:
             fetch = self._git(["fetch", "--quiet"])
@@ -340,7 +362,7 @@ class Verifier:
 
         # Snapshot task input before executing repository programs. Their
         # stdout, stderr or file writes cannot become task instructions.
-        tasks = self._read_committed_tasks(sha, wt)
+        tasks = None if self._preflight else self._read_committed_tasks(sha, wt)
 
         if self.policy is None:  # legacy: inherit the service environment minus known secrets
             env = {k: v for k, v in os.environ.items() if k not in _SECRET_ENV and not k.startswith("SUPERVISOR_REVIEWER_TOKEN_")}
@@ -382,7 +404,7 @@ class Verifier:
                     signature=error_signature(signature_input), resolved_commit=sha,
                     diagnostic_code=code,
                 )
-        if tasks is None:
+        if tasks is None and not self._preflight:
             return self._error("tasks", "tasks_unavailable", sha)
         return VerifyResult(status="pass", phase="test", exit_code=0, resolved_commit=sha, tasks_md=tasks)
 
@@ -555,6 +577,8 @@ class Verifier:
             while os.path.exists(parent) and time.monotonic() < end:
                 time.sleep(0.1)
                 shutil.rmtree(parent, ignore_errors=True)
+        if self._preflight:
+            return
         try:
             result = self._git(["worktree", "prune"])
             if result.exit_code != 0 or result.timed_out:

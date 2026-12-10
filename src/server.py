@@ -136,6 +136,23 @@ def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
             return await managed_router.get_report_status(principal, managed_workflow(workflow_id), request_id)
         return await engine.get_report_status(request_id, workflow_id)
 
+    if getattr(managed_router, "preflight", None) is not None:
+        @v2_mcp.tool()
+        async def start_preflight(workflow_id: UUID, request_id: str, branch: str, commit: str, ctx: Context) -> str:
+            """Queue build/test on a full commit SHA from an approved development branch."""
+            principal = require_role(ctx, "agent")
+            if principal is None:
+                raise ValueError("preflight requires a managed project agent")
+            return json.dumps(await managed_router.start_preflight(principal, workflow_id, request_id, branch, commit))
+
+        @v2_mcp.tool()
+        async def get_preflight_status(workflow_id: UUID, request_id: str, ctx: Context) -> str:
+            """Read an existing build/test request without starting a new check."""
+            principal = require_role(ctx, "agent")
+            if principal is None:
+                raise ValueError("preflight requires a managed project agent")
+            return json.dumps(await managed_router.get_preflight_status(principal, workflow_id, request_id))
+
     portal = getattr(managed_router, "portal", None)
     if portal is not None:
         @v2_mcp.tool()

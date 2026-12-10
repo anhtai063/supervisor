@@ -53,6 +53,9 @@ class ManagedWorkflowOperations:
         """Called once, after bounded cleanup, when ownership is lost (D2-c). The host terminates the process."""
         self._exit_handler = handler
 
+    def owns_runtime(self) -> bool:
+        return self._authority is not None and not self._lost
+
     async def reconcile_startup(self) -> None:
         self._authority = await asyncio.to_thread(self._store.acquire_runtime_owner)
         try:
