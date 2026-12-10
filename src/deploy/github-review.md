@@ -49,11 +49,14 @@ target thuộc repository đã cấu hình. Pilot dùng PR cùng repository.
 3. Reviewer kiểm tra diff và tiêu chí. Khi gửi review GitHub, đặt
    `review_marker` do MCP trả về trên một dòng riêng trong nội dung review.
    Marker cho phép Supervisor gắn dấu xác nhận của reviewer có quyền với
-   đúng base, head và tiêu chí mà reviewer vừa kiểm tra.
+   đúng base, head và tiêu chí mà reviewer vừa kiểm tra. Trong **Files changed**,
+   bấm **Review changes**, chọn **Approve** hoặc **Request changes**, dán marker
+   vào nội dung review rồi bấm **Submit review**.
 4. Gọi lại MCP để đọc kết quả. `changes_requested` trả PR về developer sửa.
    `approved` cho biết đã có review hợp lệ. Review bị dismiss, review của
    tác giả PR và review thiếu marker hiện hành không được tính vào phê duyệt
-   độc lập.
+   độc lập. Giữ PR mở cho đến khi MCP trả về verdict cho review này. Sau khi
+   verdict được xác nhận, người có quyền thực hiện merge thủ công.
 
 ### Workflow solo
 
