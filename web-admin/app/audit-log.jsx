@@ -1,19 +1,19 @@
 'use client';
 
 import {useState} from 'react';
-import {Badge} from './admin-ui';
+import {Badge, PageHeader} from './admin-ui';
 
 const PAGE_SIZE = 10;
 const filters = {
-  Important: action => action !== 'git_credential_use',
-  Login: action => action === 'logout' || action.startsWith('login'),
-  Accounts: action => action.startsWith('account_'),
+  'Quan trọng': action => action !== 'git_credential_use',
+  'Đăng nhập': action => action === 'logout' || action.startsWith('login'),
+  'Tài khoản': action => action.startsWith('account_'),
   'Git credential': action => action.startsWith('git_credential_'),
-  All: () => true,
+  'Tất cả': () => true,
 };
 
-const utc = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit',
+const utc = new Intl.DateTimeFormat('vi-VN', {
+  day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
   hourCycle: 'h23', timeZone: 'UTC',
 });
 
@@ -30,7 +30,7 @@ function Target({id}) {
 }
 
 export default function AuditLog({events, busy, onRefresh}) {
-  const [filter, setFilter] = useState('Important');
+  const [filter, setFilter] = useState('Quan trọng');
   const [requestedPage, setPage] = useState(1);
   const visible = events.filter(event => filters[filter](event.action));
   const lastPage = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
@@ -40,16 +40,11 @@ export default function AuditLog({events, busy, onRefresh}) {
   const hidden = events.length - visible.length;
 
   return <section className="admin-section" id="audit" aria-labelledby="audit-title">
-    <header className="admin-section-header">
-      <div>
-        <h2 id="audit-title">Audit log</h2>
-        <p className="admin-muted">Most recent activity first (UTC).</p>
-      </div>
-      <button className="admin-button" type="button" onClick={onRefresh} disabled={busy}>
-        {busy ? 'Refreshing…' : 'Refresh'}
-      </button>
-    </header>
-    <div className="admin-inline mb-3" role="group" aria-label="Audit filters">
+    <PageHeader id="audit-title" title="Nhật ký hoạt động" description="Sự kiện mới nhất hiển thị trước (UTC)."
+      action={<button className="admin-button" type="button" onClick={onRefresh} disabled={busy}>
+        {busy ? 'Đang tải…' : 'Làm mới'}
+      </button>} />
+    <div className="admin-inline mb-3" role="group" aria-label="Bộ lọc nhật ký">
       {Object.keys(filters).map(label => <button type="button" key={label} className="admin-chip"
         aria-pressed={filter === label} onClick={() => {
           setFilter(label);
@@ -57,16 +52,16 @@ export default function AuditLog({events, busy, onRefresh}) {
         }}>{label}</button>)}
     </div>
     <div className="admin-card">
-      <div className="admin-table-scroll" role="region" aria-label="Audit events table" tabIndex={0}>
+      <div className="admin-table-scroll" role="region" aria-label="Bảng nhật ký hoạt động" tabIndex={0}>
         <table className="admin-table">
           <thead><tr>
-            <th scope="col">Time</th>
-            <th scope="col">Event</th>
-            <th scope="col">User</th>
-            <th scope="col">Target</th>
+            <th scope="col">Thời gian</th>
+            <th scope="col">Sự kiện</th>
+            <th scope="col">Người dùng</th>
+            <th scope="col">Đối tượng</th>
           </tr></thead>
           <tbody>
-            {!rows.length && <tr><td colSpan={4} className="admin-muted">No matching events.</td></tr>}
+            {!rows.length && <tr><td colSpan={4} className="admin-muted">Không có sự kiện phù hợp.</td></tr>}
             {rows.map((event, index) => <tr key={event.at + '-' + (offset + index)}>
               <td className="admin-mono whitespace-nowrap">
                 <time dateTime={event.at} title={event.at}>{utc.format(new Date(event.at.replace(' ', 'T')))}</time>
@@ -80,14 +75,14 @@ export default function AuditLog({events, busy, onRefresh}) {
       </div>
       <footer className="admin-table-footer">
         <p className="admin-muted" aria-live="polite">
-          {visible.length ? 'Showing ' + (offset + 1) + '–' + (offset + rows.length) + ' of ' + visible.length : 'Showing 0 of 0'}
-          {filter === 'Important' && ' · ' + hidden + (hidden === 1 ? ' event hidden' : ' events hidden')}
+          {visible.length ? 'Hiển thị ' + (offset + 1) + '–' + (offset + rows.length) + ' / ' + visible.length : 'Hiển thị 0 / 0'}
+          {filter === 'Quan trọng' && ' · Đã ẩn ' + hidden + ' sự kiện'}
         </p>
         <div className="admin-inline">
           <button className="admin-button compact" type="button" disabled={page === 1}
-            onClick={() => setPage(page - 1)}>Prev</button>
+            onClick={() => setPage(page - 1)}>Trước</button>
           <button className="admin-button compact" type="button" disabled={page === lastPage}
-            onClick={() => setPage(page + 1)}>Next</button>
+            onClick={() => setPage(page + 1)}>Sau</button>
         </div>
       </footer>
     </div>

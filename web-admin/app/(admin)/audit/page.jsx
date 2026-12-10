@@ -11,6 +11,6 @@ export default function AuditPage() {
 
   return <AuditLog events={events} busy={pending.audit} onRefresh={() => run(async () => {
     setEvents(await call('audit'));
-    return 'Audit log refreshed.';
+    return 'Đã làm mới nhật ký hoạt động.';
   }, 'audit')} />;
 }
