@@ -10,10 +10,6 @@ import httpx
 import pytest
 
 from config import Config
-from managed_report_storage import ManagedReportStorage
-from managed_runtime import build_managed_router
-from preflight_queue import PreflightQueue
-from project_registry import ProjectRegistration, ProjectRegistry
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git
 
@@ -23,18 +19,25 @@ def registry():
     dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
+    from project_registry import ProjectRegistry
+
     registry = ProjectRegistry(dsn)
     registry.migrate()
     return dsn, registry
 
 
 def register(registry, remote):
+    from project_registry import ProjectRegistration
+
     project, workflow = uuid4(), uuid4()
     registry.register(ProjectRegistration(project, f"preflight-{project}", "Preflight", "", remote, "main"), workflow)
     return project, workflow, registry.issue_agent_token(project)
 
 
 def test_preflight_postgres_limits_reclaim_and_fencing(registry):
+    from managed_report_storage import ManagedReportStorage
+    from preflight_queue import PreflightQueue
+
     dsn, registry = registry
     a = register(registry, "https://example.test/a")
     b = register(registry, "https://example.test/b")
@@ -83,6 +86,7 @@ def test_preflight_postgres_limits_reclaim_and_fencing(registry):
 def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeypatch):
     import verifier as verifier_module
     from isolated_executor import scoping_available
+    from managed_runtime import build_managed_router
 
     # Windows/containers without Linux namespaces still exercise real Git, export,
     # subprocesses and MCP for synthetic fixture programs. Production stays fail-closed.
