@@ -1,8 +1,8 @@
 'use client';
 import {useEffect, useState} from 'react';
 
-const field = 'border rounded p-2 bg-white';
-const primary = 'bg-slate-900 text-white p-2 rounded';
+const field = 'admin-input';
+const primary = 'admin-button primary';
 
 // Git credential vault for one project (admin only). A token is typed here once and sent in a POST body;
 // the server never returns it, so this screen only ever shows metadata.
@@ -23,11 +23,11 @@ export default function GitCredentials({call, run, project}) {
 
   return (
     <section className="space-y-2">
-      <h3>Git credential for {host || 'this project'}</h3>
-      <p><small>The token is encrypted on the server and cannot be viewed again. Replace it by rotating, or revoke it.</small></p>
+      <h3 className="font-semibold">Git credential cho {host || project.name}</h3>
+      <p><small>Token được mã hóa trên máy chủ. Bạn có thể thay token hoặc thu hồi thông tin xác thực.</small></p>
       {!active && (
         <form
-          className="grid gap-2 max-w-sm"
+          className="admin-form max-w-sm"
           onSubmit={e => {
             e.preventDefault();
             const f = e.currentTarget;
@@ -36,29 +36,33 @@ export default function GitCredentials({call, run, project}) {
             act({action: 'store', username: data.username, token: data.token});
           }}
         >
-          <input className={field} name="username" required autoComplete="off" placeholder="Git username (e.g. x-access-token)" />
-          <input className={field} name="token" type="password" required autoComplete="off" placeholder="Access token" />
-          <button className={primary}>Store credential</button>
+          <label>Tên người dùng Git
+            <input className={field} name="username" required autoComplete="off" placeholder="x-access-token" />
+          </label>
+          <label>Token truy cập
+            <input className={field} name="token" type="password" required autoComplete="off" />
+          </label>
+          <button className={primary}>Lưu Git credential</button>
         </form>
       )}
       {items.map(c => (
-        <div key={c.id} className="bg-white rounded p-3 space-y-2">
+        <div key={c.id} className="admin-card admin-padded space-y-2">
           <p>
-            {c.host} · {c.username} · v{c.version} · {c.revoked ? 'Revoked' : 'Active'}
+            {c.host} · {c.username} · v{c.version} · {c.revoked ? 'Đã thu hồi' : 'Đang hoạt động'}
             {c.rotated_at && !c.revoked ? ' · rotated ' + c.rotated_at : ''}
           </p>
           {!c.revoked && (
             <div className="flex flex-wrap gap-2">
-              <button className="border p-1 rounded" onClick={() => setRotating(rotating === c.id ? '' : c.id)}>Rotate</button>
+              <button className="admin-button compact" onClick={() => setRotating(rotating === c.id ? '' : c.id)}>Thay token</button>
               <button
-                className="border p-1 rounded"
+                className="admin-button compact"
                 onClick={() => { if (window.confirm('Revoke this credential? Private clone and fetch will stop working.')) act({action: 'revoke', id: c.id}); }}
-              >Revoke</button>
+              >Thu hồi</button>
             </div>
           )}
           {rotating === c.id && !c.revoked && (
             <form
-              className="grid gap-2 max-w-sm"
+              className="admin-form max-w-sm"
               onSubmit={e => {
                 e.preventDefault();
                 const f = e.currentTarget;
@@ -67,9 +71,9 @@ export default function GitCredentials({call, run, project}) {
                 act({action: 'rotate', id: c.id, token: data.token, ...(data.username ? {username: data.username} : {})});
               }}
             >
-              <input className={field} name="username" autoComplete="off" placeholder={'New username (optional, now ' + c.username + ')'} />
-              <input className={field} name="token" type="password" required autoComplete="off" placeholder="New access token" />
-              <button className={primary}>Replace token</button>
+              <input className={field} name="username" aria-label="Tên người dùng Git mới" autoComplete="off" placeholder={'New username (optional, now ' + c.username + ')'} />
+              <input className={field} name="token" type="password" required autoComplete="off" aria-label="Token truy cập mới" />
+              <button className={primary}>Lưu token mới</button>
             </form>
           )}
         </div>

@@ -2,15 +2,15 @@
 
 import {useEffect, useRef, useState} from 'react';
 import {useAdmin} from './(admin)/admin-shell';
-import {AdminDialog, Badge} from './admin-ui';
+import {AdminDialog, Badge, PageHeader} from './admin-ui';
 import GitCredentials from './git-credentials';
 import SetupWizard from './setup-wizard';
 
 const projectFields = [
   ['key', 'Project key'],
-  ['name', 'Project name'],
+  ['name', 'Tên dự án'],
   ['git_remote', 'Git remote'],
-  ['git_branch', 'Git branch'],
+  ['git_branch', 'Nhánh Git'],
 ];
 
 function ProjectCard({project, busy, onInspect}) {
@@ -24,12 +24,12 @@ function ProjectCard({project, busy, onInspect}) {
     </div>
     <div className="admin-inline">
       <Badge tone="info">{project.git_branch}</Badge>
-      {local && <Badge tone="warning">Local repository</Badge>}
+      {local && <Badge tone="warning">Repository cục bộ</Badge>}
     </div>
     <p className="admin-mono admin-ellipsis" title={project.git_remote}>{remote}</p>
     <div className="admin-project-footer">
       <button className="admin-button compact" type="button" disabled={busy} onClick={onInspect}>
-        {busy ? 'Loading workflows…' : 'View workflows'}
+        {busy ? 'Đang tải workflows…' : 'Xem workflows'}
       </button>
     </div>
   </article>;
@@ -61,18 +61,14 @@ export default function Projects() {
   }
 
   return <section className="admin-section" id="projects" aria-labelledby="projects-title">
-    <header className="admin-section-header">
-      <div>
-        <h2 id="projects-title">Projects</h2>
-        <p className="admin-muted">{projects.length} {projects.length === 1 ? 'registered project' : 'registered projects'}</p>
-      </div>
-      {admin && <button className="admin-button primary" type="button" onClick={() => {
+    <PageHeader id="projects-title" title="Dự án"
+      description={pending.projects ? 'Đang tải dự án…' : projects.length + ' dự án đã đăng ký.'}
+      action={admin && <button className="admin-button primary" type="button" onClick={() => {
         clearMessage();
         setRegistering(true);
-      }}>+ Register project</button>}
-    </header>
+      }}>+ Đăng ký dự án</button>} />
 
-    {admin && registering && <AdminDialog title="Register project" busy={pending.register}
+    {admin && registering && <AdminDialog title="Đăng ký dự án" busy={pending.register}
       message={message?.scope === 'register' ? message : null} onClose={() => setRegistering(false)}>
       <form className="admin-form" onSubmit={event => {
         event.preventDefault();
@@ -81,25 +77,31 @@ export default function Projects() {
           await call('projects', data);
           setRegistering(false);
           setProjects(await call('projects'));
-          return 'Project registered.';
+          return 'Đã đăng ký dự án.';
         }, 'register');
       }}>
         {projectFields.map(([name, label]) => <div key={name}>
           <label htmlFor={'register-' + name}>{label}</label>
           <input className="admin-input" id={'register-' + name} name={name} required
+            type={name === 'git_remote' ? 'url' : undefined}
+            pattern={name === 'git_remote' ? '[Hh][Tt][Tt][Pp][Ss]://.+' : undefined}
+            aria-describedby={name === 'git_remote' ? 'register-remote-note' : undefined}
             defaultValue={name === 'git_branch' ? 'main' : undefined} />
+          {name === 'git_remote' && <small id="register-remote-note" className="admin-form-note">
+            Dùng URL HTTPS không kèm thông tin xác thực. Ví dụ: <code>https://github.com/owner/repo.git</code>
+          </small>}
         </div>)}
         <div className="admin-dialog-footer">
           <button className="admin-button" type="button" disabled={pending.register}
-            onClick={() => setRegistering(false)}>Cancel</button>
+            onClick={() => setRegistering(false)}>Hủy</button>
           <button className="admin-button primary" type="submit" disabled={pending.register}>
-            {pending.register ? 'Registering…' : 'Register project'}
+            {pending.register ? 'Đang đăng ký…' : 'Đăng ký dự án'}
           </button>
         </div>
       </form>
     </AdminDialog>}
 
-    {projects.length === 0 && <p className="admin-card admin-padded admin-muted">No projects registered yet.</p>}
+    {!pending.projects && projects.length === 0 && <p className="admin-card admin-padded admin-muted">Chưa có dự án đã đăng ký.</p>}
     <div className="admin-project-grid">
       {projects.map(project => <ProjectCard key={project.id} project={project}
         busy={pending['workflows-' + project.id]}
@@ -109,50 +111,50 @@ export default function Projects() {
     {detail && <section className="admin-card admin-padded admin-section space-y-3"
       aria-labelledby="workflow-detail-title">
       <h3 className="font-semibold" id="workflow-detail-title" tabIndex={-1} ref={workflowHeading}>
-        {detail.project.name} workflows
+        Workflows của {detail.project.name}
       </h3>
       {detail.workflows.map(workflow => <div className="admin-inline" key={workflow.id}>
         <span className="admin-mono break-all">{workflow.id}</span>
         <Badge tone={workflow.stop_active ? 'warning' : 'neutral'}>
-          {workflow.stop_active ? 'Stopped' : 'STOP inactive'}
+          {workflow.stop_active ? 'Đã dừng' : 'STOP tắt'}
         </Badge>
         {admin && <button className="admin-button compact" type="button" disabled={pending['stop-' + workflow.id]}
           onClick={() => run(async () => {
             await call('projects/' + detail.project.id + '/workflows/' + workflow.id + '/stop', {active: !workflow.stop_active});
             await inspect(detail.project);
-            return workflow.stop_active ? 'STOP cleared.' : 'Workflow stopped.';
+            return workflow.stop_active ? 'Đã gỡ STOP.' : 'Đã dừng workflow.';
           }, 'stop-' + workflow.id)}>
-          {pending['stop-' + workflow.id] ? 'Updating…' : workflow.stop_active ? 'Clear STOP' : 'STOP'}
+          {pending['stop-' + workflow.id] ? 'Đang cập nhật…' : workflow.stop_active ? 'Gỡ STOP' : 'STOP'}
         </button>}
       </div>)}
       <SetupWizard key={detail.project.id} project={detail.project} admin={admin} call={call}
         credentials={detail.credentials} workflows={detail.workflows} />
       {admin && <>
         <GitCredentials key={detail.project.id} call={call} run={run} project={detail.project} />
-        <section className="space-y-2" aria-label="Project credentials">
-          <h4 className="font-semibold">Project credentials</h4>
+        <section className="space-y-2" aria-label="Thông tin xác thực dự án">
+          <h4 className="font-semibold">Thông tin xác thực dự án</h4>
           <div className="admin-inline">
             {['agent', 'reviewer'].map(role => <button className="admin-button compact" type="button" key={role}
               disabled={pending['issue-' + role]} onClick={() => run(async () => {
                 const result = await call('projects/' + detail.project.id + '/credentials', {action: 'issue', role});
                 await inspect(detail.project);
                 setIssued(result.token);
-                return 'Credential issued.';
-              }, 'issue-' + role)}>{pending['issue-' + role] ? 'Issuing…' : 'Issue ' + role}</button>)}
+                return 'Đã cấp thông tin xác thực.';
+              }, 'issue-' + role)}>{pending['issue-' + role] ? 'Đang cấp…' : 'Cấp ' + role}</button>)}
           </div>
-          {issued && <p>Copy once: <code className="break-all">{issued}</code>{' '}
-            <button className="admin-button compact" type="button" onClick={() => setIssued('')}>Hide</button>
+          {issued && <p>Sao chép ngay: <code className="break-all">{issued}</code>{' '}
+            <button className="admin-button compact" type="button" onClick={() => setIssued('')}>Ẩn</button>
           </p>}
           {detail.credentials.map(credential => <div className="admin-inline" key={credential.id}>
             <span>{credential.role}</span>
             <span className="admin-mono break-all">{credential.id}</span>
-            <Badge tone={credential.revoked ? 'neutral' : 'success'}>{credential.revoked ? 'Revoked' : 'Active'}</Badge>
+            <Badge tone={credential.revoked ? 'neutral' : 'success'}>{credential.revoked ? 'Đã thu hồi' : 'Đang hoạt động'}</Badge>
             {!credential.revoked && <button className="admin-button danger compact" type="button"
               disabled={pending['revoke-' + credential.id]} onClick={() => run(async () => {
                 await call('projects/' + detail.project.id + '/credentials', {action: 'revoke', id: credential.id});
                 await inspect(detail.project);
-                return 'Credential revoked.';
-              }, 'revoke-' + credential.id)}>{pending['revoke-' + credential.id] ? 'Revoking…' : 'Revoke'}</button>}
+                return 'Đã thu hồi thông tin xác thực.';
+              }, 'revoke-' + credential.id)}>{pending['revoke-' + credential.id] ? 'Đang thu hồi…' : 'Thu hồi'}</button>}
           </div>)}
         </section>
       </>}
