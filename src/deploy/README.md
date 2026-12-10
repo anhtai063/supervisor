@@ -195,6 +195,9 @@ use `--repo-path`, `--schema` and `--instructions` with
 được đối chiếu với đúng SHA. Schema PostgreSQL ở phiên bản `019`; lượt
 triển khai này không chạy migration.
 
+Tag production `production-2026-12-10-33f9dea` trỏ tới SHA đã nghiệm thu.
+[GitHub Release production](https://github.com/anhtai063/supervisor/releases/tag/production-2026-12-10-33f9dea).
+
 ### Kiểm thử sau triển khai
 
 - Request ID `supervisor-reverify-33f9dea-20261210T082857758Z`.
