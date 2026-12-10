@@ -15,7 +15,7 @@ import httpx
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from preflight import valid_branch
+from git_branch import valid_branch
 from task_manifest import FULL_OID
 
 _REMOTE = re.compile(r"https://github\.com/([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*)\.git")
