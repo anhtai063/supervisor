@@ -89,6 +89,19 @@ Biến mới (xem `.env.example`): `REPO_PATH`, `BUILD_CMD`, `TEST_CMD`, `TEST_T
 - Dữ liệu R1 nằm trong `$DATA_DIR/supervisor.sqlite3`. Đọc hướng dẫn
   [migration, export, backup và rollback](R1_STORAGE_RUNBOOK.md) trước cutover.
 
+Khi `TEST_CMD` gọi trực tiếp `pytest` hoặc `python -m pytest`, báo cáo lỗi kèm
+`verification` với SHA đầy đủ, fingerprint của profile và tối đa 10 mục lỗi.
+Mỗi mục có ID pytest, giai đoạn và lệnh tái hiện. Chạy `rerun_argv` từ thư mục
+gốc của checkout đúng SHA, trong môi trường của profile. `rerun_command` dùng
+cú pháp POSIX. Các tùy chọn hoặc biến môi trường riêng của profile vẫn cần
+thiết lập theo cấu hình đã duyệt.
+
+`get_report_status` trả cùng chẩn đoán trong `result` sau khi báo cáo hoàn tất.
+Đầu ra thô và traceback không đi vào chẩn đoán. Báo cáo vẫn giữ mã thoát và
+trạng thái khi pytest kết thúc trước khi xuất báo cáo, khi dùng runner khác
+hoặc khi ID bị loại qua kiểm tra dữ liệu. Báo cáo đã lưu trước lần nâng cấp
+giữ nguyên nội dung.
+
 ### GĐ B.1 — Codex tự báo bị kẹt
 
 Gọi `report_and_wait` với `summary` dạng `BLOCKED: lý do`. Sau khi bỏ khoảng trắng

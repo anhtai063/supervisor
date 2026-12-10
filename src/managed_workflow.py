@@ -259,6 +259,10 @@ class ManagedWorkflowOperations:
                 if self._lost:
                     raise RuntimeError(_LOST)  # reviewer wait is cancelled; the reservation already made stays charged
         response = {key: getattr(decision, key) for key in ("verdict", "assessment", "next_instruction")}
+        if result is not None and decision.rule != "stop":
+            diagnostic = result.report_diagnostic()
+            if diagnostic is not None:
+                response["verification"] = diagnostic
         if not await asyncio.to_thread(self._store.finalize, claim, response, evidence=evidence,
                                           signature=streak[0], same_count=streak[1]):
             raise RuntimeError("report finalization could not be confirmed")

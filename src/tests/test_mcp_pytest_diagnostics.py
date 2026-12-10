@@ -1,0 +1,121 @@
+import json
+import os
+import subprocess
+import sys
+from uuid import uuid4
+
+import pytest
+
+from tests.conftest import start_server
+from tests.gitrepo import Sandbox, command
+from tests.test_ping import mcp_session
+
+
+@pytest.mark.parametrize("scenario", ["cases", "collection", "usage"])
+async def test_pytest_diagnostics_survive_mcp_status_and_replay(tmp_path, scenario):
+    repo = Sandbox(tmp_path)
+    source = {
+        "cases": """
+import pytest
+
+@pytest.fixture
+def broken():
+    raise RuntimeError("PRIVATE_TEST_OUTPUT")
+
+def test_fixture(broken):
+    pass
+
+@pytest.mark.parametrize("value", range(2), ids=["demo value", "ghp_SECRET_PLACEHOLDER"])
+def test_value(value):
+    assert value < 0, "PRIVATE_TEST_OUTPUT"
+""",
+        "collection": 'raise RuntimeError("PRIVATE_TEST_OUTPUT")\n',
+        "usage": "def test_pass(): pass\n",
+    }[scenario]
+    sha = repo.commit({"src/pytest.ini": "[pytest]\n", "src/tests/test_example.py": source})
+    args = ["-c", "src/pytest.ini", "-q", "src/tests"]
+    if scenario == "usage":
+        args.append("--supervisor-unknown-option")
+    config = repo.config(build_cmd="", test_cmd=command(sys.executable, "-m", "pytest", *args),
+                         host="127.0.0.1", port=0)
+    payload = {"request_id": "pytest-diagnostic", "summary": "verify", "commit": sha[:10],
+               "test_output": "UNTRUSTED_CLIENT_OUTPUT"}
+
+    with start_server(config) as (base, _):
+        async with mcp_session(base + "/v2") as session:
+            result = await session.call_tool("report_and_wait", payload)
+            assert not result.isError
+            report = json.loads(result.content[0].text)
+        async with mcp_session(base + "/v2") as session:
+            status = await session.call_tool("get_report_status", {"request_id": payload["request_id"]})
+            replay = await session.call_tool("report_and_wait", payload)
+
+    status = json.loads(status.content[0].text)
+    assert status["canonical_sha"] == sha
+    assert status["result"] == report == json.loads(replay.content[0].text)
+    for text in (result.content[0].text, json.dumps(status)):
+        assert "PRIVATE_TEST_OUTPUT" not in text
+        assert "UNTRUSTED_CLIENT_OUTPUT" not in text
+        assert "ghp_SECRET_PLACEHOLDER" not in text
+    details = report["verification"]
+    assert details["commit"] == sha
+    assert details["cwd"] == "."
+    if scenario == "usage":
+        assert details["state"] == "usage_error"
+        assert not details["report_available"] and not details["failures"]
+    elif scenario == "collection":
+        assert details["state"] == "collection_failed"
+        assert [(item["nodeid"], item["phase"]) for item in details["failures"]] == [
+            ("tests/test_example.py", "collection"),
+        ]
+    else:
+        assert details["state"] == "tests_failed"
+        assert details["total_failures"] == 3
+        assert [(item["nodeid"], item["phase"]) for item in details["failures"]] == [
+            ("tests/test_example.py::test_fixture", "setup"),
+            ("tests/test_example.py::test_value[demo value]", "call"),
+        ]
+        failure = details["failures"][1]
+        argv = failure["rerun_argv"]
+        assert argv[-1] == "src/tests/test_example.py::test_value[demo value]"
+        rerun = subprocess.run([sys.executable, *argv[1:]], cwd=repo.dev, capture_output=True, text=True)
+        assert rerun.returncode == 1 and "1 failed" in rerun.stdout and "test_fixture" not in rerun.stdout
+
+
+async def test_managed_pytest_diagnostics_are_persisted(tmp_path):
+    dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
+    if not dsn:
+        pytest.skip("A disposable PostgreSQL database is required")
+
+    from managed_runtime import build_managed_router
+    from project_registry import ProjectRegistration, ProjectRegistry
+
+    repo = Sandbox(tmp_path)
+    sha = repo.commit({"test_project.py": 'def test_project():\n    assert False, "PRIVATE_TEST_OUTPUT"\n'})
+    project, workflow = uuid4(), uuid4()
+    registry = ProjectRegistry(dsn)
+    registry.migrate()
+    registry.register(ProjectRegistration(
+        project, f"pytest-report-{project}", "Pytest report", "", repo.origin, "main",
+    ), workflow)
+    token = registry.issue_agent_token(project)
+    profile = tmp_path / "profiles.json"
+    profile.write_text(json.dumps([{
+        "project_id": str(project), "workflow_id": str(workflow), "repo_path": repo.repo,
+        "test_cmd": command(sys.executable, "-m", "pytest", "-q"), "isolation": {"export_tree": True},
+    }]), encoding="utf-8")
+    router = build_managed_router(dsn, str(profile))
+    with start_server(repo.config(host="127.0.0.1", port=0), managed_router=router) as (base, _):
+        async with mcp_session(base + "/v2", token=token) as session:
+            request = {"request_id": "diagnostic", "workflow_id": str(workflow)}
+            result = await session.call_tool("report_and_wait", {**request, "summary": "verify", "commit": sha})
+            assert not result.isError
+            status = await session.call_tool("get_report_status", request)
+
+    report = json.loads(result.content[0].text)
+    assert json.loads(status.content[0].text)["result"] == report
+    assert "PRIVATE_TEST_OUTPUT" not in status.content[0].text
+    assert report["verification"]["commit"] == sha
+    failure, = report["verification"]["failures"]
+    assert failure["nodeid"] == "test_project.py::test_project"
+    assert failure["rerun_argv"][-1] == failure["nodeid"]

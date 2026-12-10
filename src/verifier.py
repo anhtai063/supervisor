@@ -23,6 +23,7 @@ from uuid import uuid4
 from command_args import split_command
 from isolated_executor import (CgroupRun, ExecutionPolicy, FetchIdentity, Scope, explicit_environment, fetch_environment,
                                posix_limits, wrap_command)
+from pytest_diagnostics import failure_details, prepare as prepare_pytest_report
 from task_manifest import FULL_OID, ManifestError, TaskManifest, TaskSelection, WorkflowTask, parse_manifest, parse_markers
 
 if os.name == "nt":
@@ -57,6 +58,7 @@ class VerifyResult:
     resolved_commit: Optional[str] = None
     tasks_md: Optional[str] = None    # nội dung TASKS.md tại commit (chỉ khi pass)
     diagnostic_code: Optional[str] = None
+    test_details: dict | None = None
 
     def diagnostic(self) -> dict:
         phases = {"build", "test", "commit", "git", "tasks", "config", "internal"}
@@ -72,6 +74,16 @@ class VerifyResult:
             "timed_out": self.timed_out is True,
             "code": self.diagnostic_code if self.diagnostic_code in codes else None,
         }
+
+    def report_diagnostic(self, safe_text=None) -> dict | None:
+        if self.test_details is None or self.resolved_commit is None:
+            return None
+        details = self.test_details
+        if safe_text is not None:
+            details = {**details, "failures": [
+                item for item in details["failures"] if all(safe_text(arg) for arg in item["rerun_argv"])
+            ]}
+        return {**self.diagnostic(), "commit": self.resolved_commit, "cwd": ".", **details}
 
 
 @dataclass
@@ -366,6 +378,7 @@ class Verifier:
 
         if self.policy is None:  # legacy: inherit the service environment minus known secrets
             env = {k: v for k, v in os.environ.items() if k not in _SECRET_ENV and not k.startswith("SUPERVISOR_REVIEWER_TOKEN_")}
+            scratch = os.path.join(os.path.dirname(wt), "scratch")
         else:
             scratch = os.path.join(os.path.dirname(wt), "scratch")
             os.makedirs(scratch, mode=0o700, exist_ok=True)
@@ -382,6 +395,7 @@ class Verifier:
                 return self._error("config", "command_invalid")
             if not args:
                 return self._error("config", "command_invalid")
+            report = prepare_pytest_report(args, env, scratch) if phase == "test" and not self._preflight else None
             if self.policy is None:
                 run = self._run(args, wt, self.timeout_sec, env)
             else:
@@ -399,14 +413,28 @@ class Verifier:
                 signature_input = run.text
                 if run.timed_out:
                     signature_input += f"\n[verifier] bước {phase} vượt quá {self.timeout_sec}s, đã bị dừng"
+                details = None
+                if phase == "test" and not self._preflight:
+                    details = failure_details(
+                        report, run.exit_code, run.timed_out,
+                        lambda path, directory: self._tracked_report_path(sha, path, directory),
+                    )
+                    details["profile"] = self.coverage_profile()
                 return VerifyResult(
                     status="fail", phase=phase, exit_code=run.exit_code, timed_out=run.timed_out,
                     signature=error_signature(signature_input), resolved_commit=sha,
-                    diagnostic_code=code,
+                    diagnostic_code=code, test_details=details,
                 )
         if tasks is None and not self._preflight:
             return self._error("tasks", "tasks_unavailable", sha)
         return VerifyResult(status="pass", phase="test", exit_code=0, resolved_commit=sha, tasks_md=tasks)
+
+    def _tracked_report_path(self, sha: str, path: str, directory: bool) -> bool:
+        entry = self._git(["ls-tree", "-z", "--full-tree", sha, "--", ":(literal)" + path])
+        if entry.exit_code != 0 or entry.timed_out or entry.truncated:
+            return False
+        match = re.fullmatch(r"(100644 blob|100755 blob|040000 tree) [0-9a-f]{40}\t(.+)\x00", entry.text)
+        return bool(match and match[2] == path and (directory or match[1] != "040000 tree"))
 
     def _read_committed_tasks(self, sha: str, wt: str) -> Optional[str]:
         if os.name == "nt" and not os.path.islink(os.path.join(wt, "TASKS.md")):
