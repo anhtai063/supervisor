@@ -56,7 +56,7 @@ class GitAuth:
     host: str
     username: str
     secret: Secret
-    credential_id: UUID
+    credential_id: UUID | None = None
 
     def __repr__(self) -> str:
         return f"GitAuth(host={self.host!r}, username={self.username!r}, secret=[REDACTED])"

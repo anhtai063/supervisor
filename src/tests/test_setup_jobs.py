@@ -233,3 +233,32 @@ def test_discovery_reports_only_file_presence():
     names = ["src/requirements.txt", "web/package.json", "app/App.csproj", "AGENTS.md", "README.md"]
     assert setup_jobs.discover(names) == {"python": True, "node": True, "dotnet": True, "agents": True, "commands_verified": False}
     assert setup_jobs.discover(["README.md"]) == {"python": False, "node": False, "dotnet": False, "agents": False, "commands_verified": False}
+
+
+@pytest.mark.parametrize("stored_pat", [False, True])
+def test_git_connection_prefers_project_credential_and_records_app_evidence(schema_dsn, monkeypatch, stored_pat):
+    from credential_vault import GitAuth, Secret, git_env
+    from unittest.mock import Mock
+
+    admin, project, db = _setup(schema_dsn)
+    app_auth = GitAuth("example.test", "x-access-token", Secret("installation-token"))
+    vault_auth = GitAuth("example.test", "x-access-token", Secret("project-token"))
+    github_app = Mock()
+    github_app.resolve.return_value = app_auth
+    monkeypatch.setattr("credential_vault.resolve", lambda *args: vault_auth if stored_pat else None)
+
+    def execute(root, ident, step, remote, branch, hosts):
+        assert step == 2 and str(ident) == project
+        assert setup_jobs._ctx.fetch_environment() == git_env(vault_auth if stored_pat else app_auth)
+        return {"commit": "a" * 40}
+
+    monkeypatch.setattr(setup_jobs, "execute", execute)
+    assert admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2}).status_code == 202
+    setup_jobs.process_next(db, "/unused", HOSTS, keyring=object(), github_app=github_app)
+    evidence = {"commit": "a" * 40}
+    if stored_pat:
+        github_app.resolve.assert_not_called()
+    else:
+        github_app.resolve.assert_called_once_with(REMOTE)
+        evidence["git_auth"] = "github_app"
+    assert _jobs(db, project) == [(2, "passed", evidence)]

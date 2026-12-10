@@ -13,6 +13,7 @@ function JobEvidence({evidence}) {
   if (!evidence) return null;
   if (evidence.error) return <span> · {evidence.error.replaceAll('_', ' ')}</span>;
   if (evidence.commit) return <span> · Commit <code>{evidence.commit}</code>
+    {evidence.git_auth === 'github_app' && <> · GitHub App</>}
     {evidence.manifest_digest && <> · Manifest revision {evidence.manifest_revision} verified</>}</span>;
   if (evidence.tools) return <ul className="ml-4">
     {evidence.tools.map(tool => <li key={tool.name}>{tool.name} {tool.version} · {

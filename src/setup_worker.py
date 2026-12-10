@@ -10,11 +10,13 @@ Run it under a service manager (see deploy/supervisor-setup-worker.service). It
 Exit codes: 0 clean stop, 1 database loss or error, 2 configuration, 75 another worker is running.
 No secret, remote URL or exception text is logged; job ids and states only.
 """
+import json
 import logging
 import os
 import signal
 import sys
 import threading
+from pathlib import Path
 
 import setup_jobs
 
@@ -32,11 +34,12 @@ class WorkerLost(RuntimeError):
 
 
 class SetupWorker:
-    def __init__(self, dsn, root, allowed_hosts, poll_interval=2.0, limits=None, keyring=None, installer=None):
+    def __init__(self, dsn, root, allowed_hosts, poll_interval=2.0, limits=None, keyring=None, installer=None, github_app=None):
         self._dsn, self._root, self._hosts, self._poll = dsn, root, set(allowed_hosts), poll_interval
         self._limits = limits or setup_jobs.JobLimits()
         self._keyring = keyring
         self._installer = installer
+        self._github_app = github_app
         self._stop = threading.Event()
         self._db = None
 
@@ -71,7 +74,7 @@ class SetupWorker:
         while not self._stop.is_set():
             try:
                 result = setup_jobs.process_next(self._db, self._root, self._hosts, self._limits,
-                                                 self._keyring, self._installer)
+                                                 self._keyring, self._installer, self._github_app)
                 self._db.commit()
             except psycopg.Error:
                 raise WorkerLost() from None
@@ -140,6 +143,16 @@ def main(env=None):
         except VaultError:
             log.error("invalid setup worker vault key ring")
             return EXIT_CONFIG
+    github_app = None
+    github_app_file = env.get("SUPERVISOR_SETUP_GITHUB_APP_FILE", "")
+    if github_app_file:
+        from github_app_git import GitHubAppGit
+
+        try:
+            github_app = GitHubAppGit(json.loads(Path(github_app_file).read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError, KeyError):
+            log.error("invalid setup worker GitHub App configuration")
+            return EXIT_CONFIG
     installer = None
     filename = env.get("SUPERVISOR_ENVIRONMENT_CATALOG", "")
     cache = env.get("SUPERVISOR_TOOL_CACHE", "")
@@ -154,7 +167,7 @@ def main(env=None):
             log.error("invalid setup worker environment catalog or cache")
             return EXIT_CONFIG
     worker = SetupWorker(env["SUPERVISOR_POSTGRES_DSN"], env["SUPERVISOR_SETUP_ROOT"], hosts,
-                         poll_interval(env), limits, keyring, installer)
+                         poll_interval(env), limits, keyring, installer, github_app)
     install_signal_handlers(worker)
     try:
         interrupted = worker.start()

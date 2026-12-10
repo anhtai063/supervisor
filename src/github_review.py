@@ -1,7 +1,6 @@
 """Read GitHub pull request reviews for one managed workflow."""
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import re
@@ -12,18 +11,13 @@ from pathlib import Path
 from uuid import UUID
 
 import httpx
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+from github_app import app_authorization, load_app_key
 from task_manifest import FULL_OID
 
 _REMOTE = re.compile(r"https://github\.com/([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*)\.git")
 _API = "https://api.github.com"
 _ACTIONS = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
-
-
-def _encode(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,12 +44,7 @@ class GitHubReview:
                 or not isinstance(reviewers, list) or not reviewers
                 or any(type(user_id) is not int or user_id <= 0 for user_id in reviewers)):
             raise ValueError("invalid GitHub review configuration")
-        key_path = Path(config["private_key_file"])
-        if not key_path.is_absolute():
-            raise ValueError("GitHub App key path must be absolute")
-        self._key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
-        if not isinstance(self._key, rsa.RSAPrivateKey) or self._key.key_size < 2048:
-            raise ValueError("GitHub App requires an RSA private key of at least 2048 bits")
+        self._key = load_app_key(self.client_id, config["private_key_file"])
         self.reviewer_ids = frozenset(reviewers)
         self._lock = threading.Lock()
         self._token = ""
@@ -64,13 +53,9 @@ class GitHubReview:
     def _installation_token(self, client: httpx.Client) -> str:
         with self._lock:
             if time.monotonic() >= self._refresh_after:
-                now = int(time.time())
-                claims = json.dumps({"iat": now - 60, "exp": now + 480, "iss": self.client_id}).encode()
-                unsigned = _encode(b'{"alg":"RS256","typ":"JWT"}') + "." + _encode(claims)
-                signature = self._key.sign(unsigned.encode(), padding.PKCS1v15(), hashes.SHA256())
                 response = client.post(
                     f"/app/installations/{self.installation_id}/access_tokens",
-                    headers={"Authorization": f"Bearer {unsigned}.{_encode(signature)}"},
+                    headers={"Authorization": app_authorization(self.client_id, self._key)},
                     json={"repository_ids": [self.repository_id],
                           "permissions": {"pull_requests": "read"}},
                 )

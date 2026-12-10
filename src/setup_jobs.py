@@ -369,7 +369,7 @@ def reconcile_interrupted(db):
     return db.execute("UPDATE setup_jobs SET state='failed',finished_at=now(),evidence=CASE WHEN cancel_requested_at IS NULL THEN '{\"error\":\"interrupted\"}'::jsonb ELSE '{\"error\":\"cancelled\"}'::jsonb END WHERE state='running'").rowcount
 
 
-def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=None):
+def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=None, github_app=None):
     """Run the oldest queued job, if any. Returns (job id, final state) or None. The caller holds WORKER_LOCK
     and commits; the 'running' state is committed here so a crash is visible and reconciled on restart.
 
@@ -395,17 +395,28 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=N
         db.commit()  # keep no transaction open while a command runs
         return flag
 
+    app_used = False
+
     def fetch_environment():
         from credential_vault import git_env, resolve
 
-        auth = resolve(db, keyring, project, remote)
+        nonlocal app_used
+        auth = resolve(db, keyring, project, remote) if keyring is not None else None
         db.commit()
+        if auth is None and step == 2 and github_app is not None:
+            from github_app_git import GitHubGitError
+
+            try:
+                auth = github_app.resolve(remote)
+            except GitHubGitError as exc:
+                raise EnvironmentError(str(exc)) from None
+            app_used = auth is not None
         return git_env(auth) if auth is not None else {}
 
     cancelled=False
     _ctx.check=requested
     _ctx.limits=limits
-    _ctx.fetch_environment = fetch_environment if keyring is not None else None
+    _ctx.fetch_environment = fetch_environment if keyring is not None or github_app is not None else None
     try:
         if step == 4:
             if installer is None:
@@ -441,6 +452,8 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=N
                 raise EnvironmentError(code if re.fullmatch(r"[a-z_]+", code) else "verification_failed") from None
         else:
             evidence=execute(root,project,step,remote,branch,allowed_hosts)
+            if app_used:
+                evidence["git_auth"] = "github_app"
         state='passed'
     except JobCancelled:
         evidence={'error':'cancelled'}
