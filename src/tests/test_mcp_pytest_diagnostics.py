@@ -121,7 +121,8 @@ async def test_managed_pytest_diagnostics_are_persisted(tmp_path):
     assert report["verification"]["commit"] == sha
     failure, = report["verification"]["failures"]
     assert failure["nodeid"] == "test_project.py::test_project"
-    assert failure["rerun_argv"][-1] == failure["nodeid"]
-    assert shlex.split(failure["rerun_command"]) == failure["rerun_argv"]
-    rerun = subprocess.run(failure["rerun_argv"], cwd=repo.dev, capture_output=True, text=True)
+    argv = failure["rerun_argv"]
+    assert argv[0] == "python" and argv[-1] == failure["nodeid"]
+    assert shlex.split(failure["rerun_command"]) == argv
+    rerun = subprocess.run([sys.executable, *argv[1:]], cwd=repo.dev, capture_output=True, text=True)
     assert rerun.returncode == 1 and "1 failed" in rerun.stdout
