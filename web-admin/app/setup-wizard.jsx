@@ -25,7 +25,7 @@ function JobEvidence({evidence}) {
   return <span> · Detected files: {detected.length ? detected.join(', ') : 'none'}. Commands unverified.</span>;
 }
 
-export default function SetupWizard({project, admin, call, credentials, workflows}) {
+export default function SetupWizard({project, admin, call, credentials, workflows, managedActivation}) {
   const base = 'projects/' + project.id;
   const [steps, setSteps] = useState([]);
   const [jobs, setJobs] = useState([]);
@@ -71,7 +71,8 @@ export default function SetupWizard({project, admin, call, credentials, workflow
     <ol className="list-decimal space-y-1 pl-5">
       {steps.map(step => <li key={step.step}>
         {step.name} · {status[step.state]}
-        {admin && [2, 3, 4, 6].includes(step.step) && ['pending', 'failed'].includes(step.state) &&
+        {admin && [2, 3, 4, 6].includes(step.step) && !(managedActivation && step.step === 6) &&
+          ['pending', 'failed'].includes(step.state) &&
           <button className="admin-button compact ml-2" disabled={busy || active || (step.step === 4 && !profileSaved)}
             onClick={() => run(() => call(base + '/jobs', {step: step.step}))}>
             {step.state === 'failed' ? 'Retry ' : 'Run '}{step.name}
@@ -86,7 +87,7 @@ export default function SetupWizard({project, admin, call, credentials, workflow
           <EnvironmentProfile base={base} admin={admin} busy={busy || active} call={call} run={run} onSaved={setProfileSaved} />}
       </li>)}
     </ol>
-    {admin && steps.slice(0, 4).length === 4 && steps.slice(0, 4).every(step => step.state === 'passed') &&
+    {admin && (managedActivation || (steps.length >= 4 && steps.slice(0, 4).every(step => step.state === 'passed'))) &&
       <ProjectActivation base={base} steps={steps} jobs={jobs} call={call} refresh={refresh}
         busy={busy || active} credentials={credentials} workflows={workflows} />}
     <button className="admin-button" disabled={busy} onClick={() => run()}>Làm mới tiến độ thiết lập</button>

@@ -76,7 +76,18 @@ def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=Non
     if portal_root:
         from portal_activation import PortalActivation
 
-        portal = PortalActivation(dsn, portal_root, tool_cache, reviewer_models, executions.keys(), vault_keys)
+        loopback_projects = json.loads(os.environ.get("SUPERVISOR_PORTAL_PRIVATE_LOOPBACK_PROJECTS", "[]"))
+        if not isinstance(loopback_projects, list) or any(not isinstance(project, str) for project in loopback_projects):
+            raise ValueError("portal private loopback requires a list of project UUIDs")
+        portal = PortalActivation(
+            dsn, portal_root, tool_cache, reviewer_models, executions.keys(), vault_keys,
+            verifier_loopback_projects={UUID(project) for project in loopback_projects},
+        )
+        automatic_profiles = os.getenv("SUPERVISOR_PORTAL_ACTIVATION_PROFILES")
+        if automatic_profiles:
+            from automatic_activation import AutomaticActivation
+
+            portal.automatic = AutomaticActivation.from_file(portal, vault_keys, automatic_profiles)
     operations = ManagedWorkflowOperations(store, executions, resolve_execution=portal.execution if portal else None)
     preflight = None
     prefixes = json.loads(os.environ.get("SUPERVISOR_PREFLIGHT_BRANCH_PREFIXES", "{}"))

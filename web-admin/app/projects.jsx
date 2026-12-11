@@ -54,11 +54,12 @@ export default function Projects() {
   async function inspect(project) {
     setIssued('');
     const base = 'projects/' + project.id;
-    const [workflows, credentials] = await Promise.all([
+    const [workflows, credentials, activation] = await Promise.all([
       call(base + '/workflows'),
       admin ? call(base + '/credentials') : [],
+      admin ? call(base + '/activation').catch(() => null) : null,
     ]);
-    setDetail({project, workflows, credentials});
+    setDetail({project, workflows, credentials, managedActivation: Boolean(activation?.automatic)});
   }
 
   return <section className="admin-section" id="projects" aria-labelledby="projects-title">
@@ -130,12 +131,12 @@ export default function Projects() {
       </div>)}
       <ReleaseBranches key={detail.project.id} project={detail.project} admin={admin} call={call} />
       <SetupWizard key={detail.project.id} project={detail.project} admin={admin} call={call}
-        credentials={detail.credentials} workflows={detail.workflows} />
+        credentials={detail.credentials} workflows={detail.workflows} managedActivation={detail.managedActivation} />
       {admin && <>
         <GitCredentials key={detail.project.id} call={call} run={run} project={detail.project} />
         <section className="space-y-2" aria-label="Thông tin xác thực dự án">
           <h4 className="font-semibold">Thông tin xác thực dự án</h4>
-          <div className="admin-inline">
+          {!detail.managedActivation && <div className="admin-inline">
             {['agent', 'reviewer'].map(role => <button className="admin-button compact" type="button" key={role}
               disabled={pending['issue-' + role]} onClick={() => run(async () => {
                 const result = await call('projects/' + detail.project.id + '/credentials', {action: 'issue', role});
@@ -143,7 +144,7 @@ export default function Projects() {
                 setIssued(result.token);
                 return 'Đã cấp thông tin xác thực.';
               }, 'issue-' + role)}>{pending['issue-' + role] ? 'Đang cấp…' : 'Cấp ' + role}</button>)}
-          </div>
+          </div>}
           {issued && <p>Sao chép ngay: <code className="break-all">{issued}</code>{' '}
             <button className="admin-button compact" type="button" onClick={() => setIssued('')}>Ẩn</button>
           </p>}

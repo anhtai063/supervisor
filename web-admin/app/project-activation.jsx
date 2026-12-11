@@ -15,6 +15,15 @@ function readReviewLimit(form) {
   return value === '' ? null : Number(value);
 }
 
+const automaticErrors = {
+  verification_profile_changed: 'Cấu hình xác minh đã thay đổi. Liên hệ quản trị viên để kiểm tra cấu hình.',
+  verification_failed: 'Xác minh thất bại. Kiểm tra kết quả build và test trong lịch sử tác vụ.',
+  verification_cancelled: 'Tác vụ xác minh đã bị hủy. Bạn có thể chạy lại.',
+  reviewer_configuration_changed: 'Cấu hình Reviewer đã thay đổi. Liên hệ quản trị viên để kiểm tra cấu hình.',
+  reviewer_unavailable: 'Dịch vụ Reviewer chưa sẵn sàng. Liên hệ quản trị viên rồi thử lại.',
+  reviewer_check_failed: 'Reviewer chưa chấp nhận kích hoạt. Kiểm tra kết quả review trước khi thử lại.',
+};
+
 function Credential({role, credentials, selected}) {
   return <label>{role === 'agent' ? 'Agent credential' : 'Reviewer credential'}
     <select className={input} name="credential_id" required defaultValue={selected || ''}>
@@ -31,7 +40,14 @@ export default function ProjectActivation({base, steps, jobs, call, refresh, bus
   const [saving, setSaving] = useState(false);
   const reload = useCallback(async () => setConfig(await call(base + '/activation')), [base, call]);
 
-  useEffect(() => { reload().catch(failure => setError(failure.message)); }, [reload]);
+  useEffect(() => { reload().catch(failure => setError(failure.message)); }, [reload, steps]);
+
+  const running = config?.automatic?.state === 'running';
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => reload().catch(failure => setError(failure.message)), 2000);
+    return () => clearInterval(timer);
+  }, [running, reload]);
 
   async function run(action) {
     setError('');
@@ -49,6 +65,29 @@ export default function ProjectActivation({base, steps, jobs, call, refresh, bus
 
   const cloned = jobs.find(job => job.step === 2 && job.state === 'passed')?.evidence?.commit;
   const disabled = busy || saving;
+  const auto = config?.automatic;
+  if (auto) return <section aria-label="Xác minh và kích hoạt" className="space-y-3">
+    <h3 className="font-semibold">Xác minh và kích hoạt</h3>
+    {error && <p role="alert">{error}</p>}
+    {auto.error && <p role="alert">{automaticErrors[auto.error]}</p>}
+    {!auto.available && <p>Hoàn tất kết nối Git, phát hiện cấu hình và chuẩn bị môi trường để xác minh.</p>}
+    {running && <p role="status">{auto.phase === 'reviewer' ? 'Đang chờ Reviewer xác nhận…' : 'Đang build và chạy kiểm thử…'}</p>}
+    {!config.activated && <button className="admin-button primary" type="button"
+      disabled={!auto.available || disabled || running} onClick={() => run({action: 'verify_and_activate'})}>
+      Xác minh và kích hoạt
+    </button>}
+    {config.activated && <>
+      <p role="status">Dự án đã kích hoạt.</p>
+      <form className="admin-form" onSubmit={event => {
+        event.preventDefault();
+        run({action: 'review_budget', budget: readReviewLimit(new FormData(event.currentTarget))});
+      }}>
+        <ReviewLimit budget={config.reviewer.budget} />
+        <button className="admin-button" disabled={disabled}>Lưu hạn mức review</button>
+      </form>
+    </>}
+  </section>;
+
   return <section aria-label="Project activation" className="space-y-3">
     <h3 className="font-semibold">Project activation</h3>
     {error && <p role="alert">{error}</p>}

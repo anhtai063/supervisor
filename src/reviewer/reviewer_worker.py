@@ -87,7 +87,7 @@ def compute_inference_timeout(expires_ms: int | float | None, now_sec: float | N
 def sanitized_codex_env() -> dict[str, str]:
     return {
         key: value for key, value in os.environ.items()
-        if key not in SENSITIVE_ENV_KEYS and not key.startswith("SUPERVISOR_REVIEWER_TOKEN_")
+        if key not in SENSITIVE_ENV_KEYS and not key.startswith("SUPERVISOR_")
     }
 
 
