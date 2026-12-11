@@ -57,41 +57,46 @@ class Preflight:
     def _verifier(self, context):
         return self._execution(context).verifier
 
-    def review_evidence(self, context, request_id, task_id, manifest_revision):
+    def review_task(self, context, task_id, manifest_revision):
         self._enabled(context.workflow_id)
-        execution = self._execution(context)
-        manifest = execution.manifest
+        manifest = self._execution(context).manifest
         if manifest is None or manifest.revision != manifest_revision:
             raise ValueError("review requires the current approved task manifest")
         task = next((task for task in manifest.tasks if task.task_id == task_id), None)
         if task is None:
             raise ValueError("task is outside the approved manifest")
+        return {
+            "task_id": task.task_id, "task_revision": task.revision,
+            "manifest_revision": manifest.revision, "manifest_digest": manifest.digest,
+            "criteria": task.criteria,
+        }
+
+    def review_evidence(self, context, request_id, task_id, manifest_revision):
+        task = self.review_task(context, task_id, manifest_revision)
+        execution = self._execution(context)
         evidence = self.queue.review_status((context.project.id, context.workflow_id, request_id))
         if (not evidence or evidence["profile"] != profile_digest(execution.verifier)
                 or not evidence["branch"].startswith(self.allowed_prefixes[context.workflow_id])
                 or evidence["result"].get("status") != "pass"
                 or evidence["result"].get("resolved_commit") != evidence["commit"]):
             raise ValueError("review requires a current matching preflight PASS")
-        return {
-            **evidence, "task_id": task.task_id, "task_revision": task.revision,
-            "manifest_revision": manifest.revision, "manifest_digest": manifest.digest,
-            "criteria": task.criteria,
-        }
+        return {**evidence, **task}
 
-    async def submit(self, context, digest, request_id, branch, commit):
+    async def submit(self, context, digest, request_id, branch, commit, *, review_request=None):
         self._enabled(context.workflow_id)
         if (not valid_branch(branch) or not branch.startswith(self.allowed_prefixes[context.workflow_id])
                 or not FULL_OID.fullmatch(commit)):
             raise ValueError("preflight requires an allowed branch and full commit SHA")
         key = context.project.id, context.workflow_id, request_id
         existing = await asyncio.to_thread(self.queue.status, key)
-        if existing["status"] != "unknown_request":
+        if existing["status"] != "unknown_request" and review_request is None:
             if (existing["branch"], existing["commit"]) != (branch, commit):
                 raise ValueError("preflight request ID already used for another input")
             return existing
         verifier = await asyncio.to_thread(self._verifier, context)
         self._enabled(context.workflow_id)
-        return await asyncio.to_thread(self.queue.register, key, digest, branch, commit, profile_digest(verifier))
+        return await asyncio.to_thread(self.queue.register, key, digest, branch, commit, profile_digest(verifier),
+                                       review_request=review_request)
 
     async def status(self, context, request_id):
         self._enabled(context.workflow_id)

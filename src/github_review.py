@@ -1,4 +1,4 @@
-"""Read GitHub pull request reviews for one managed workflow."""
+"""Read GitHub reviews and optionally submit pull requests for one managed workflow."""
 from __future__ import annotations
 
 import base64
@@ -43,11 +43,13 @@ class GitHubReview:
         self.client_id = config["client_id"]
         reviewers = config["reviewer_ids"]
         self.allow_author_self_review = config.get("allow_author_self_review", False)
+        self.allow_pr_submission = config.get("allow_pr_submission", False)
         if (any(type(value) is not int or value <= 0
                 for value in (self.repository_id, self.installation_id))
                 or not isinstance(self.client_id, str)
                 or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", self.client_id)
                 or type(self.allow_author_self_review) is not bool
+                or type(self.allow_pr_submission) is not bool
                 or not isinstance(reviewers, list) or not reviewers
                 or any(type(user_id) is not int or user_id <= 0 for user_id in reviewers)):
             raise ValueError("invalid GitHub review configuration")
@@ -59,12 +61,15 @@ class GitHubReview:
             raise ValueError("GitHub App requires an RSA private key of at least 2048 bits")
         self.reviewer_ids = frozenset(reviewers)
         self._lock = threading.Lock()
-        self._token = ""
-        self._refresh_after = 0.0
+        self._tokens = {}
 
-    def _installation_token(self, client: httpx.Client) -> str:
+    def _installation_token(self, client: httpx.Client, *, write: bool = False) -> str:
+        if write and not self.allow_pr_submission:
+            raise ValueError("GitHub pull request submission is disabled")
+        permissions = {"pull_requests": "write", "contents": "read"} if write else {"pull_requests": "read"}
         with self._lock:
-            if time.monotonic() >= self._refresh_after:
+            token, refresh_after = self._tokens.get(write, ("", 0.0))
+            if time.monotonic() >= refresh_after:
                 now = int(time.time())
                 claims = json.dumps({"iat": now - 60, "exp": now + 480, "iss": self.client_id}).encode()
                 unsigned = _encode(b'{"alg":"RS256","typ":"JWT"}') + "." + _encode(claims)
@@ -73,12 +78,86 @@ class GitHubReview:
                     f"/app/installations/{self.installation_id}/access_tokens",
                     headers={"Authorization": f"Bearer {unsigned}.{_encode(signature)}"},
                     json={"repository_ids": [self.repository_id],
-                          "permissions": {"pull_requests": "read"}},
+                          "permissions": permissions},
                 )
                 response.raise_for_status()
-                self._token = response.json()["token"]
-                self._refresh_after = time.monotonic() + 300
-            return self._token
+                token = response.json()["token"]
+                self._tokens[write] = (token, time.monotonic() + 300)
+            return token
+
+    @staticmethod
+    def _branch_tip(client, path, branch):
+        response = client.get(f"{path}/git/ref/heads/{branch}")
+        response.raise_for_status()
+        ref = response.json()
+        if ref["ref"] != f"refs/heads/{branch}" or ref["object"]["type"] != "commit":
+            raise ValueError("GitHub branch ref is outside the configured review scope")
+        return ref["object"]["sha"]
+
+    def _open_pull(self, client, path, repo, branch, target):
+        response = client.get(f"{path}/pulls", params={
+            "state": "open", "head": f"{repo.split('/')[0]}:{branch}", "base": target, "per_page": 2,
+        })
+        response.raise_for_status()
+        pulls = response.json()
+        if len(pulls) > 1:
+            raise ValueError("multiple open GitHub pull requests match the configured branches")
+        return pulls[0]["number"] if pulls else None
+
+    def submit(self, context, evidence, review_branch, recheck):
+        match = _REMOTE.fullmatch(context.project.git_remote)
+        if not self.allow_pr_submission or match is None or evidence["branch"] == review_branch.name:
+            raise ValueError("GitHub pull request submission is unavailable for this workflow")
+        repo, branch, target = match[1], evidence["branch"], review_branch.name
+        path = f"/repos/{repo}"
+        try:
+            with httpx.Client(base_url=_API, timeout=8, trust_env=False, headers={
+                "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+            }) as client:
+                client.headers["Authorization"] = f"Bearer {self._installation_token(client, write=True)}"
+                repository = client.get(path)
+                repository.raise_for_status()
+                if repository.json()["id"] != self.repository_id:
+                    raise ValueError("GitHub repository does not match the installed repository")
+                if self._branch_tip(client, path, branch) != evidence["commit"]:
+                    raise ValueError("the source branch tip requires new preflight")
+                number = self._open_pull(client, path, repo, branch, target)
+                base = self._branch_tip(client, path, target)
+                if number is None:
+                    recheck()
+                    try:
+                        response = client.post(f"{path}/pulls", json={
+                            "head": branch, "base": target, "title": f"Review {evidence['task_id']}",
+                            "body": f"Supervisor MCP v2 preflight request: `{evidence['request_id']}`.",
+                            "draft": False,
+                        })
+                        response.raise_for_status()
+                        number = response.json()["number"]
+                    except httpx.HTTPError:
+                        # The provider may have accepted the POST before the response was lost.
+                        number = self._open_pull(client, path, repo, branch, target)
+                        if number is None:
+                            raise
+                pull_path = f"{path}/pulls/{number}"
+                revision = self._revision(client, pull_path, repo, number, target)
+                if (revision.branch, revision.head) != (branch, evidence["commit"]):
+                    raise ValueError("the current GitHub branch and SHA require matching preflight")
+                if revision.base != base:
+                    recheck()
+                    response = client.patch(pull_path, json={"base": target})
+                    response.raise_for_status()
+                result = self.read(context, number, evidence, review_branch=review_branch)
+                if (self._branch_tip(client, path, branch) != evidence["commit"]
+                        or self._branch_tip(client, path, target) != result["base_sha"]):
+                    raise ValueError("GitHub branch tip changed during pull request submission")
+                recheck()
+                return result
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in (401, 403, 422):
+                raise ValueError("GitHub rejected PR submission; check App permissions and branch state") from None
+            raise ValueError("GitHub pull request submission API is unavailable") from None
+        except (httpx.HTTPError, KeyError, TypeError, json.JSONDecodeError):
+            raise ValueError("GitHub pull request submission API is unavailable") from None
 
     def _revision(self, client, path, repo, number, target) -> PullRevision:
         response = client.get(path)

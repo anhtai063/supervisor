@@ -38,6 +38,12 @@ class ProjectRouter:
         self.portal = portal
         self.preflight = preflight
         self.github_reviews = github_reviews or {}
+        self.review_submissions = None
+        if preflight is not None and any(getattr(adapter, "allow_pr_submission", False)
+                                         for adapter in self.github_reviews.values()):
+            from review_submission import ReviewSubmissions
+
+            self.review_submissions = ReviewSubmissions(registry, preflight, self.github_reviews)
 
     async def reconcile_startup(self) -> None:
         hook = getattr(self._operations, "reconcile_startup", None)
@@ -45,10 +51,14 @@ class ProjectRouter:
             await hook()
         if self.preflight is not None:
             self.preflight.start()
+        if self.review_submissions is not None:
+            self.review_submissions.start()
 
     async def drain(self) -> None:
         hook = getattr(self._operations, "drain", None)
         try:
+            if self.review_submissions is not None:
+                await self.review_submissions.drain()
             if self.preflight is not None:
                 await self.preflight.drain()
         finally:
@@ -91,6 +101,16 @@ class ProjectRouter:
     async def get_preflight_status(self, principal, workflow_id, request_id):
         context = await self._resolve(principal, workflow_id, "agent")
         return await self.preflight.status(context, request_id)
+
+    async def submit_for_review(self, principal, workflow_id, request_id, branch, commit, task_id, manifest_revision):
+        context = await self._resolve(principal, workflow_id, "agent")
+        return await self.review_submissions.submit(
+            context, principal.token_digest, request_id, branch, commit, task_id, manifest_revision,
+        )
+
+    async def get_review_submission_status(self, principal, workflow_id, request_id):
+        context = await self._resolve(principal, workflow_id, "agent")
+        return await self.review_submissions.status(context, request_id)
 
     async def get_github_review_context(self, principal, workflow_id, number, request_id, task_id,
                                         manifest_revision):
