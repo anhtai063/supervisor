@@ -22,6 +22,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 # Names an untrusted command may inherit. Everything else is dropped.
 _POSIX_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "PYTHONUTF8", "PYTHONIOENCODING")
@@ -85,8 +86,10 @@ class ExecutionPolicy:
         if type(self.cpu_slack_sec) is not int or self.cpu_slack_sec < 0:
             raise ValueError("invalid CPU slack")
         for path in self.readonly_paths:
-            if (not isinstance(path, str) or not os.path.isabs(path) or path == os.sep or "\n" in path
-                    or "\0" in path or not os.path.exists(path)):
+            if not isinstance(path, str) or "\n" in path or "\0" in path:
+                raise ValueError("invalid read-only path")
+            candidate = Path(path)
+            if not candidate.is_absolute() or candidate.parent == candidate or not candidate.exists():
                 raise ValueError("invalid read-only path")
 
     @property
