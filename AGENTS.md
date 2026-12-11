@@ -5,3 +5,11 @@ The PO approves the scope once. Supervisor MCP coordinates and verifies work wit
 Consult the PO for work outside the approved scope, undecided product behavior, or blockers that cannot be resolved independently. Preserve hard rules, authentication and security boundaries, and execution permissions. If MCP times out, disconnects, or cancels a report, reconcile the report and its commit before retrying or starting another task.
 
 The PO approved R2–R6 with the current Supervisor MCP. Continue across approved phases once each phase meets its acceptance criteria. Keep sample-pilot resume work in its own repository and use an isolated candidate runtime for MCP v2 acceptance. See [Decisions](src/DECISIONS.md).
+
+## Decision review
+
+Treat a proposed change or workflow as a decision to evaluate. Before endorsing it, check the intended outcome, the assumptions it depends on, and how it fits the current implementation, approved decisions, and team responsibilities. Distinguish verified facts from assumptions. Check the relevant code, configuration, tests, or operational evidence when the recommendation depends on them.
+
+For decisions that materially affect workflow, architecture, security, deployment, or acceptance, examine the strongest case against the proposal. Identify plausible failure modes, how they could affect downstream steps, and what evidence or safeguards would address them. Raise disagreements plainly and explain their consequences. If the proposal is sound, explain which evidence and trade-offs support it.
+
+Compare viable options against the same criteria, including keeping the current approach when it meets the goal. Recommend one option, explain why it is preferable, and state what uncertainty could change the recommendation. Keep the analysis proportionate to the decision. Routine, reversible work can proceed within the approved scope. If a material concern remains after the PO has decided, record it and proceed within the approved scope unless it conflicts with a hard rule or leaves a concrete blocker.

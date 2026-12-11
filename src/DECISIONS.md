@@ -165,3 +165,26 @@ thúc tại review mã nguồn. Reviewer quyết định trên GitHub, người 
 merge. Kết quả review gắn với preflight, task, head SHA và base SHA theo
 [hướng dẫn pilot](deploy/github-review.md). Quyền phán quyết R7 vẫn theo
 DEC-R7-003 và DEC-R7-004.
+
+## MP-12 — PO decisions D1 and D2 (2026-12-08)
+
+Status: **Implemented and accepted for the MP-12 scope.**
+Implementation and acceptance are recorded in `f2a1045` and `d630bbb`.
+The later shared-runtime regression is recorded in `379bca9`.
+
+### D1 — D1-c: Full legacy parity
+
+- Persist session round and consecutive failure-signature counters per workflow in PostgreSQL. Use atomic claim/finalize transactions and existing hard-rule precedence.
+- Configurable per profile: `max_rounds` defaults to 10 and `max_same_error` defaults to 3. Report 11 is blocked before verification; the third consecutive identical failure is blocked. Reuse existing signature and legacy rule semantics.
+- A pass clears the repeated-error counter; a different failure signature starts a new streak. `done` or `blocked` closes the session and resets both counters for the next session.
+- Count a claimed interrupted request once; replay and status polling never increment counters. Clearing STOP alone does not reset counters.
+- A round-limit block produces no verification evidence or LLM spend. Preserve restart durability, concurrency safety and fencing. Use the next available migration number after inspecting current migrations.
+
+### D2 — D2-c: Fail-closed cancellation and process exit
+
+- Extend existing D2-b: on confirmed ownership loss, stop accepting and dispatching work, cancel in-flight verification and reviewer work, perform bounded cleanup, then terminate the shared runtime with a non-zero exit code.
+- Preserve STOP and fencing independently; stale results must not publish. No in-process ownership reacquisition. Account for already dispatched external calls honestly; do not erase incurred usage.
+- Shared listener shutdown also interrupts legacy MCP and Web Admin; verify bounded shutdown and recovery on an isolated candidate. Service-manager restart policy belongs to deployment configuration; no production restart is authorized by this decision.
+- The original D2-b and FIX-001 runs provided partial evidence. The later MP-12 acceptance covers D2-c.
+
+Phase A: implement approved gaps and focused mandatory verification. Phase B: final concurrency, restart, replay, limit-boundary, ownership-loss and shared-listener shutdown acceptance. Phase C: host deployment only after explicit PO authorization.

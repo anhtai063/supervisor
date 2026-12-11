@@ -1,115 +1,112 @@
+[CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [switch]$IncludeVenv,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$IncludeVenv
 )
+$ErrorActionPreference = 'Stop'
+if ($env:GIT_DIR -or $env:GIT_WORK_TREE -or $env:GIT_INDEX_FILE -or $env:GIT_COMMON_DIR) {
+    throw 'Git checkout overrides are not supported by this cleanup script.'
+}
+$scriptRoot = (Resolve-Path -LiteralPath $PSScriptRoot).ProviderPath
+$gitRoot = & git -C $scriptRoot rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0 -or -not $gitRoot) { throw 'Git repository required.' }
+$root = (Resolve-Path -LiteralPath $gitRoot).ProviderPath
+$pathComparison = if ([IO.Path]::DirectorySeparatorChar -eq '\') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+if (-not $root.Equals($scriptRoot, $pathComparison)) { throw 'Run the cleanup script from the Supervisor repository root.' }
+$rootPrefix = $root.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+if (-not (Test-Path -LiteralPath (Join-Path $root 'src') -PathType Container) -or -not (Test-Path -LiteralPath (Join-Path $root 'web-admin') -PathType Container)) { throw 'Supervisor repository required.' }
+# Protect tracked files, including tracked files inside candidate directories.
+$tracked = @(& git -C $root -c core.quotepath=false ls-files)
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read Git index.' }
+$protected = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($path in $tracked) {
+    if ($path.StartsWith('"')) { throw 'Quoted Git path encountered; aborting cleanup safely.' }
+    $p = $path
+    while ($p) {
+        [void]$protected.Add($p)
+        $i = $p.LastIndexOf('/')
+        if ($i -lt 0) { break }
+        $p = $p.Substring(0, $i)
+    }
+}
+$cacheDirs = @('__pycache__','.pytest_cache','.mypy_cache','.ruff_cache','.hypothesis','htmlcov','.tox','.nox','.eggs','pip-wheel-metadata')
+$skipDirs = @('.git','data','live-data','logs','backups','credentials','secrets','worktrees','.pnpm-store','node_modules','.next','.turbo')
+$envDirs = @('.venv','venv')
+$buildDirs = @('build','dist','src/build','src/dist')
+$removed = 0
+$failed = 0
 
-$Root = $PSScriptRoot
-
-# Generated directories
-$Directories = @(
-    "__pycache__",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-    ".hypothesis",
-    ".tox",
-    ".nox",
-    ".eggs",
-    "build",
-    "dist",
-    "htmlcov",
-    "pip-wheel-metadata",
-    "*.egg-info"
-)
-
-# Generated files
-$Files = @(
-    "*.pyc",
-    "*.pyo",
-    "*.pyd",
-    "*.whl",
-    ".coverage",
-    ".coverage.*",
-    "coverage.xml"
-)
-
-# Optionally remove virtual environments
-if ($IncludeVenv) {
-    $Directories += @(".venv", "venv")
+function Test-SafeArtifactDirectory([string]$directory) {
+    $stack = [Collections.Generic.Stack[string]]::new()
+    $stack.Push($directory)
+    while ($stack.Count -gt 0) {
+        foreach ($child in Get-ChildItem -LiteralPath ($stack.Pop()) -Force) {
+            if (($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $child.Name -eq '.git' -or ($child.PSIsContainer -and $child.Name -in $skipDirs)) {
+                return $false
+            }
+            if ($child.PSIsContainer) { $stack.Push($child.FullName) }
+        }
+    }
+    return $true
 }
 
-$Count = 0
+function Clear-Artifacts([string]$directory, [string]$prefix) {
+    try {
+        $items = @(Get-ChildItem -LiteralPath $directory -Force)
+    } catch {
+        if (-not $prefix) { throw }
+        Write-Warning "Could not inspect directory; skipped: $prefix"
+        return
+    }
 
-function Clear-PythonArtifacts {
-    param([string]$Path)
-
-    foreach ($Item in Get-ChildItem -LiteralPath $Path -Force) {
-
-        # Skip symbolic links and junctions
-        if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            continue
+    foreach ($item in $items) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $name = $item.Name
+        $rel = if ($prefix) { "$prefix/$name" } else { $name }
+        $candidate = $false
+        if ($item.PSIsContainer) {
+            if ($name -in $skipDirs -or (Test-Path -LiteralPath (Join-Path $item.FullName '.git'))) { continue }
+            if ($name -in $envDirs) {
+                if (-not $IncludeVenv -or -not (Test-Path -LiteralPath (Join-Path $item.FullName 'pyvenv.cfg') -PathType Leaf)) { continue }
+                $candidate = $true
+            } else {
+                $candidate = ($name -in $cacheDirs -or $name -like '*.egg-info' -or $name -eq '.pytest-tmp' -or $name -like '.pytest-tmp-*' -or $rel -in $buildDirs)
+            }
+        } else {
+            $candidate = ($name -like '*.pyc' -or $name -like '*.pyo' -or $name -eq '.coverage' -or $name -like '.coverage.*')
         }
+        if ($candidate) {
+            if ($protected.Contains($rel)) { Write-Warning "Tracked path skipped: $rel"; continue }
 
-        if ($Item.PSIsContainer) {
-
-            # Protect unrelated directories
-            if ($Item.Name -in @(
-                ".git",
-                "node_modules",
-                ".next",
-                "data",
-                "logs"
-            )) {
+            # Check the resolved target and the entire candidate tree before removing it.
+            try {
+                $target = (Resolve-Path -LiteralPath $item.FullName).ProviderPath
+                if (-not $target.StartsWith($rootPrefix, $pathComparison)) {
+                    throw "Path outside repository: $target"
+                }
+                if ($item.PSIsContainer -and -not (Test-SafeArtifactDirectory $target)) {
+                    Write-Warning "Contains linked or protected paths; skipped: $rel"
+                    continue
+                }
+            } catch {
+                Write-Warning "Could not inspect artifact; skipped: $rel"
                 continue
             }
 
-            $Matched = $false
-
-            foreach ($Pattern in $Directories) {
-                if ($Item.Name -like $Pattern) {
-                    $Matched = $true
-                    break
+            if ($DryRun) { Write-Host "[DRY RUN] $rel"; continue }
+            if ($PSCmdlet.ShouldProcess($rel, 'Remove generated artifact')) {
+                try {
+                    Remove-Item -LiteralPath $target -Recurse:$item.PSIsContainer -Force
+                    $script:removed++
+                    Write-Host "[REMOVED] $rel"
+                } catch {
+                    $script:failed++
+                    Write-Warning "Failed: $rel : $_"
                 }
             }
-
-            if ($Matched) {
-                Write-Host "[DIR] $($Item.FullName)" -ForegroundColor Yellow
-
-                if (-not $DryRun) {
-                    Remove-Item -LiteralPath $Item.FullName `
-                        -Recurse -Force -ErrorAction Stop
-                }
-
-                $script:Count++
-            }
-            elseif ($Item.Name -notin @(".venv", "venv")) {
-                Clear-PythonArtifacts -Path $Item.FullName
-            }
-        }
-        else {
-            foreach ($Pattern in $Files) {
-                if ($Item.Name -like $Pattern) {
-                    Write-Host "[FILE] $($Item.FullName)" -ForegroundColor Cyan
-
-                    if (-not $DryRun) {
-                        Remove-Item -LiteralPath $Item.FullName `
-                            -Force -ErrorAction Stop
-                    }
-
-                    $script:Count++
-                    break
-                }
-            }
-        }
+        } elseif ($item.PSIsContainer) { Clear-Artifacts $item.FullName $rel }
     }
 }
-
-Write-Host "Cleaning: $Root" -ForegroundColor Green
-
-Clear-PythonArtifacts -Path $Root
-
-Write-Host "`nTotal artifacts: $Count" -ForegroundColor Green
-
-if ($DryRun) {
-    Write-Host "Dry run: No files were deleted."
-}
+Clear-Artifacts $root ''
+Write-Host "Removed: $removed; Failed: $failed"
+if ($failed -gt 0) { throw 'Some artifacts could not be removed. Stop running processes and retry.' }
