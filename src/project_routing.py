@@ -100,12 +100,15 @@ class ProjectRouter:
         integration = self.github_reviews.get(workflow_id)
         if integration is None:
             raise ValueError("GitHub review is unavailable for this workflow")
+        review_branch = await asyncio.to_thread(self._registry.get_review_branch, context.project.id)
         selection = (context, request_id, task_id, manifest_revision)
         evidence = await asyncio.to_thread(self.preflight.review_evidence, *selection)
-        result = await asyncio.to_thread(integration.read, context, number, evidence)
+        result = await asyncio.to_thread(integration.read, context, number, evidence, review_branch=review_branch)
         current = await self._resolve(principal, workflow_id, principal.role)
         if current != context or evidence != await asyncio.to_thread(self.preflight.review_evidence, *selection):
             raise ValueError("workflow or preflight changed during GitHub review lookup")
+        if review_branch != await asyncio.to_thread(self._registry.get_review_branch, context.project.id):
+            raise ValueError("review branch changed during GitHub review lookup")
         return result
 
     async def list_pending_decisions(self, principal: ManagedPrincipal, workflow_id: UUID) -> str:

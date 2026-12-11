@@ -36,9 +36,13 @@ export default function ReleaseBranches({project, admin, call}) {
 
   return <section className="admin-section space-y-2" aria-label="Cấu hình nhánh phát hành">
     <h4 className="font-semibold">Nhánh phát hành</h4>
+    <dl className="admin-inline">
+      <dt>Nhánh xác minh</dt>
+      <dd><code className="break-all">{project.git_branch}</code></dd>
+    </dl>
     {branches === undefined ? <p>{status?.text || 'Đang tải cấu hình…'}</p> : admin ?
       <form className="admin-form" onSubmit={save}>
-        <label className="grid gap-1">Nhánh nhận PR/MR để review
+        <label className="grid gap-1">Nhánh đích để review
           <input className="admin-input" name="review_branch" required maxLength={200}
             defaultValue={branches?.review_branch ?? ''} disabled={saving} placeholder="release/review" />
         </label>
@@ -51,7 +55,7 @@ export default function ReleaseBranches({project, admin, call}) {
         <Feedback message={status} />
       </form> : branches ?
         <dl>
-          <dt>Nhánh nhận PR/MR để review</dt><dd>{branches.review_branch}</dd>
+          <dt>Nhánh đích để review</dt><dd>{branches.review_branch}</dd>
           <dt>Nhánh chính</dt><dd>{branches.main_branch}</dd>
         </dl> : <p>Chưa cấu hình nhánh phát hành.</p>}
   </section>;

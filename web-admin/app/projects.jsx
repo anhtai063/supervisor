@@ -11,7 +11,7 @@ const projectFields = [
   ['key', 'Project key'],
   ['name', 'Tên dự án'],
   ['git_remote', 'Git remote'],
-  ['git_branch', 'Nhánh Git'],
+  ['git_branch', 'Nhánh xác minh'],
 ];
 
 function ProjectCard({project, busy, onInspect}) {

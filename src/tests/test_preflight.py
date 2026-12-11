@@ -80,7 +80,7 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
                 registry.migrate()
                 with psycopg.connect(isolated_dsn) as db:
                     assert db.execute("SELECT version FROM supervisor_schema_migrations ORDER BY version").fetchall() == [
-                        (version,) for version in range(1, 21)
+                        (version,) for version in range(1, 22)
                     ]
                     assert db.execute("SELECT to_regclass('preflight_dispatch')::text").fetchone() == (
                         "preflight_dispatch",
@@ -194,7 +194,7 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
     queue = router.preflight.queue
     last = requests[-1][1]
     first_workflow = UUID(requests[0][1]["workflow_id"])
-    router.github_reviews[first_workflow] = SimpleNamespace(read=lambda _, number, evidence: {
+    router.github_reviews[first_workflow] = SimpleNamespace(read=lambda _, number, evidence, *, review_branch: {
         "number": number, "task": evidence["task_id"], "commit": evidence["commit"],
         "criteria": evidence["criteria"],
     })

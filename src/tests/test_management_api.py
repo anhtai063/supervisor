@@ -3,7 +3,7 @@
 Each test runs in its own schema, so it never touches other data in the database.
 """
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -191,7 +191,7 @@ def test_credentials_issue_list_revoke_and_project_isolation(schema_dsn):
 
 
 def test_release_branches_are_project_scoped_and_audited(schema_dsn):
-    from project_registry import ProjectRegistry
+    from project_registry import ProjectRegistry, ReviewBranch
 
     registry = ProjectRegistry(schema_dsn)
     registry.migrate()
@@ -219,13 +219,90 @@ def test_release_branches_are_project_scoped_and_audited(schema_dsn):
     assert admin.post(path, json=branches).json() == branches
     assert admin.post(path, json=branches).json() == branches
     assert viewer.get(path).json() == branches
+    assert registry.get_review_branch(UUID(first)) == ReviewBranch("release/review", 1)
     assert viewer.get(f"/api/admin/projects/{second}/release-branches").json() is None
+    assert registry.get_review_branch(UUID(second)) is None
     assert all(project["git_branch"] == "main" for project in viewer.get("/api/admin/projects").json())
 
     changed = {**branches, "main_branch": "main"}
     assert admin.post(path, json=changed).json() == changed
     assert viewer.get(path).json() == changed
+    assert registry.get_review_branch(UUID(first)) == ReviewBranch("release/review", 1)
     audit = [entry for entry in admin.get("/api/admin/audit").json()
              if entry["action"] == "release_branches"]
     assert len(audit) == 2
     assert all(entry["project_id"] == first for entry in audit)
+
+def test_migration_021_preserves_configured_branches(schema_dsn, tmp_path, monkeypatch):
+    import psycopg
+    from pathlib import Path
+
+    import project_registry
+
+    migrations = tmp_path / "postgres_migrations"
+    migrations.mkdir()
+    folder = Path(project_registry.__file__).with_name("postgres_migrations")
+    for migration in folder.glob("*.sql"):
+        if int(migration.name.split("_", 1)[0]) <= 20:
+            (migrations / migration.name).write_bytes(migration.read_bytes())
+    registry = project_registry.ProjectRegistry(schema_dsn)
+    with monkeypatch.context() as patch:
+        patch.setattr(project_registry, "__file__", str(tmp_path / "project_registry.py"))
+        registry.migrate()
+    project, workflow = uuid4(), uuid4()
+    registry.register(project_registry.ProjectRegistration(project, "release", "Release", "", REMOTE, "main"),
+                      workflow)
+    with psycopg.connect(schema_dsn) as db:
+        db.execute(
+            "INSERT INTO project_release_branches (project_id, review_branch, main_branch) VALUES (%s, %s, %s)",
+            (project, "release/review", "trunk"),
+        )
+    registry.migrate()
+    registry.migrate()
+    assert registry.get_review_branch(project) == project_registry.ReviewBranch("release/review", 1)
+    admin = _login(schema_dsn, ADMIN)
+    assert admin.get(f"/api/admin/projects/{project}/release-branches").json() == {
+        "review_branch": "release/review", "main_branch": "trunk",
+    }
+    with psycopg.connect(schema_dsn) as db:
+        for target in ("release/other", "release/review"):
+            db.execute("UPDATE project_release_branches SET review_branch=%s WHERE project_id=%s", (target, project))
+    assert registry.get_review_branch(project) == project_registry.ReviewBranch("release/review", 3)
+
+
+def test_review_lookup_rejects_portal_branch_aba(schema_dsn):
+    import asyncio
+    from types import SimpleNamespace
+
+    from project_registry import ProjectRegistration, ProjectRegistry, ReviewBranch
+    from project_routing import ProjectRouter
+
+    registry = ProjectRegistry(schema_dsn)
+    registry.migrate()
+    project, workflow, outsider = uuid4(), uuid4(), uuid4()
+    registry.register(ProjectRegistration(project, "release", "Release", "", REMOTE, "main"), workflow)
+    registry.register(ProjectRegistration(outsider, "outsider", "Outsider", "", REMOTE, "main"), uuid4())
+    admin = _login(schema_dsn, ADMIN)
+    path = f"/api/admin/projects/{project}/release-branches"
+    configured = {"review_branch": "release/review", "main_branch": "main"}
+    other = {**configured, "review_branch": "release/other"}
+    reviewer = registry.authenticate(registry.issue_reviewer_token(project).encode())
+    outside_reviewer = registry.authenticate(registry.issue_reviewer_token(outsider).encode())
+    evidence = {"branch": "feature/TASK-1", "commit": "a" * 40}
+
+    def read(context, number, proof, *, review_branch):
+        assert number == 1 and proof == evidence
+        assert context.project.git_branch == "main"
+        assert review_branch == ReviewBranch(configured["review_branch"], 1)
+        assert admin.post(path, json=other).json() == other
+        assert admin.post(path, json=configured).json() == configured
+        return {"status": "approved"}
+
+    router = ProjectRouter(registry, None, preflight=SimpleNamespace(review_evidence=lambda *_: evidence),
+                           github_reviews={workflow: SimpleNamespace(read=read)})
+    assert admin.post(path, json=configured).json() == configured
+    with pytest.raises(ValueError, match="workflow is unavailable"):
+        asyncio.run(router.get_github_review_context(outside_reviewer, workflow, 1, "proof", "TASK-1", 1))
+    with pytest.raises(ValueError, match="review branch changed during GitHub review lookup"):
+        asyncio.run(router.get_github_review_context(reviewer, workflow, 1, "proof", "TASK-1", 1))
+    assert registry.get_review_branch(project) == ReviewBranch(configured["review_branch"], 3)

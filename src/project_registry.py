@@ -22,6 +22,12 @@ class ProjectRegistration:
     git_branch: str
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewBranch:
+    name: str
+    revision: int
+
+
 class ProjectRegistry:
     def __init__(self, dsn: str):
         self._dsn = dsn
@@ -92,6 +98,15 @@ class ProjectRegistry:
                 (principal.token_digest, principal.role, principal.project_id, workflow_id),
             ).fetchone()
         return ProjectRegistration(*row) if row else None
+
+    def get_review_branch(self, project_id: UUID) -> ReviewBranch | None:
+        """Read review policy for an already authorized project."""
+        with psycopg.connect(self._dsn) as db:
+            row = db.execute(
+                "SELECT review_branch, review_branch_revision FROM project_release_branches WHERE project_id = %s",
+                (project_id,),
+            ).fetchone()
+        return ReviewBranch(*row) if row else None
 
     def issue_agent_token(self, project_id: UUID) -> str:
         """Issue a token after the caller has authorized project administration."""
