@@ -90,8 +90,8 @@ class AutomaticActivation:
         if row:
             if not current or str(row[0]) != current[1]["credential_id"] or steps[4] != "passed":
                 raise ActivationError("automatic activation configuration changed")
-            self.portal.check_credential(db, project, row[0], "agent")
-            self.portal.check_credential(db, project, row[1], "reviewer")
+            self.portal.check_credential(db, project, str(row[0]), "agent")
+            self.portal.check_credential(db, project, str(row[1]), "reviewer")
             self._update(db, project, "running")
         else:
             agent, reviewer = uuid4(), uuid4()
@@ -143,8 +143,8 @@ class AutomaticActivation:
             return None
         if steps[5] != "passed":
             return None
-        self.portal.check_credential(db, project, agent, "agent")
-        self.portal.check_credential(db, project, reviewer, "reviewer")
+        self.portal.check_credential(db, project, str(agent), "agent")
+        self.portal.check_credential(db, project, str(reviewer), "reviewer")
         reviewer_config = {"credential_id": str(reviewer), "model": model, "budget": budget}
         if review_timeout is not None:
             reviewer_config["review_timeout"] = review_timeout
