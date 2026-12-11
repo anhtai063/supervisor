@@ -80,7 +80,7 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
                 registry.migrate()
                 with psycopg.connect(isolated_dsn) as db:
                     assert db.execute("SELECT version FROM supervisor_schema_migrations ORDER BY version").fetchall() == [
-                        (version,) for version in range(1, 24)
+                        (version,) for version in range(1, 25)
                     ]
                     assert db.execute("SELECT to_regclass('preflight_dispatch')::text").fetchone() == (
                         "preflight_dispatch",
@@ -286,3 +286,32 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
                               (last["workflow_id"], last["request_id"])).fetchone() == (2,)
             assert db.execute("SELECT count(*) FROM managed_report_requests WHERE workflow_id = %s",
                               (first["workflow_id"],)).fetchone() == (0,)
+
+
+
+def test_review_submission_persists_and_binds_request(registry):
+    from preflight_queue import PreflightQueue
+
+    dsn, projects = registry
+    project, workflow, agent = register(projects, "https://example.test/repo")
+    queue = PreflightQueue(dsn)
+    key = project, workflow, "submit-review"
+    digest = hashlib.sha256(agent.encode()).digest()
+    args = key, digest, "feature/TASK-1", "a" * 40, "profile"
+    binding = {"task_id": "TASK-1", "target": "review"}
+    queue.register(*args, review_request=binding)
+    queue.register(*args, review_request=binding)
+    with pytest.raises(ValueError, match="another review submission"):
+        queue.register(*args, review_request={**binding, "target": "other"})
+    assert queue.pending_submission() is None
+    claim = queue.claim()
+    assert claim.key == key
+    assert queue.finish(claim, {"status": "pass"})
+    assert queue.submission_status(key)["status"] == "publishing"
+    assert queue.pending_submission()[:4] == (*key, binding)
+    queue.finish_submission(key, {"status": "ready"})
+    assert queue.pending_submission() is None
+    assert queue.submission_status(key) == {
+        "request_id": "submit-review", "status": "finished",
+        "preflight": {"status": "pass"}, "review": {"status": "ready"},
+    }

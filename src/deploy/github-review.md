@@ -90,3 +90,41 @@ dismiss, đổi head, đổi base, STOP và review của người ngoài danh s�
 nhận API đọc đúng PR và diff thuộc SHA đã preflight.
 
 [GitHub App và installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) · [GitHub Pull Request Reviews API](https://docs.github.com/en/rest/pulls/reviews).
+
+## Gửi một lần để mở PR
+
+Chỉ bật `"allow_pr_submission": true` trong cấu hình GitHub review của workflow
+pilot đã được cấp quyền. Workflow phải có preflight và nhánh review lưu trong
+Web Admin. GitHub App cần quyền `Pull requests: Read and write` và
+`Contents: Read-only` trên repo pilot. Adapter dùng token riêng theo hành động.
+Đọc review tiếp tục dùng token chỉ đọc PR.
+
+Trong checkout đã được Codex tin cậy, cấu hình MCP Streamable HTTP bằng URL
+`/v2/mcp` đã được cấp cho môi trường và token Agent riêng của project. Ví dụ
+dưới đây dùng hostname minh họa. Thay hostname trước khi lưu vào
+`~/.codex/config.toml` hoặc cấu hình project cục bộ `.codex/config.toml`.
+
+```toml
+[mcp_servers.supervisor]
+url = "https://supervisor.example.internal/v2/mcp"
+bearer_token_env_var = "SUPERVISOR_PROJECT_AGENT_TOKEN"
+```
+
+Cung cấp biến môi trường từ kho credential cục bộ và mở lại phiên Codex.
+`codex mcp list` kiểm tra khai báo. Danh sách tool sau khi khởi tạo MCP xác
+nhận kết nối đã thực sự hoạt động. Dùng URL MCP được cấp riêng nếu ingress
+Staging chỉ phục vụ Web Admin.
+
+Sau khi push, gọi `submit_for_review` với `workflow_id`, `request_id`,
+`branch`, SHA đầy đủ trong `commit`, `task_id` và `manifest_revision`.
+Supervisor tự chạy preflight và xử lý PR ngay cả khi client ngắt kết nối.
+Đọc tiến độ bằng `get_review_submission_status(workflow_id, request_id)`.
+Khi `status=finished` và `review.status=ready`, `review.context` chứa số PR,
+URL và `review_marker`. Build/test fail hoặc cấu hình thay đổi trả
+`review.status=blocked`. Sau khi khắc phục có thể dùng request ID mới.
+
+PR đã mở đúng source và target sẽ theo commit mới của source branch. Gửi
+SHA mới để lấy preflight và marker tương ứng. Lưu trạng thái theo request ID
+để đối soát. Trước khi dùng approval làm bằng chứng, đọc trạng thái hiện tại
+qua `get_github_review_context`. Thay đổi head hoặc base làm marker cũ hết
+hiệu lực. Các tool này kết thúc ở bước PR và marker.
