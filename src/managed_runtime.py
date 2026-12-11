@@ -83,6 +83,11 @@ def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=Non
             dsn, portal_root, tool_cache, reviewer_models, executions.keys(), vault_keys,
             verifier_loopback_projects={UUID(project) for project in loopback_projects},
         )
+        automatic_profiles = os.getenv("SUPERVISOR_PORTAL_ACTIVATION_PROFILES")
+        if automatic_profiles:
+            from automatic_activation import AutomaticActivation
+
+            portal.automatic = AutomaticActivation.from_file(portal, vault_keys, automatic_profiles)
     operations = ManagedWorkflowOperations(store, executions, resolve_execution=portal.execution if portal else None)
     preflight = None
     prefixes = json.loads(os.environ.get("SUPERVISOR_PREFLIGHT_BRANCH_PREFIXES", "{}"))

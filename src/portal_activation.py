@@ -110,6 +110,7 @@ class PortalActivation:
         self.models = tuple(models)
         self.static_scopes = frozenset(static_scopes)
         self.vault_keys = vault_keys
+        self.automatic = None
         self.verifier_loopback_projects = frozenset(verifier_loopback_projects)
         if any(not isinstance(project, UUID) for project in self.verifier_loopback_projects):
             raise ValueError("invalid project loopback permission")
