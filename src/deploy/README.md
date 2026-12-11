@@ -182,6 +182,23 @@ operator-provisioned repository paths and a distinct project-scoped
 environment credential named `SUPERVISOR_REVIEWER_TOKEN_…` per project.
 Use absolute paths for repositories, schema files and instructions.
 
+For strong reviews using the provider saved in Web Admin, start the worker
+from the src directory with the same PostgreSQL connection and vault as the
+listener. Use the loopback MCP v2 URL. Bindings use the same fields above
+except model, which comes from Web Admin.
+
+    python -m reviewer.reviewer_worker --mcp-url http://127.0.0.1:8765/v2/mcp --bindings /absolute/path/reviewer-bindings.json --web-admin-provider
+
+Set SUPERVISOR_POSTGRES_DSN, SUPERVISOR_VAULT_KEYS and
+SUPERVISOR_REVIEWER_ALLOWED_ORIGINS for the worker. Its managed workflow needs
+a nonzero review budget and a review timeout that allows the model to respond.
+The worker loads the saved configuration when it takes a pending managed
+report decision after verification. The existing Reviewer credential submits
+the result to MCP as advice. The portal activation worker handles lightweight
+activation checks with cheap, and GitHub continues to require human approval.
+If the provider is unavailable, the managed report follows its existing
+timeout and hard rules.
+
 The worker checks the server's context digest, project ID, workflow ID and
 full commit before opening the configured repository. Managed review requires
 a Supervisor runtime that publishes those context fields. For legacy R7,

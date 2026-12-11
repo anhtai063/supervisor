@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
+from functools import partial
 import asyncio
 import hashlib
 import io
@@ -17,6 +18,7 @@ import tarfile
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
@@ -114,14 +116,15 @@ async def _run_cmd(*args: str, input_bytes: bytes | None = None, timeout: float 
 async def prepare_git_snapshot(repo_path: Path, commit_sha: str, snapshot_dir: Path) -> None:
     if not COMMIT_RE.fullmatch(commit_sha):
         raise ValueError(f"Invalid commit_sha format: {commit_sha!r}")
-    rc, _, _ = await _run_cmd("git", "-C", str(repo_path), "cat-file", "-e", f"{commit_sha}^{{commit}}")
+    env = sanitized_codex_env()
+    rc, _, _ = await _run_cmd("git", "-C", str(repo_path), "cat-file", "-e", f"{commit_sha}^{{commit}}", env=env)
     if rc != 0:
         rc_f, _, _ = await _run_cmd("git", "-C", str(repo_path), "fetch", "--quiet", "origin", commit_sha,
-                                   timeout=30)
+                                   timeout=30, env=env)
         if rc_f != 0:
             raise RuntimeError("git fetch failed")
     rc_a, tar_bytes, _ = await _run_cmd("git", "-C", str(repo_path), "archive", "--format=tar", commit_sha,
-                                       timeout=30)
+                                       timeout=30, env=env)
     if rc_a != 0:
         raise RuntimeError("git archive failed")
     with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:") as archive:
@@ -196,6 +199,38 @@ async def run_codex_inference(
         if not isinstance(data, dict) or "action" not in data or "reason" not in data:
             raise RuntimeError("codex exec output missing required fields")
         return data
+
+
+def local_mcp_url(url: str) -> str:
+    pieces = urlsplit(url)
+    if (pieces.scheme != "http" or pieces.hostname not in ("127.0.0.1", "::1")
+            or pieces.username is not None or pieces.password is not None or not pieces.port
+            or pieces.path != "/v2/mcp" or pieces.query or pieces.fragment):
+        raise ValueError("Web Admin Reviewer requires the local MCP v2 listener")
+    return url
+
+
+async def run_provider_inference(provider, **kwargs) -> dict:
+    from reviewer.provider_proxy import reviewer_proxy
+
+    async with reviewer_proxy(provider, kwargs["model"]) as base_url:
+        return await run_codex_inference(provider_base_url=base_url, **kwargs)
+
+
+def web_admin_provider_source():
+    import psycopg
+
+    from credential_vault import Keyring
+    from reviewer_provider import configured_provider, load_row
+
+    dsn = os.environ["SUPERVISOR_POSTGRES_DSN"]
+    keys = Keyring.from_env()
+
+    def load():
+        with psycopg.connect(dsn, connect_timeout=5) as db:
+            return configured_provider(load_row(db), keys)
+
+    return load
 
 
 async def process_one_decision(
@@ -274,7 +309,7 @@ async def process_one_decision(
 
 async def poll_workflow(args: argparse.Namespace, *, workflow_id: int | str = 1,
                         project_id: str | None = None,
-                        token_env: str = "SUPERVISOR_DECISION_REVIEW_TOKEN") -> None:
+                        token_env: str = "SUPERVISOR_DECISION_REVIEW_TOKEN", load_provider=None) -> None:
     token = os.environ.get(token_env, "").strip()
     if not token:
         raise RuntimeError(f"Reviewer credential is missing from {token_env}")
@@ -286,6 +321,7 @@ async def poll_workflow(args: argparse.Namespace, *, workflow_id: int | str = 1,
     async with httpx.AsyncClient(
         headers={"Authorization": f"Bearer {token}"},
         timeout=30.0,
+        trust_env=load_provider is None,
     ) as http:
         async with streamable_http_client(args.mcp_url, http_client=http) as (r, w, _):
             async with ClientSession(r, w) as session:
@@ -298,16 +334,33 @@ async def poll_workflow(args: argparse.Namespace, *, workflow_id: int | str = 1,
                     else:
                         rows = json.loads(listed.content[0].text)
                         for decision in rows:
+                            model, inference = args.model, None
+                            if load_provider is not None:
+                                context = decision.get("context") or {}
+                                if (context.get("activation_probe") is True
+                                        or context.get("hard_rule") not in ("next_task", "fix_failure")):
+                                    continue
+                                try:
+                                    provider = await asyncio.to_thread(load_provider)
+                                except Exception as error:
+                                    log.warning("Web Admin Reviewer provider unavailable (%s).", type(error).__name__)
+                                    break
+                                if provider is None:
+                                    log.warning("Web Admin Reviewer provider is not configured.")
+                                    break
+                                model = provider.strong_model
+                                inference = partial(run_provider_inference, provider)
                             await process_one_decision(
                                 session,
                                 decision,
                                 repo_path=repo_path,
                                 codex_bin=args.codex_bin,
-                                model=args.model,
+                                model=model,
                                 schema_path=schema_path,
                                 instructions_text=instructions_text,
                                 workflow_id=workflow_id,
                                 project_id=project_id,
+                                inference=inference,
                             )
                     if args.once:
                         return
@@ -318,6 +371,11 @@ async def run_worker(args: argparse.Namespace) -> int:
     if not args.bindings:
         await poll_workflow(args)
         return 0
+
+    load_provider = None
+    if getattr(args, "web_admin_provider", False):
+        local_mcp_url(args.mcp_url)
+        load_provider = web_admin_provider_source()
 
     bindings = json.loads(Path(args.bindings).read_text(encoding="utf-8"))
     if not isinstance(bindings, list) or not bindings:
@@ -332,13 +390,16 @@ async def run_worker(args: argparse.Namespace) -> int:
         if (project_id, workflow_id) in configured:
             raise ValueError("Duplicate reviewer workflow binding")
         settings = argparse.Namespace(**vars(args))
-        for key in ("repo_path", "model", "schema", "instructions"):
+        for key in ("repo_path", "schema", "instructions"):
             setattr(settings, key, item[key])
+        if load_provider is None:
+            settings.model = item["model"]
         configured[project_id, workflow_id] = (settings, token_env)
     async with asyncio.TaskGroup() as tasks:
         for (project_id, workflow_id), (settings, token_env) in configured.items():
             tasks.create_task(poll_workflow(
                 settings, project_id=project_id, workflow_id=workflow_id, token_env=token_env,
+                load_provider=load_provider,
             ))
     return 0
 
@@ -359,7 +420,11 @@ def main() -> int:
     parser.add_argument("--poll-interval", type=float, default=POLL_INTERVAL_SEC)
     parser.add_argument("--once", action="store_true", help="Exit after one poll/review cycle")
     parser.add_argument("--bindings", help="JSON file with trusted project and workflow reviewer bindings")
+    parser.add_argument("--web-admin-provider", action="store_true",
+                        help="Use the strong model configured in Web Admin for managed report reviews")
     args = parser.parse_args()
+    if args.web_admin_provider and not args.bindings:
+        parser.error("--web-admin-provider requires --bindings")
     if not args.bindings and (not args.repo_path or not args.schema or not args.instructions):
         parser.error("--repo-path, --schema, and --instructions are required")
     return asyncio.run(run_worker(args))
