@@ -276,10 +276,11 @@ def test_required_scope_fails_closed_when_mount_namespaces_are_unavailable(tmp_p
     assert result.diagnostic()["code"] == "isolation_unavailable" and not ran.exists()
 
 
-def test_readonly_paths_must_exist_and_be_absolute():
-    for bad in ("relative", "/", "/does/not/exist", "/tmp\nx"):
+def test_readonly_paths_must_exist_and_be_absolute(tmp_path):
+    for bad in ("relative", "/", tmp_path.anchor, str(tmp_path / "missing"), "/tmp\nx"):
         with pytest.raises(ValueError):
             ExecutionPolicy(readonly_paths=(bad,))
+    assert ExecutionPolicy(readonly_paths=(str(tmp_path),)).readonly_paths == (str(tmp_path),)
 
 
 # ---------------------------------------------------------------- exported tree (no .git)
