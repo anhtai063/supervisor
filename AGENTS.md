@@ -6,6 +6,12 @@ Consult the PO for work outside the approved scope, undecided product behavior, 
 
 The PO approved R2–R6 with the current Supervisor MCP. Continue across approved phases once each phase meets its acceptance criteria. Keep sample-pilot resume work in its own repository and use an isolated candidate runtime for MCP v2 acceptance. See [Decisions](src/DECISIONS.md).
 
+## Incremental delivery and acceptance
+
+Split work into small parts with clear acceptance criteria, so each part can be verified and accepted independently wherever dependencies allow. Record the verification result and move each passing part through its required acceptance steps as soon as it is ready.
+
+Track failed or blocked parts separately with the remaining check or blocker. Continue accepting independent parts that pass. Apply the existing review, QA, and deployment gates to each part as required.
+
 ## Decision review
 
 Treat a proposed change or workflow as a decision to evaluate. Before endorsing it, check the intended outcome, the assumptions it depends on, and how it fits the current implementation, approved decisions, and team responsibilities. Distinguish verified facts from assumptions. Check the relevant code, configuration, tests, or operational evidence when the recommendation depends on them.
