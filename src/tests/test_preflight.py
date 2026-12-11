@@ -80,7 +80,7 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
                 registry.migrate()
                 with psycopg.connect(isolated_dsn) as db:
                     assert db.execute("SELECT version FROM supervisor_schema_migrations ORDER BY version").fetchall() == [
-                        (version,) for version in range(1, 22)
+                        (version,) for version in range(1, 23)
                     ]
                     assert db.execute("SELECT to_regclass('preflight_dispatch')::text").fetchone() == (
                         "preflight_dispatch",

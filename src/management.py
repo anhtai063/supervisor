@@ -300,13 +300,34 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                 if path == 'activation':
                     if portal is None:
                         return error("portal activation is unavailable", 503)
+                    automatic = portal.automatic
+
+                    def activation_status():
+                        status = portal.status(db, project, origin)
+                        if automatic:
+                            managed = automatic.status(db, project, portal.row(db, project))
+                            if managed is not None:
+                                status["automatic"] = managed
+                                status.pop("agent_config", None)
+                                status.pop("reviewer_binding", None)
+                        return JSONResponse(status)
+
                     if request.method == 'GET':
-                        return JSONResponse(portal.status(db, project, origin))
+                        return activation_status()
                     if not isinstance(data, dict):
                         return error("invalid activation request", 400)
                     action = data.get("action")
+                    is_managed = automatic and automatic.status(db, project, portal.row(db, project)) is not None
                     try:
-                        if action == "agent":
+                        if action == "verify_and_activate" and is_managed:
+                            if automatic.start(db, project):
+                                audit(db, "portal_verify_and_activate", role, account, project)
+                            return activation_status()
+                        if action == "review_budget" and is_managed and "budget" in data:
+                            automatic.save_budget(db, project, data["budget"])
+                        elif is_managed:
+                            return error("use automatic project activation", 409)
+                        elif action == "agent":
                             portal.save_agent(db, project, data)
                         elif action == "reviewer":
                             portal.save_reviewer(db, project, data)
@@ -314,11 +335,14 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                             portal.activate(db, project)
                         else:
                             return error("invalid activation request", 400)
+                    except QueueFull:
+                        db.rollback()
+                        return error("setup queue is full", 429)
                     except ValueError as failure:
                         db.rollback()
                         return error(str(failure), 409)
                     audit(db, f"portal_{action}", role, account, project)
-                    return JSONResponse(portal.status(db, project, origin))
+                    return activation_status()
                 if path == 'environment-profile':
                     if request.method == 'GET':
                         row = db.execute("SELECT profile FROM project_environment_profiles WHERE project_id=%s",
@@ -360,6 +384,9 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                     try:
                         action = data['action']
                         if action == 'issue':
+                            automatic = portal.automatic if portal else None
+                            if automatic and automatic.status(db, project, portal.row(db, project)) is not None:
+                                return error("credentials are managed by automatic activation", 409)
                             kind = data['role']
                             if kind not in ('agent','reviewer'):
                                 raise ValueError()
