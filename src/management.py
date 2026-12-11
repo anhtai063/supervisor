@@ -7,6 +7,7 @@ from uuid import uuid4, UUID
 import os
 import accounts
 import credential_vault as vault
+from git_branch import valid_branch
 from environment_catalog import Catalog, EnvironmentError, inventory
 from setup_state import initialize, snapshot, invalidate
 from setup_jobs import enqueue, jobs, cancel, cancel_queued, QueueFull
@@ -51,6 +52,18 @@ def validate_project(data):
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}', branch) or '..' in branch or '//' in branch or branch.endswith(('/', '.lock', '.')):
         raise ValueError('invalid branch')
     return key, name.strip(), remote, branch
+
+
+def validate_release_branches(data):
+    if not isinstance(data, dict) or set(data) != {'review_branch', 'main_branch'}:
+        raise ValueError('provide a review branch and a main branch')
+    review, main = data['review_branch'], data['main_branch']
+    if any(not isinstance(branch, str) or branch == 'HEAD' or not valid_branch(branch)
+           for branch in (review, main)):
+        raise ValueError('enter valid Git branch names')
+    if review == main:
+        raise ValueError('the review branch and main branch must differ')
+    return review, main
 
 
 def login_role(supplied, admin, viewer):
@@ -252,13 +265,36 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
             if path == 'environment-catalog':
                 return JSONResponse({**catalog.describe(), 'inventory': inventory(catalog), 'enabled': environment_enabled})
             if path in ('workflows', 'setup', 'stop', 'credentials', 'git-credentials', 'jobs', 'cancel', 'invalidate',
-                        'environment-profile', 'activation'):
+                        'environment-profile', 'activation', 'release-branches'):
                 try:
                     project = UUID(request.path_params['project_id'])
                 except (ValueError, KeyError):
                     return error('invalid project', 400)
                 if not db.execute('SELECT 1 FROM projects WHERE id=%s', (project,)).fetchone():
                     return error('project not found', 404)
+                if path == 'release-branches':
+                    if request.method == 'GET':
+                        row = db.execute(
+                            "SELECT review_branch,main_branch FROM project_release_branches WHERE project_id=%s",
+                            (project,),
+                        ).fetchone()
+                        return JSONResponse(dict(zip(('review_branch', 'main_branch'), row)) if row else None)
+                    try:
+                        review, main = validate_release_branches(data)
+                    except ValueError as failure:
+                        return error(str(failure), 400)
+                    saved = db.execute("""
+                        INSERT INTO project_release_branches(project_id,review_branch,main_branch)
+                        VALUES (%s,%s,%s)
+                        ON CONFLICT (project_id) DO UPDATE
+                        SET review_branch=excluded.review_branch, main_branch=excluded.main_branch
+                        WHERE (project_release_branches.review_branch, project_release_branches.main_branch)
+                              IS DISTINCT FROM (excluded.review_branch, excluded.main_branch)
+                        RETURNING project_id
+                    """, (project, review, main)).fetchone()
+                    if saved:
+                        audit(db, 'release_branches', role, account, project)
+                    return JSONResponse({'review_branch': review, 'main_branch': main})
                 if path == 'git-credentials':
                     return git_credential_endpoint(db, request, data, project, role, account)
                 if path == 'activation':
@@ -444,6 +480,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         Route('/api/admin/projects/{project_id}/invalidate', api, methods=['POST']),
         Route('/api/admin/environment-catalog', api, methods=['GET']),
         Route('/api/admin/projects/{project_id}/environment-profile', api, methods=['GET', 'POST']),
+        Route('/api/admin/projects/{project_id}/release-branches', api, methods=['GET', 'POST']),
         Route('/api/admin/projects/{project_id}/activation', api, methods=['GET', 'POST']),
     ]
     if static_dir and Path(static_dir).is_dir():

@@ -9,6 +9,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 import github_review
+from project_registry import ReviewBranch
 
 HEAD = "a" * 40
 BASE = "b" * 40
@@ -38,6 +39,7 @@ def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_pa
     reviews = []
     token_requests = []
     real_client = httpx.Client
+    base_after_reviews = None
 
     def github(request):
         assert request.url.host == "api.github.com"
@@ -55,18 +57,24 @@ def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_pa
         if path == "/repos/example/supervisor/pulls/3":
             return httpx.Response(200, json=pull)
         assert path == "/repos/example/supervisor/pulls/3/reviews"
+        if base_after_reviews is not None:
+            pull["base"]["ref"] = base_after_reviews
         return httpx.Response(200, json=reviews)
 
     monkeypatch.setattr(github_review.httpx, "Client",
                         lambda **kwargs: real_client(transport=httpx.MockTransport(github), **kwargs))
     pending = integration.read(context, 3, evidence)
     assert pending["status"] == "pending"
+    assert "review_branch_revision" not in pending
     assert pending["diff_url"].endswith(f"{BASE}...{HEAD}")
     review = {"id": 55, "state": "APPROVED", "user": {"id": 300}, "commit_id": HEAD,
               "body": f"Reviewed\n{pending['review_marker']}"}
     reviews.extend([{**review, "id": 54, "user": {"id": 301}, "state": "CHANGES_REQUESTED"}, review])
     approved = integration.read(context, 3, evidence)
     assert approved["status"] == "approved" and len(approved["reviews"]) == 1
+    first_configured = integration.read(context, 3, evidence, review_branch=ReviewBranch("main", 1))
+    assert first_configured["status"] == "pending"
+    assert first_configured["review_marker"] != approved["review_marker"]
     assert integration.read(context, 3, {**evidence, "task_revision": 2})["status"] == "pending"
     reviews.append({**review, "id": 56, "state": "CHANGES_REQUESTED"})
     assert integration.read(context, 3, evidence)["status"] == "changes_requested"
@@ -94,4 +102,21 @@ def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_pa
     current_marker = integration.read(context, 3, evidence)["review_marker"]
     reviews.append({**review, "id": 61, "state": "CHANGES_REQUESTED", "body": current_marker})
     assert integration.read(context, 3, evidence)["status"] == "changes_requested"
+    release_review = ReviewBranch("release/review", 1)
+    with pytest.raises(ValueError, match="configured review scope"):
+        integration.read(context, 3, evidence, review_branch=release_review)
+    pull["base"]["ref"] = release_review.name
+    with pytest.raises(ValueError, match="configured review scope"):
+        integration.read(context, 3, evidence)
+    configured = integration.read(context, 3, evidence, review_branch=release_review)
+    assert configured["target_branch"] == release_review.name
+    assert configured["review_branch_revision"] == 1
+    reviews[:] = [{**review, "body": configured["review_marker"]}]
+    assert integration.read(context, 3, evidence, review_branch=release_review)["status"] == "approved"
+    after_switch_back = integration.read(context, 3, evidence, review_branch=ReviewBranch(release_review.name, 3))
+    assert after_switch_back["status"] == "pending"
+    assert after_switch_back["review_marker"] != configured["review_marker"]
+    base_after_reviews = "main"
+    with pytest.raises(ValueError, match="configured review scope"):
+        integration.read(context, 3, evidence, review_branch=release_review)
     assert token_requests == [{"repository_ids": [202], "permissions": {"pull_requests": "read"}}]

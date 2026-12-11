@@ -65,19 +65,19 @@ export default function SetupWizard({project, admin, call, credentials, workflow
     }
   }
 
-  return <section aria-label="Project setup" className="space-y-2">
-    <h3 className="font-semibold">Project setup</h3>
+  return <section aria-label="Thiết lập dự án" className="space-y-2">
+    <h3 className="font-semibold">Thiết lập dự án</h3>
     {error && <p role="alert">{error}</p>}
     <ol className="list-decimal space-y-1 pl-5">
       {steps.map(step => <li key={step.step}>
         {step.name} · {status[step.state]}
         {admin && [2, 3, 4, 6].includes(step.step) && ['pending', 'failed'].includes(step.state) &&
-          <button className="ml-2" disabled={busy || active || (step.step === 4 && !profileSaved)}
+          <button className="admin-button compact ml-2" disabled={busy || active || (step.step === 4 && !profileSaved)}
             onClick={() => run(() => call(base + '/jobs', {step: step.step}))}>
             {step.state === 'failed' ? 'Retry ' : 'Run '}{step.name}
           </button>}
         {admin && [2, 3, 4].includes(step.step) && step.state === 'passed' &&
-          <button className="ml-2" disabled={busy} onClick={() => {
+          <button className="admin-button compact ml-2" disabled={busy} onClick={() => {
             if (window.confirm('Invalidate this step and all later steps?')) {
               run(() => call(base + '/invalidate', {step: step.step}));
             }
@@ -89,8 +89,8 @@ export default function SetupWizard({project, admin, call, credentials, workflow
     {admin && steps.slice(0, 4).length === 4 && steps.slice(0, 4).every(step => step.state === 'passed') &&
       <ProjectActivation base={base} steps={steps} jobs={jobs} call={call} refresh={refresh}
         busy={busy || active} credentials={credentials} workflows={workflows} />}
-    <button disabled={busy} onClick={() => run()}>Refresh setup</button>
-    <h4 className="font-medium">Job history</h4>
+    <button className="admin-button" disabled={busy} onClick={() => run()}>Làm mới tiến độ thiết lập</button>
+    <h4 className="font-medium">Lịch sử tác vụ</h4>
     <ul className="space-y-1">
       {jobs.map(job => <li key={job.id}>
         <time dateTime={job.created_at}>{new Date(job.created_at).toLocaleString()}</time>
@@ -99,7 +99,7 @@ export default function SetupWizard({project, admin, call, credentials, workflow
         {job.finished_at && <> · Finished <time dateTime={job.finished_at}>{new Date(job.finished_at).toLocaleString()}</time></>}
         <JobEvidence evidence={job.evidence} />
         {admin && !job.cancel_requested && ['queued', 'running'].includes(job.state) &&
-          <button className="ml-2" disabled={busy} onClick={() =>
+          <button className="admin-button compact ml-2" disabled={busy} onClick={() =>
             run(() => call(base + '/jobs/' + job.id + '/cancel', {}))
           }>Cancel job</button>}
       </li>)}

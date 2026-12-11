@@ -9,7 +9,12 @@ ghi lại những lựa chọn đã đánh giá cho các bước sau review.
 
 Dùng một workflow managed đã có manifest được duyệt, verifier profile cô lập
 và preflight được bật theo [hướng dẫn](preflight.md). Đăng ký đúng Git remote
-HTTPS có đuôi `.git`, nhánh đích và quy ước nhánh nguồn trong workflow.
+HTTPS có đuôi `.git`, nhánh xác minh và quy ước nhánh nguồn trong workflow.
+
+Trong Web Admin, mở cấu hình nhánh phát hành của project và lưu **Nhánh đích để
+review**. GitHub review dùng giá trị này để kiểm tra nhánh đích của PR. Verifier
+tiếp tục dùng nhánh xác minh đã đăng ký. Project chưa lưu cấu hình nhánh phát
+hành dùng nhánh xác minh làm đích PR như trước.
 
 Tạo GitHub App riêng cho pilot, cài đặt trên repository Supervisor và cấp
 **Pull requests: Read-only** cùng quyền metadata mặc định. Có thể tắt webhook.
@@ -70,6 +75,10 @@ repository. Tùy chọn này mặc định tắt.
 Khi head đổi, chạy preflight cho SHA mới. Khi base hoặc task/manifest đổi,
 lấy lại diff và gửi review cho marker mới. Khi workflow STOP, cấu hình
 verifier đổi hoặc token nộp preflight bị thu hồi, lấy PASS mới trước review.
+Đổi nhánh đích để review cũng làm marker cũ hết hiệu lực. Nếu nhánh đích đổi
+trong khi Supervisor đang đọc GitHub, lấy lại review context sau khi cấu hình
+đã được lưu.
+
 Verdict R7 vẫn do workflow Supervisor xử lý theo hợp đồng hiện tại.
 
 ### Nghiệm thu trước khi bật

@@ -1,2 +1,10 @@
+import localFont from 'next/font/local';
 import './globals.css';
-export default function Layout({children}) {return <html lang="en"><body className="bg-slate-100 text-slate-900">{children}</body></html>}
+
+const inter = localFont({src: './fonts/inter-variable.woff2', weight: '100 900', variable: '--font-inter', display: 'swap'});
+
+export const metadata = {title: 'Supervisor Administration'};
+
+export default function Layout({children}) {
+  return <html lang="vi" className={inter.variable}><body>{children}</body></html>;
+}
