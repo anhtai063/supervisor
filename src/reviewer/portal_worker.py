@@ -114,15 +114,15 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     keyring = Keyring.from_env()
-    models = json.loads(os.environ["SUPERVISOR_PORTAL_REVIEWER_PROVIDER_MODELS"])
-    if (not isinstance(models, dict) or not models
+    models = json.loads(os.environ.get("SUPERVISOR_PORTAL_REVIEWER_PROVIDER_MODELS", "{}"))
+    if (not isinstance(models, dict)
             or any(not isinstance(value, str) or not value for value in models.values())):
-        raise ValueError("an approved reviewer provider model map is required")
+        raise ValueError("invalid reviewer provider model map")
     portal = PortalActivation(os.environ["SUPERVISOR_POSTGRES_DSN"], os.environ["SUPERVISOR_SETUP_ROOT"],
                               os.environ.get("SUPERVISOR_TOOL_CACHE"), models, vault_keys=keyring)
     automatic = AutomaticActivation.from_file(portal, keyring, os.environ["SUPERVISOR_PORTAL_ACTIVATION_PROFILES"])
     asyncio.run(run(automatic, local_mcp_url(os.environ["SUPERVISOR_PORTAL_REVIEWER_MCP_URL"]),
-                    os.environ["SUPERVISOR_PORTAL_REVIEWER_CODEX"], models))
+                    os.environ.get("SUPERVISOR_PORTAL_REVIEWER_CODEX", "codex"), models))
 
 
 if __name__ == "__main__":
