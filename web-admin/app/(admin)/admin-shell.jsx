@@ -97,6 +97,7 @@ export default function AdminShell({children}) {
   const sections = [
     ...(admin ? [['accounts', 'Tài khoản']] : []),
     ['projects', 'Dự án'],
+    ...(admin ? [['llm', 'Cấu hình LLM']] : []),
     ['audit', 'Nhật ký hoạt động'],
     ...(session?.username ? [['security', 'Bảo mật']] : []),
   ];

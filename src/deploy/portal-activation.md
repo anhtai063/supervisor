@@ -40,3 +40,21 @@ After an automatic request starts, the portal stores the project's two role
 secrets encrypted under its vault key ring. Keep those keys available when
 restoring the database. Existing project tokens can be administered using the
 established revocation process.
+
+
+## Web Admin Reviewer connection
+
+An Admin can open **Cấu hình LLM** and enter the OpenAI Responses base URL, API key and
+two model IDs. The portal probes both models before saving. The activation smoke review
+uses the cheap model. The Reviewer selects strong for decisions outside the activation probe.
+Until a connection is saved, the activation worker uses its operator-configured Codex provider.
+
+Set the same comma-separated HTTPS or HTTP origins in
+SUPERVISOR_REVIEWER_ALLOWED_ORIGINS for the managed listener and the activation worker.
+The default is https://api.openai.com. Set an explicit origin for an internal provider
+that is reachable from both services. Approve only endpoints authorized to receive
+Reviewer requests for the repositories in that environment.
+
+Keep previous vault keys available during rotation until the Reviewer configuration has
+been saved again. Saving on the same base URL with an empty API key re-encrypts the existing
+key with the current vault key. The worker reads the updated configuration for each review.
