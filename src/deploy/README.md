@@ -345,6 +345,52 @@ switch_runtime "$target"
 
 
 
+## Chạy smoke test MCP v2 và xác nhận hoàn tất task
+
+Dùng `start_preflight` trên nhánh được workflow cho phép khi cần chạy build/test
+cho đúng SHA phát hành. Theo dõi cùng `request_id` bằng `get_preflight_status`.
+Kết quả đạt có `status=finished`, `result.status=pass`, `result.phase=test`,
+`result.exit_code=0` và `result.resolved_commit` trùng SHA yêu cầu.
+
+Để nghiệm thu `report_and_wait`, dùng một workflow kiểm thử trên Staging có
+profile verifier và manifest riêng. Cấu hình và kiểm tra như sau.
+
+1. Chọn commit baseline đã duyệt cho phạm vi kiểm thử, rồi cấu hình
+   `manifest_path` của profile tới manifest đó. Khi bắt đầu smoke test từ
+   một release đã merge, có thể dùng chính release làm baseline của fixture.
+   Verifier yêu cầu lịch sử tuyến tính **sau** baseline của manifest.
+2. Trên nhánh verifier của fixture, commit `TASK_MANIFEST.md` trùng manifest
+   cấu hình. Với mỗi task, commit hoàn tất phải thêm đúng một dòng
+   `- TASK_ID@TASK_REVISION` vào `TASK_COMPLETIONS.md` và giữ nguyên các marker
+   trước đó. Tệp marker mở đầu bằng `# Task Completions`.
+3. Gọi `report_and_wait` với SHA đầy đủ của commit hoàn tất, `workflow_id`,
+   `request_id`, `summary`, `task_id` và `manifest_revision`. Khi tất cả task
+   bắt buộc đã có kết quả test PASS và bằng chứng cùng manifest, profile và
+   lineage, báo cáo có thể trả `done`. Đọc lại bằng `get_report_status` để
+   xác nhận `finalized` và kết quả đã lưu.
+
+Nếu kết quả là `Missing PASS evidence`, báo cáo commit gốc đã thêm marker
+của từng task còn thiếu. Nếu kết quả là `Managed manifest coverage is not
+established`, kiểm tra verifier đã test đúng SHA, baseline có thuộc lịch sử
+commit, đoạn sau baseline có merge commit hay không và manifest trong snapshot
+Git có khớp manifest của profile. Giữ bằng chứng cũ theo đúng revision của nó.
+Đọc lại request cũ trước khi thử lại. Dùng request ID mới khi payload thay đổi.
+
+### Kết quả nghiệm thu Production
+
+PR #20 được squash merge vào `main` tại
+`0c220855ae64a3aa1e1d39cc919f98c9185fb3fa`. Commit này thêm
+`TASK_MANIFEST.md` và `TASK_COMPLETIONS.md` trực tiếp sau baseline
+`9b29d61d59ada4ae840fca87565e8c4130a78fc2`.
+
+Production nạp manifest revision `4` cho workflow `supervisor`. Job MCP v2
+`production-0c22085-manifest-r4-report-v1` dùng task
+`PRODUCTION-MCP-V2-COVERAGE@1`, xác minh đúng SHA sau squash và chạy build/test
+thành công với mã thoát `0`. `report_and_wait` trả `done`,
+`get_report_status` trả `finalized` và gửi lại cùng request ID với cùng
+payload trả đúng kết quả đã lưu. PostgreSQL lưu đúng một bản ghi coverage cho
+task này, gắn với manifest revision `4`, SHA sau squash và profile verifier.
+
 ## Cấu hình nhánh phát hành theo project
 
 Trong Web Admin, mở project và chọn **Nhánh phát hành**. Admin lưu nhánh

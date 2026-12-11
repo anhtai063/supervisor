@@ -171,6 +171,27 @@ def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
                 raise ValueError("preflight requires a managed project agent")
             return json.dumps(await managed_router.get_preflight_status(principal, workflow_id, request_id))
 
+    if getattr(managed_router, "review_submissions", None) is not None:
+        @v2_mcp.tool()
+        async def submit_for_review(workflow_id: UUID, request_id: str, branch: str, commit: str,
+                                    task_id: str, manifest_revision: int, ctx: Context) -> str:
+            """Queue preflight and GitHub PR submission once for a pushed SHA and approved task."""
+            principal = require_role(ctx, "agent")
+            if principal is None:
+                raise ValueError("review submission requires a managed project agent")
+            result = await managed_router.submit_for_review(
+                principal, workflow_id, request_id, branch, commit, task_id, manifest_revision,
+            )
+            return json.dumps(result)
+
+        @v2_mcp.tool()
+        async def get_review_submission_status(workflow_id: UUID, request_id: str, ctx: Context) -> str:
+            """Read preflight, pull request and marker for an existing submission without resubmitting its SHA."""
+            principal = require_role(ctx, "agent")
+            if principal is None:
+                raise ValueError("review submission requires a managed project agent")
+            return json.dumps(await managed_router.get_review_submission_status(principal, workflow_id, request_id))
+
     if getattr(managed_router, "github_reviews", None):
         @v2_mcp.tool()
         async def get_github_review_context(workflow_id: UUID, pull_number: int, request_id: str,

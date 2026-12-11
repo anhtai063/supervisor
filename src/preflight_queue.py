@@ -33,7 +33,7 @@ class PreflightQueue:
     def connect(self):
         return psycopg.connect(self.dsn, connect_timeout=5, options="-c statement_timeout=5000")
 
-    def register(self, key, digest, branch, commit, profile):
+    def register(self, key, digest, branch, commit, profile, *, review_request=None):
         if not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", key[2]):
             raise ValueError("invalid preflight request ID")
         with self.connect() as db:
@@ -42,6 +42,13 @@ class PreflightQueue:
             if existing:
                 if (existing["branch"], existing["commit"]) != (branch, commit):
                     raise ValueError("preflight request ID already used for another input")
+                if review_request is not None:
+                    bound = db.execute("""
+                        SELECT token_digest, review_request FROM preflight_runs
+                        WHERE (project_id, workflow_id, request_id) = (%s, %s, %s)
+                    """, key).fetchone()
+                    if bound is None or bound != (digest, review_request):
+                        raise ValueError("request ID is already bound to another review submission")
                 return existing
             workflow = db.execute("""
                 SELECT stop_active, stop_generation FROM project_workflows
@@ -56,14 +63,48 @@ class PreflightQueue:
                 raise ValueError("project preflight queue is full")
             db.execute("""
                 INSERT INTO preflight_runs
-                    (project_id, workflow_id, request_id, token_digest, branch, commit_sha, profile, stop_generation)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            """, (*key, digest, branch, commit, profile, workflow[1]))
+                    (project_id, workflow_id, request_id, token_digest, branch, commit_sha, profile, stop_generation,
+                     review_request)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """, (*key, digest, branch, commit, profile, workflow[1],
+                  Jsonb(review_request) if review_request is not None else None))
             return self._status(db, key)
 
     def status(self, key):
         with self.connect() as db:
             return self._status(db, key) or {"request_id": key[2], "status": "unknown_request"}
+
+    def submission_status(self, key):
+        with self.connect() as db:
+            row = db.execute("""
+                SELECT state, result, review_result FROM preflight_runs
+                WHERE (project_id, workflow_id, request_id) = (%s, %s, %s)
+                  AND review_request IS NOT NULL
+            """, key).fetchone()
+        if row is None:
+            return {"request_id": key[2], "status": "unknown_request"}
+        state, preflight, review = row
+        if review is None and state == "finished":
+            state = "publishing"
+        return {"request_id": key[2], "status": state, "preflight": preflight, "review": review}
+
+    def pending_submission(self):
+        # Only the elected runtime runs one submission dispatcher.
+        with self.connect() as db:
+            return db.execute("""
+                SELECT project_id, workflow_id, request_id, review_request, result
+                FROM preflight_runs
+                WHERE state = 'finished' AND review_request IS NOT NULL AND review_result IS NULL
+                ORDER BY created_at, project_id, workflow_id, request_id LIMIT 1
+            """).fetchone()
+
+    def finish_submission(self, key, result):
+        with self.connect() as db:
+            db.execute("""
+                UPDATE preflight_runs SET review_result = %s
+                WHERE (project_id, workflow_id, request_id) = (%s, %s, %s)
+                  AND state = 'finished' AND review_request IS NOT NULL AND review_result IS NULL
+            """, (Jsonb(result), *key))
 
     def review_status(self, key):
         with self.connect() as db:

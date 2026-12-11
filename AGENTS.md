@@ -6,6 +6,12 @@ Consult the PO for work outside the approved scope, undecided product behavior, 
 
 The PO approved R2–R6 with the current Supervisor MCP. Continue across approved phases once each phase meets its acceptance criteria. Keep sample-pilot resume work in its own repository and use an isolated candidate runtime for MCP v2 acceptance. See [Decisions](src/DECISIONS.md).
 
+## Supervisor MCP connection
+
+Check that the trusted Codex workspace can list the Supervisor v2 tools before starting the managed workflow. Use the project's agent credential and the approved endpoint for the intended environment. If the workspace cannot connect, record the endpoint or authentication failure in the task status. Use the existing [MCP setup and review submission instructions](src/deploy/github-review.md).
+
+For a workflow that exposes `submit_for_review`, push the task branch and submit the full SHA once. Track the request with `get_review_submission_status` and use the returned PR and review marker. A new SHA or a changed task or release-branch revision needs a new request ID.
+
 ## Incremental delivery and acceptance
 
 Split work into small parts with clear acceptance criteria, so each part can be verified and accepted independently wherever dependencies allow. Record the verification result and move each passing part through its required acceptance steps as soon as it is ready.
