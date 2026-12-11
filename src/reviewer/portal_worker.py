@@ -17,7 +17,9 @@ import psycopg
 from automatic_activation import AutomaticActivation
 from credential_vault import Keyring
 from portal_activation import ActivationError, PortalActivation
-from reviewer.reviewer_worker import process_one_decision
+from reviewer.provider_proxy import reviewer_proxy
+from reviewer.reviewer_worker import process_one_decision, run_codex_inference
+from reviewer_provider import configured_provider, load_row
 
 log = logging.getLogger(__name__)
 WORKER_LOCK = 1733795877
@@ -50,10 +52,10 @@ async def invoke(session, name, arguments):
     return json.loads(result.content[0].text)
 
 
-async def review(automatic, project, binding, url, codex_bin, provider_models, instructions):
+async def review(automatic, project, binding, url, codex_bin, provider_models, instructions, provider=None):
     workflow, model, credentials = binding
     workflow = str(workflow)
-    if model not in provider_models:
+    if provider is None and model not in provider_models:
         raise ValueError("reviewer model is not configured")
     args = {"workflow_id": workflow}
     async with connect(url, credentials["agent"]) as session:
@@ -66,10 +68,20 @@ async def review(automatic, project, binding, url, codex_bin, provider_models, i
         decision = next((row for row in decisions if row["decision_id"] == proof["decision_id"]), None)
         if decision is None:
             raise ActivationError("activation decision is unavailable")
+        inference = None
+        if provider is None:
+            model = provider_models[model]
+        else:
+            model = provider.for_decision(decision)
+
+            async def inference(**kwargs):
+                async with reviewer_proxy(provider, model) as base_url:
+                    return await run_codex_inference(provider_base_url=base_url, **kwargs)
+
         if not await process_one_decision(
             session, decision, repo_path=automatic.portal.root / str(project), codex_bin=codex_bin,
-            model=provider_models[model], schema_path=SUPPORT_FILES / "reviewer_schema.json",
-            instructions_text=instructions, workflow_id=workflow, project_id=str(project),
+            model=model, schema_path=SUPPORT_FILES / "reviewer_schema.json",
+            instructions_text=instructions, workflow_id=workflow, project_id=str(project), inference=inference,
         ):
             raise ActivationError("reviewer could not submit the activation decision")
     return True
@@ -93,7 +105,10 @@ async def run(automatic, url, codex_bin, provider_models):
                         binding = automatic.prepare_review(owner, project)
                     if binding is None:
                         continue
-                    accepted = await review(automatic, project, binding, url, codex_bin, provider_models, instructions)
+                    provider = configured_provider(load_row(owner), automatic.keyring)
+                    accepted = await review(
+                        automatic, project, binding, url, codex_bin, provider_models, instructions, provider,
+                    )
                     failure = "reviewer_check_failed"
                     if not accepted:
                         raise ActivationError("reviewer declined activation")
@@ -115,8 +130,11 @@ def main():
     if (not isinstance(models, dict)
             or any(not isinstance(value, str) or not value for value in models.values())):
         raise ValueError("invalid reviewer provider model map")
+    aliases = tuple(alias.strip() for alias in os.environ.get(
+        "SUPERVISOR_PORTAL_REVIEWER_MODELS", "strong",
+    ).split(",") if alias.strip())
     portal = PortalActivation(os.environ["SUPERVISOR_POSTGRES_DSN"], os.environ["SUPERVISOR_SETUP_ROOT"],
-                              os.environ.get("SUPERVISOR_TOOL_CACHE"), models, vault_keys=keyring)
+                              os.environ.get("SUPERVISOR_TOOL_CACHE"), (*aliases, *models), vault_keys=keyring)
     automatic = AutomaticActivation.from_file(portal, keyring, os.environ["SUPERVISOR_PORTAL_ACTIVATION_PROFILES"])
     asyncio.run(run(automatic, local_mcp_url(os.environ["SUPERVISOR_PORTAL_REVIEWER_MCP_URL"]),
                     os.environ.get("SUPERVISOR_PORTAL_REVIEWER_CODEX", "codex"), models))
