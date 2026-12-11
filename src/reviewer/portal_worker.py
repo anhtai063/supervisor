@@ -17,7 +17,7 @@ import psycopg
 from automatic_activation import AutomaticActivation
 from credential_vault import Keyring
 from portal_activation import ActivationError, PortalActivation
-from reviewer.reviewer_worker import _run_cmd, process_one_decision, sanitized_codex_env
+from reviewer.reviewer_worker import process_one_decision
 
 log = logging.getLogger(__name__)
 WORKER_LOCK = 1733795877
@@ -55,9 +55,6 @@ async def review(automatic, project, binding, url, codex_bin, provider_models, i
     workflow = str(workflow)
     if model not in provider_models:
         raise ValueError("reviewer model is not configured")
-    status, _, _ = await _run_cmd(codex_bin, "login", "status", env=sanitized_codex_env(), timeout=10)
-    if status:
-        raise ValueError("reviewer provider authentication is unavailable")
     args = {"workflow_id": workflow}
     async with connect(url, credentials["agent"]) as session:
         proof = await invoke(session, "prove_project_activation", args)

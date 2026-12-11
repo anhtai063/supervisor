@@ -27,10 +27,10 @@ Git, Discovery and Environment have passed.
 Run one `python -m reviewer.portal_worker` process per portal database as a
 service from `src/`. Configure the same portal database, setup root, vault key
 ring and profiles file as the listener. Give the service the loopback MCP v2
-URL in `SUPERVISOR_PORTAL_REVIEWER_MCP_URL`, an authenticated Codex CLI in
+URL in `SUPERVISOR_PORTAL_REVIEWER_MCP_URL`, the Codex CLI path in
 `SUPERVISOR_PORTAL_REVIEWER_CODEX`, and an approved mapping of portal model
 names to provider model IDs in
-`SUPERVISOR_PORTAL_REVIEWER_PROVIDER_MODELS`. Provision provider credentials
+`SUPERVISOR_PORTAL_REVIEWER_PROVIDER_MODELS`. Configure the CLI to use the approved provider (for example, 9router) and provision its credentials
 for the service at deployment. Keep credentials out of the profiles file.
 The service verifies the MCP advisory using the project and workflow binding.
 A missing provider configuration leaves the project unactivated and Web Admin
