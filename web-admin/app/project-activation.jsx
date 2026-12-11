@@ -4,6 +4,17 @@ import {useCallback, useEffect, useState} from 'react';
 
 const input = 'admin-input block';
 
+function ReviewLimit({budget}) {
+  return <label>Daily review limit (leave blank for unlimited)
+    <input key={budget} className={input} type="number" name="budget" min="1" max="100" defaultValue={budget ?? ''} />
+  </label>;
+}
+
+function readReviewLimit(form) {
+  const value = form.get('budget');
+  return value === '' ? null : Number(value);
+}
+
 function Credential({role, credentials, selected}) {
   return <label>{role === 'agent' ? 'Agent credential' : 'Reviewer credential'}
     <select className={input} name="credential_id" required defaultValue={selected || ''}>
@@ -69,15 +80,15 @@ export default function ProjectActivation({base, steps, jobs, call, refresh, bus
     {config && !config.activated && steps[5]?.state === 'passed' && <form className="admin-form" onSubmit={event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
-      run({action: 'reviewer', ...Object.fromEntries(form), budget: Number(form.get('budget'))});
+      run({action: 'reviewer', credential_id: form.get('credential_id'), model: form.get('model'),
+        budget: readReviewLimit(form)});
     }}>
       <h4>Workflow reviewer</h4>
       <Credential role="reviewer" credentials={credentials} selected={config.reviewer?.credential_id} />
       <label>Reviewer model<select className={input} name="model" defaultValue={config.reviewer?.model}>
         {config.models.map(model => <option key={model} value={model}>{model}</option>)}
       </select></label>
-      <label>Daily review budget<input className={input} type="number" name="budget" min="1" max="100" required
-        defaultValue={config.reviewer?.budget || 4} /></label>
+      <ReviewLimit budget={config.reviewer ? config.reviewer.budget : 4} />
       <button className="admin-button" disabled={disabled}>Save reviewer</button>
     </form>}
     {config?.reviewer_binding && <label className="block">Reviewer Worker binding
@@ -90,6 +101,17 @@ export default function ProjectActivation({base, steps, jobs, call, refresh, bus
       <button className="admin-button" disabled={disabled || !['continue', 'technical_review'].includes(config.proof?.action)}
         onClick={() => run({action: 'activate'})}>Activate project</button>
     </>}
-    {config?.activated && <p>Project activated</p>}
+    {config?.activated && <>
+      <p>Project activated</p>
+      <form className="admin-form" onSubmit={event => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        run({action: 'reviewer', credential_id: config.reviewer.credential_id, model: config.reviewer.model,
+          budget: readReviewLimit(form)});
+      }}>
+        <ReviewLimit budget={config.reviewer.budget} />
+        <button className="admin-button" disabled={disabled}>Save review limit</button>
+      </form>
+    </>}
   </section>;
 }
