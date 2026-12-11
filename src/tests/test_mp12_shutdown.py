@@ -209,7 +209,8 @@ def start_process(tmp_path, flow, profiles, label):
 def lock_pid():
     with psycopg.connect(DSN, autocommit=True) as db:
         row = db.execute("SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted "
-                         "AND objid = %s AND classid = 0", (LOCK_KEY,)).fetchone()
+                         "AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) "
+                         "AND objid = %s AND classid = 0 AND objsubid = 1", (LOCK_KEY,)).fetchone()
     return row[0] if row else None
 
 
