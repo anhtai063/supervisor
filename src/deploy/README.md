@@ -376,6 +376,21 @@ commit, đoạn sau baseline có merge commit hay không và manifest trong snap
 Git có khớp manifest của profile. Giữ bằng chứng cũ theo đúng revision của nó.
 Đọc lại request cũ trước khi thử lại. Dùng request ID mới khi payload thay đổi.
 
+### Kết quả nghiệm thu Production
+
+PR #20 được squash merge vào `main` tại
+`0c220855ae64a3aa1e1d39cc919f98c9185fb3fa`. Commit này thêm
+`TASK_MANIFEST.md` và `TASK_COMPLETIONS.md` trực tiếp sau baseline
+`9b29d61d59ada4ae840fca87565e8c4130a78fc2`.
+
+Production nạp manifest revision `4` cho workflow `supervisor`. Job MCP v2
+`production-0c22085-manifest-r4-report-v1` dùng task
+`PRODUCTION-MCP-V2-COVERAGE@1`, xác minh đúng SHA sau squash và chạy build/test
+thành công với mã thoát `0`. `report_and_wait` trả `done`,
+`get_report_status` trả `finalized` và gửi lại cùng request ID với cùng
+payload trả đúng kết quả đã lưu. PostgreSQL lưu đúng một bản ghi coverage cho
+task này, gắn với manifest revision `4`, SHA sau squash và profile verifier.
+
 ## Cấu hình nhánh phát hành theo project
 
 Trong Web Admin, mở project và chọn **Nhánh phát hành**. Admin lưu nhánh
