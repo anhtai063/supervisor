@@ -1,1 +1,1 @@
-print("Staging review submission fixture PASS")
+raise SystemExit(31)
