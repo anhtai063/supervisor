@@ -306,3 +306,62 @@ def test_review_lookup_rejects_portal_branch_aba(schema_dsn):
     with pytest.raises(ValueError, match="review branch changed during GitHub review lookup"):
         asyncio.run(router.get_github_review_context(reviewer, workflow, 1, "proof", "TASK-1", 1))
     assert registry.get_review_branch(project) == ReviewBranch(configured["review_branch"], 3)
+
+
+def test_reviewer_provider_saves_both_models_and_keeps_key_write_only(schema_dsn, monkeypatch):
+    from starlette.testclient import TestClient
+    import psycopg
+
+    from credential_vault import Keyring
+    from management import build_management
+    from project_registry import ProjectRegistry
+    from reviewer_provider import ProviderError, configured_provider, load_row
+
+    ProjectRegistry(schema_dsn).migrate()
+    keys = Keyring({"test": b"a" * 32}, "test")
+    tested = []
+
+    def probe(provider, model):
+        tested.append((provider.base_url, model, provider.headers))
+        if model == "unavailable":
+            raise ProviderError("Unavailable")
+
+    monkeypatch.setattr("reviewer_provider.connection_test", probe)
+    monkeypatch.setenv("SUPERVISOR_REVIEWER_ALLOWED_ORIGINS", "https://api.example.test,https://other.example.test")
+    admin = TestClient(build_management(schema_dsn, ADMIN, ORIGIN, vault_keys=keys), base_url=ORIGIN,
+                       headers={"Origin": ORIGIN})
+    endpoint = "/api/admin/reviewer-provider"
+    assert admin.get(endpoint).status_code == 401
+    assert admin.post("/api/admin/login", json={"secret": ADMIN}).status_code == 200
+    viewer = _login(schema_dsn, VIEWER, "203.0.113.2")
+    data = {"base_url": "https://api.example.test/v1", "strong_model": "large",
+            "cheap_model": "small", "api_key": "test-provider-key"}
+    assert viewer.get(endpoint).status_code == 403
+    assert viewer.post(endpoint, json=data).status_code == 403
+    assert admin.post(endpoint, json=data, headers={"Origin": "https://untrusted.test"}).status_code == 403
+    failed = admin.post(endpoint, json={**data, "cheap_model": "unavailable"})
+    assert failed.status_code == 400 and "cheap" in failed.json()["error"]
+    assert admin.get(endpoint).json()["strong_model"] == ""
+    tested.clear()
+
+    saved = admin.post(endpoint, json=data)
+    assert saved.status_code == 200
+    assert saved.json() == admin.get(endpoint).json() == {
+        "base_url": data["base_url"], "strong_model": "large", "cheap_model": "small",
+        "has_api_key": True, "enabled": True,
+    }
+    expected_headers = {"Authorization": "Bearer test-provider-key"}
+    assert tested == [(data["base_url"], model, expected_headers) for model in ("large", "small")]
+    with psycopg.connect(schema_dsn) as db:
+        row = load_row(db)
+        assert data["api_key"].encode() not in bytes(row[4])
+        provider = configured_provider(row, keys)
+        assert provider.for_decision({"context": {"activation_probe": True}}) == "small"
+        assert provider.for_decision({"context": {"activation_probe": "true"}}) == "large"
+        assert provider.for_decision({"context": {"hard_rule": "next_task"}}) == "large"
+    assert admin.post(endpoint, json={**data, "api_key": "", "cheap_model": "small-v2"}).status_code == 200
+    assert tested[-1] == (data["base_url"], "small-v2", expected_headers)
+    assert admin.post(endpoint, json={**data, "base_url": "https://untrusted.test/v1"}).status_code == 400
+    assert admin.post(endpoint, json={**data, "base_url": "https://other.example.test/v1", "api_key": ""}).status_code == 200
+    assert tested[-1] == ("https://other.example.test/v1", "small", {})
+    assert admin.get(endpoint).json()["has_api_key"] is False

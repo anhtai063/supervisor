@@ -5,6 +5,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
+import pytest
+
 from reviewer import reviewer_worker as worker
 from tests.gitrepo import Sandbox
 
@@ -47,3 +49,44 @@ def test_worker_reviews_two_bound_git_snapshots(tmp_path, monkeypatch):
     asyncio.run(exercise())
     assert {item["decision_id"] for item in submitted} == {"one", "two"}
     assert len({item["workflow_id"] for item in submitted}) == 2
+
+
+@pytest.mark.asyncio
+async def test_provider_proxy_forwards_only_approved_model_without_exposing_key(monkeypatch):
+    import httpx
+    from credential_vault import Secret
+    from reviewer import provider_proxy
+    from reviewer_provider import Provider
+
+    provider = Provider("https://provider.example.test/v1", "large", "small", Secret("provider-test-key"))
+    calls = []
+
+    def upstream(request):
+        calls.append(request)
+        return httpx.Response(200, headers={"Content-Type": "text/event-stream"},
+                              content=b"event: response.completed\n\ndata: {}\n\n")
+
+    make_client = httpx.AsyncClient
+    root = None
+    async with make_client() as caller:
+        with monkeypatch.context() as patch:
+            patch.setattr(provider_proxy.httpx, "AsyncClient", lambda **kwargs: make_client(
+                transport=httpx.MockTransport(upstream), **kwargs,
+            ))
+            async with provider_proxy.reviewer_proxy(provider, provider.cheap_model) as root:
+                assert (await caller.post(root + "/chat/completions", json={"model": "small"})).status_code == 404
+                assert (await caller.post(root + "/responses", json={"model": "large"})).status_code == 400
+                assert calls == []
+                result = await caller.post(root + "/responses", json={"model": "small", "store": True},
+                                           headers={"Authorization": "Bearer caller-key"})
+                assert result.status_code == 200
+                assert result.headers["content-type"].startswith("text/event-stream")
+                assert b"response.completed" in result.content
+                assert "provider-test-key" not in result.text
+                request, = calls
+                assert str(request.url) == "https://provider.example.test/v1/responses"
+                assert request.headers["Authorization"] == "Bearer provider-test-key"
+                assert json.loads(request.content) == {"model": "small", "store": False}
+        assert root is not None
+        with pytest.raises(httpx.ConnectError):
+            await caller.post(root + "/responses", json={"model": "small"})

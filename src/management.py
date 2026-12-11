@@ -7,6 +7,7 @@ from uuid import uuid4, UUID
 import os
 import accounts
 import credential_vault as vault
+import reviewer_provider
 from git_branch import valid_branch
 from environment_catalog import Catalog, EnvironmentError, inventory
 from setup_state import initialize, snapshot, invalidate
@@ -77,7 +78,7 @@ def login_role(supplied, admin, viewer):
     return None
 
 
-ADMIN_ONLY = ('credentials', 'git-credentials', 'accounts', 'manage', 'activation')
+ADMIN_ONLY = ('credentials', 'git-credentials', 'accounts', 'manage', 'activation', 'reviewer-provider')
 
 
 def role_allows(role, method, path):
@@ -262,6 +263,22 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                 return JSONResponse({'role': role, **({'username': username} if username else {})})
             if path in ('accounts', 'manage', 'password'):
                 return account_endpoint(db, request, data, path, role, account)
+            if path == 'reviewer-provider':
+                if request.method == 'GET':
+                    return JSONResponse({
+                        **reviewer_provider.settings(reviewer_provider.load_row(db)),
+                        'enabled': vault_keys is not None,
+                    })
+                if vault_keys is None:
+                    return error('Kho lưu trữ API key chưa được cấu hình.', 503)
+                try:
+                    saved = reviewer_provider.test_and_save(db, vault_keys, data)
+                except vault.VaultError:
+                    return error('Không thể truy cập khóa trong kho lưu trữ.', 503)
+                except reviewer_provider.ProviderError as failure:
+                    return error(str(failure), 400)
+                audit(db, 'reviewer_provider_saved', role, account)
+                return JSONResponse({**saved, 'enabled': True})
             if path == 'environment-catalog':
                 return JSONResponse({**catalog.describe(), 'inventory': inventory(catalog), 'enabled': environment_enabled})
             if path in ('workflows', 'setup', 'stop', 'credentials', 'git-credentials', 'jobs', 'cancel', 'invalidate',
@@ -495,6 +512,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         Route('/api/admin/accounts', api, methods=['GET', 'POST']),
         Route('/api/admin/accounts/{account_id}/manage', api, methods=['POST']),
         Route('/api/admin/password', api, methods=['POST']),
+        Route('/api/admin/reviewer-provider', api, methods=['GET', 'POST']),
         Route('/api/admin/projects', api, methods=['GET', 'POST']),
         Route('/api/admin/projects/{project_id}/credentials', api, methods=['GET', 'POST']),
         Route('/api/admin/projects/{project_id}/git-credentials', api, methods=['GET', 'POST']),
