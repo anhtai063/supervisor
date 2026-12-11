@@ -342,3 +342,15 @@ xác nhận lưu, đọc lại sau restart và kiểm tra cách ly hai project t
 chuyển bản phát hành sang Production. Migration chỉ thêm bảng. Nếu quay về
 bản ứng dụng trước, giữ bảng 020 và cấu hình đã lưu để bản mới đọc lại khi
 chạy tiếp.
+
+## Vận hành Management Portal
+
+- Để tạo tài khoản quản trị đầu tiên trên host có cấu hình `SUPERVISOR_POSTGRES_DSN`, chạy `python tools/create_first_admin.py USERNAME` và nhập mật khẩu khi được nhắc. Chế độ `--password-stdin` đọc một dòng từ stdin. Lệnh chỉ hoạt động khi cơ sở dữ liệu chưa có tài khoản. Sau khi xác minh đăng nhập bằng tài khoản cá nhân, đặt `SUPERVISOR_MANAGEMENT_SECRET_LOGIN=off` nếu muốn tắt đăng nhập bằng shared secret.
+- Cấu hình `SUPERVISOR_VAULT_KEYS` theo [cấu hình mẫu](../.env.example) để dùng kho thông tin xác thực Git. Web Admin quản lý token theo repository đã đăng ký. Khi luân chuyển khóa, giữ khóa cũ trong danh sách đến khi mã hóa lại xong dữ liệu hiện có.
+- [Setup worker](supervisor-setup-worker.service) chạy dưới systemd và không mở cổng riêng. Khi nhận SIGTERM, worker hoàn tất job đang chạy trước khi dừng. Giữ thời gian dừng của systemd phù hợp với giới hạn Git trong [cấu hình mẫu](../.env.example).
+
+## Phục hồi managed runtime
+
+Runtime ghi `managed_runtime_ownership_lost` khi mất PostgreSQL advisory lock. Các công việc đang chạy bị hủy và MCP cùng Web Admin sẽ đóng listener. Sau khi service chạy lại, tra cứu báo cáo bằng request ID và commit gốc. Chỉ tạo request ID mới để thử lại sau khi xác nhận yêu cầu cũ đã kết thúc ở trạng thái `interrupted`.
+
+Xem [quyết định MP-12](../DECISIONS.md#mp-12--po-decisions-d1-and-d2-2026-12-08) về giới hạn số vòng, lỗi lặp và cơ chế dừng.
