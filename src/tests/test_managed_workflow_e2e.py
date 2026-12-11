@@ -13,6 +13,7 @@ from config import Config
 from isolated_executor import network_isolation_available, scoping_available
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git
+from tests.test_management_api import schema_dsn
 from tests.test_ping import mcp_session
 
 
@@ -271,3 +272,131 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
             assert used == 1
             assert (facts["resolved_commit"], facts["verifier_status"]) == (payload["commit"], "pass")
             assert decision["action"] == "technical_review"
+
+
+
+async def test_web_admin_strong_model_reviews_verified_managed_report(schema_dsn, tmp_path, monkeypatch):
+    import base64
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    import psycopg
+    from starlette.testclient import TestClient
+
+    from credential_vault import Keyring
+    from managed_runtime import build_managed_router
+    from management import build_management
+    from project_registry import ProjectRegistration, ProjectRegistry
+
+    key = "test:" + base64.b64encode(b"k" * 32).decode()
+    received = []
+
+    class Responses(BaseHTTPRequestHandler):
+        def do_POST(self):
+            assert self.path == "/v1/responses"
+            assert self.headers["Authorization"] == "Bearer fixture-provider-key"
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert payload["store"] is False
+            received.append(payload)
+            action = {"ok": True} if "text" in payload else {"action": "technical_review", "reason": "checked"}
+            body = {"status": "completed", "output": [{"type": "message", "content": [
+                {"type": "output_text", "text": json.dumps(action)},
+            ]}]}
+            data = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    src = Path(__file__).resolve().parents[1]
+    sandbox = Sandbox(tmp_path / "strong")
+    sha = sandbox.commit({"identity": "managed-review-snapshot"})
+    project, workflow = uuid4(), uuid4()
+    registry = ProjectRegistry(schema_dsn)
+    registry.migrate()
+    registry.register(ProjectRegistration(project, "strong-review-fixture", "Strong", "", sandbox.origin, "main"),
+                      workflow)
+    token_name = "SUPERVISOR_REVIEWER_TOKEN_STRONG"
+    credentials = {token_name: registry.issue_reviewer_token(project)}
+    agent = registry.issue_agent_token(project)
+    profiles = tmp_path / "profiles.json"
+    profiles.write_text(json.dumps([{
+        "project_id": str(project), "workflow_id": str(workflow), "repo_path": sandbox.repo,
+        "build_cmd": command(sys.executable, "build.py"), "test_cmd": command(sys.executable, "check.py"),
+        "budget_limit": 1, "review_timeout": 30,
+    }]), encoding="utf-8")
+    bindings = tmp_path / "bindings.json"
+    bindings.write_text(json.dumps([{
+        "project_id": str(project), "workflow_id": str(workflow), "repo_path": sandbox.repo,
+        "schema": str(src / "reviewer" / "reviewer_schema.json"),
+        "instructions": str(src / "reviewer" / "REVIEWER_INSTRUCTIONS.md"), "token_env": token_name,
+    }]), encoding="utf-8")
+    entry = tmp_path / "strong_worker.py"
+    entry.write_text(
+        """import httpx, json
+from reviewer import reviewer_worker as worker
+async def inference(*, model, snapshot_dir, provider_base_url, **kwargs):
+    assert model == "saved-strong"
+    assert (snapshot_dir / "identity").read_text() == "managed-review-snapshot"
+    async with httpx.AsyncClient(trust_env=False) as client:
+        response = await client.post(provider_base_url + "/responses", json={"model": model})
+        response.raise_for_status()
+        return json.loads(response.json()["output"][0]["content"][0]["text"])
+worker.run_codex_inference = inference
+raise SystemExit(worker.main())
+""", encoding="utf-8",
+    )
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Responses) as provider:
+        thread = Thread(target=provider.serve_forever, daemon=True)
+        thread.start()
+        provider_origin = f"http://127.0.0.1:{provider.server_port}"
+        monkeypatch.setenv("SUPERVISOR_REVIEWER_ALLOWED_ORIGINS", provider_origin)
+        env = {**os.environ, **credentials, "PYTHONPATH": str(src),
+               "SUPERVISOR_POSTGRES_DSN": schema_dsn, "SUPERVISOR_VAULT_KEYS": key}
+        admin_secret = "fake-admin-token-for-strong-review-fixture"
+        web_origin = "https://admin.example.test"
+        try:
+            with TestClient(build_management(schema_dsn, admin_secret, web_origin, vault_keys=Keyring.from_env(key)),
+                            base_url=web_origin, headers={"Origin": web_origin}) as admin:
+                assert admin.post("/api/admin/login", json={"secret": admin_secret}).status_code == 200
+                saved = admin.post("/api/admin/reviewer-provider", json={
+                    "base_url": provider_origin + "/v1", "api_key": "fixture-provider-key",
+                    "strong_model": "saved-strong", "cheap_model": "saved-cheap",
+                })
+                assert saved.status_code == 200, saved.text
+
+            router = build_managed_router(schema_dsn, str(profiles))
+            config = Config(token="isolated-legacy", host="127.0.0.1", port=0, data_dir=str(tmp_path / "legacy"))
+            with start_server(config, managed_router=router) as (base, _):
+                worker = await asyncio.create_subprocess_exec(
+                    sys.executable, str(entry), "--mcp-url", base + "/v2/mcp", "--bindings", str(bindings),
+                    "--web-admin-provider", "--poll-interval", "0.1", env=env,
+                )
+                try:
+                    async with asyncio.timeout(40), mcp_session(base + "/v2", token=agent) as client:
+                        result = await client.call_tool("report_and_wait", {
+                            "workflow_id": str(workflow), "request_id": "strong-review", "commit": sha,
+                            "summary": "Review the managed candidate",
+                        })
+                        assert not result.isError, result.content
+                        report = json.loads(result.content[0].text)
+                        assert report["verdict"] == "continue"
+                        assert "Review the architecture" in report["next_instruction"]
+                finally:
+                    if worker.returncode is None:
+                        worker.terminate()
+                    await worker.wait()
+            assert [item["model"] for item in received] == ["saved-strong", "saved-cheap", "saved-strong"]
+        finally:
+            provider.shutdown()
+            thread.join(timeout=5)
+    with psycopg.connect(schema_dsn) as db:
+        verification, review, state = db.execute(
+            "SELECT verification, review_submission, state FROM managed_report_requests "
+            "WHERE project_id=%s AND workflow_id=%s AND request_id='strong-review'", (project, workflow),
+        ).fetchone()
+        assert state == "finalized"
+        assert verification["resolved_commit"] == sha
+        assert review["action"] == "technical_review"

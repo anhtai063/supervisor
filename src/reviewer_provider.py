@@ -77,6 +77,44 @@ def configured_provider(row, vault):
     return Provider(validate_url(row[0]), row[1], row[2], load_key(row, vault))
 
 
+def _completed_response(content, content_type):
+    if content_type.partition(";")[0].strip().lower() != "text/event-stream":
+        return json.loads(content)
+
+    stream = content.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    *frames, unfinished = stream.split("\n\n")
+    invalid_stream = "Luồng OpenAI Responses không kết thúc hợp lệ."
+    if unfinished.strip():
+        raise ProviderError(invalid_stream)
+
+    completed = None
+    for frame in frames:
+        data = []
+        event_name = ""
+        for line in frame.split("\n"):
+            field, _, value = line.partition(":")
+            value = value.removeprefix(" ")
+            if field == "event":
+                event_name = value
+            elif field == "data":
+                data.append(value)
+        if not data:
+            continue
+        payload = "\n".join(data)
+        if payload == "[DONE]" and completed is not None:
+            continue
+        event = json.loads(payload)
+        kind = event["type"]
+        if (completed is not None or event_name not in ("", "message", kind)
+                or kind in ("error", "response.failed", "response.incomplete")):
+            raise ProviderError(invalid_stream)
+        if kind == "response.completed":
+            completed = event["response"]
+    if completed is None:
+        raise ProviderError(invalid_stream)
+    return completed
+
+
 def connection_test(provider, model):
     schema = {"type": "object", "additionalProperties": False, "required": ["ok"],
               "properties": {"ok": {"type": "boolean"}}}
@@ -95,10 +133,12 @@ def connection_test(provider, model):
                     if len(content) + len(chunk) > 64 * 1024:
                         raise ProviderError("Phản hồi thử kết nối vượt giới hạn.")
                     content.extend(chunk)
-        body = json.loads(content)
+        body = _completed_response(content, response.headers.get("content-type", ""))
         values = [item["text"] for output in body["output"] if output["type"] == "message"
                   for item in output["content"] if item["type"] == "output_text"]
-        if body["status"] != "completed" or json.loads("".join(values)) != {"ok": True}:
+        result = json.loads("".join(values))
+        if (body["status"] != "completed" or not isinstance(result, dict)
+                or result.keys() != {"ok"} or result["ok"] is not True):
             raise ProviderError("Model không trả kết quả OpenAI Responses đúng định dạng.")
     except (httpx.HTTPError, KeyError, TypeError, UnicodeError, json.JSONDecodeError, RecursionError):
         raise ProviderError("Không thử được OpenAI Responses. Kiểm tra URL và model.") from None

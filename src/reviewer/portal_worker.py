@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from functools import partial
 import json
 import logging
 import os
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import httpx
 from mcp import ClientSession
@@ -17,22 +17,12 @@ import psycopg
 from automatic_activation import AutomaticActivation
 from credential_vault import Keyring
 from portal_activation import ActivationError, PortalActivation
-from reviewer.provider_proxy import reviewer_proxy
-from reviewer.reviewer_worker import process_one_decision, run_codex_inference
+from reviewer.reviewer_worker import local_mcp_url, process_one_decision, run_provider_inference
 from reviewer_provider import configured_provider, load_row
 
 log = logging.getLogger(__name__)
 WORKER_LOCK = 1733795877
 SUPPORT_FILES = Path(__file__).resolve().parent
-
-
-def local_mcp_url(url):
-    pieces = urlsplit(url)
-    if (pieces.scheme != "http" or pieces.hostname not in ("127.0.0.1", "::1")
-            or pieces.username is not None or pieces.password is not None or not pieces.port
-            or pieces.path != "/v2/mcp" or pieces.query or pieces.fragment):
-        raise ValueError("automatic activation requires the local MCP v2 listener")
-    return url
 
 
 @asynccontextmanager
@@ -73,10 +63,7 @@ async def review(automatic, project, binding, url, codex_bin, provider_models, i
             model = provider_models[model]
         else:
             model = provider.for_decision(decision)
-
-            async def inference(**kwargs):
-                async with reviewer_proxy(provider, model) as base_url:
-                    return await run_codex_inference(provider_base_url=base_url, **kwargs)
+            inference = partial(run_provider_inference, provider)
 
         if not await process_one_decision(
             session, decision, repo_path=automatic.portal.root / str(project), codex_bin=codex_bin,
