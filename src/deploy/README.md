@@ -345,6 +345,37 @@ switch_runtime "$target"
 
 
 
+## Chạy smoke test MCP v2 và xác nhận hoàn tất task
+
+Dùng `start_preflight` trên nhánh được workflow cho phép khi cần chạy build/test
+cho đúng SHA phát hành. Theo dõi cùng `request_id` bằng `get_preflight_status`.
+Kết quả đạt có `status=finished`, `result.status=pass`, `result.phase=test`,
+`result.exit_code=0` và `result.resolved_commit` trùng SHA yêu cầu.
+
+Để nghiệm thu `report_and_wait`, dùng một workflow kiểm thử trên Staging có
+profile verifier và manifest riêng. Cấu hình và kiểm tra như sau.
+
+1. Chọn commit baseline đã duyệt cho phạm vi kiểm thử, rồi cấu hình
+   `manifest_path` của profile tới manifest đó. Khi bắt đầu smoke test từ
+   một release đã merge, có thể dùng chính release làm baseline của fixture.
+   Verifier yêu cầu lịch sử tuyến tính **sau** baseline của manifest.
+2. Trên nhánh verifier của fixture, commit `TASK_MANIFEST.md` trùng manifest
+   cấu hình. Với mỗi task, commit hoàn tất phải thêm đúng một dòng
+   `- TASK_ID@TASK_REVISION` vào `TASK_COMPLETIONS.md` và giữ nguyên các marker
+   trước đó. Tệp marker mở đầu bằng `# Task Completions`.
+3. Gọi `report_and_wait` với SHA đầy đủ của commit hoàn tất, `workflow_id`,
+   `request_id`, `summary`, `task_id` và `manifest_revision`. Khi tất cả task
+   bắt buộc đã có kết quả test PASS và bằng chứng cùng manifest, profile và
+   lineage, báo cáo có thể trả `done`. Đọc lại bằng `get_report_status` để
+   xác nhận `finalized` và kết quả đã lưu.
+
+Nếu kết quả là `Missing PASS evidence`, báo cáo commit gốc đã thêm marker
+của từng task còn thiếu. Nếu kết quả là `Managed manifest coverage is not
+established`, kiểm tra verifier đã test đúng SHA, baseline có thuộc lịch sử
+commit, đoạn sau baseline có merge commit hay không và manifest trong snapshot
+Git có khớp manifest của profile. Giữ bằng chứng cũ theo đúng revision của nó.
+Đọc lại request cũ trước khi thử lại. Dùng request ID mới khi payload thay đổi.
+
 ## Cấu hình nhánh phát hành theo project
 
 Trong Web Admin, mở project và chọn **Nhánh phát hành**. Admin lưu nhánh
