@@ -1,7 +1,7 @@
 'use client';
 
-import {PasswordForm} from '../../accounts';
-import {useAdmin} from '../admin-shell';
+import {PasswordForm} from '../../_modules/accounts/accounts';
+import {useAdmin} from '../../_modules/session/admin-context';
 
 export default function SecurityPage() {
   const {call, run, pending, clearSession} = useAdmin();

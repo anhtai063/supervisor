@@ -1,7 +1,7 @@
 'use client';
 
 import {useState} from 'react';
-import {Badge, PageHeader} from './admin-ui';
+import {Badge, PageHeader} from '../shared/admin-ui';
 
 const PAGE_SIZE = 10;
 const filters = {

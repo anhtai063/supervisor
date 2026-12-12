@@ -1,5 +1,6 @@
 'use client';
 import {useEffect, useState} from 'react';
+import {formValues} from '../shared/form-values';
 
 const field = 'admin-input';
 const primary = 'admin-button primary';
@@ -31,7 +32,7 @@ export default function GitCredentials({call, run, project}) {
           onSubmit={e => {
             e.preventDefault();
             const f = e.currentTarget;
-            const data = Object.fromEntries(new FormData(f));
+            const data = formValues(f);
             f.reset();
             act({action: 'store', username: data.username, token: data.token});
           }}
@@ -66,7 +67,7 @@ export default function GitCredentials({call, run, project}) {
               onSubmit={e => {
                 e.preventDefault();
                 const f = e.currentTarget;
-                const data = Object.fromEntries(new FormData(f));
+                const data = formValues(f);
                 f.reset();
                 act({action: 'rotate', id: c.id, token: data.token, ...(data.username ? {username: data.username} : {})});
               }}

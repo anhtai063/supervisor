@@ -1,7 +1,7 @@
 'use client';
 
-import {AccountsPanel} from '../../accounts';
-import {useAdmin} from '../admin-shell';
+import {AccountsPanel} from '../../_modules/accounts/accounts';
+import {useAdmin} from '../../_modules/session/admin-context';
 
 export default function AccountsPage() {
   const {session, call, run, pending, message, clearMessage} = useAdmin();

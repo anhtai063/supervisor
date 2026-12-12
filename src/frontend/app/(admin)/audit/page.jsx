@@ -1,8 +1,8 @@
 'use client';
 
 import {useEffect, useState} from 'react';
-import AuditLog from '../../audit-log';
-import {useAdmin} from '../admin-shell';
+import AuditLog from '../../_modules/audit/audit-log';
+import {useAdmin} from '../../_modules/session/admin-context';
 
 export default function AuditPage() {
   const [events, setEvents] = useState([]);

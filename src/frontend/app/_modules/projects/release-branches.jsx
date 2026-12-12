@@ -1,7 +1,8 @@
 'use client';
 
 import {useEffect, useState} from 'react';
-import {Feedback} from './admin-ui';
+import {Feedback} from '../shared/admin-ui';
+import {formValues} from '../shared/form-values';
 
 export default function ReleaseBranches({project, admin, call}) {
   const path = 'projects/' + project.id + '/release-branches';
@@ -21,7 +22,7 @@ export default function ReleaseBranches({project, admin, call}) {
 
   async function save(event) {
     event.preventDefault();
-    const data = Object.fromEntries(new FormData(event.currentTarget));
+    const data = formValues(event.currentTarget);
     setSaving(true);
     setStatus(null);
     try {

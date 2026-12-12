@@ -1,7 +1,8 @@
 'use client';
 
 import {useEffect, useId, useState} from 'react';
-import {AdminDialog, Badge, PageHeader} from './admin-ui';
+import {AdminDialog, Badge, PageHeader} from '../shared/admin-ui';
+import {formValues} from '../shared/form-values';
 
 const MIN_PASSWORD = 12;
 
@@ -11,7 +12,7 @@ export function SignInForm({onSecret, onAccount, busy, signingIn}) {
   return <form className="admin-form" onSubmit={event => {
     event.preventDefault();
     const form = event.currentTarget;
-    const data = Object.fromEntries(new FormData(form));
+    const data = formValues(form);
     form.reset();
     if (useSecret) onSecret(data.secret);
     else onAccount(data.username, data.password);
@@ -62,7 +63,7 @@ export function PasswordForm({call, run, onChanged, busy}) {
     <form className="admin-form admin-card admin-padded admin-security" onSubmit={event => {
       event.preventDefault();
       const form = event.currentTarget;
-      const data = Object.fromEntries(new FormData(form));
+      const data = formValues(form);
       run(async () => {
         if (data.new !== data.confirm) throw Error('Hai mật khẩu mới chưa khớp.');
         await call('password', {current: data.current, new: data.new});
@@ -175,7 +176,7 @@ export function AccountsPanel({call, run, username, pending, message, clearMessa
     {dialog?.type === 'create' && <AdminDialog title={createTitle} busy={dialogBusy} message={dialogMessage} onClose={closeDialog}>
       <form className="admin-form" onSubmit={event => {
         event.preventDefault();
-        const data = Object.fromEntries(new FormData(event.currentTarget));
+        const data = formValues(event.currentTarget);
         run(async () => {
           await call('accounts', {username: data.username, password: data.password, role: bootstrap ? 'admin' : data.role});
           setDialog(null);

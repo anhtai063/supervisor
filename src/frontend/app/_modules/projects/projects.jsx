@@ -1,10 +1,11 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
-import {useAdmin} from './(admin)/admin-shell';
-import {AdminDialog, Badge, PageHeader} from './admin-ui';
+import {useAdmin} from '../session/admin-context';
+import {AdminDialog, Badge, PageHeader} from '../shared/admin-ui';
+import {formValues} from '../shared/form-values';
 import GitCredentials from './git-credentials';
-import SetupWizard from './setup-wizard';
+import SetupWizard from './onboarding/setup-wizard';
 import ReleaseBranches from './release-branches';
 
 const projectFields = [
@@ -73,7 +74,7 @@ export default function Projects() {
       message={message?.scope === 'register' ? message : null} onClose={() => setRegistering(false)}>
       <form className="admin-form" onSubmit={event => {
         event.preventDefault();
-        const data = Object.fromEntries(new FormData(event.currentTarget));
+        const data = formValues(event.currentTarget);
         run(async () => {
           await call('projects', data);
           setRegistering(false);

@@ -2,34 +2,13 @@
 
 import Link from 'next/link';
 import {useRouter, useSelectedLayoutSegment} from 'next/navigation';
-import {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react';
-import {SignInForm} from '../accounts';
-import {Badge, Brand, Feedback} from '../admin-ui';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {SignInForm} from '../accounts/accounts';
+import {Badge, Brand, Feedback} from '../shared/admin-ui';
+import {AdminContext} from './admin-context';
+import {callAdmin as call} from './admin-api';
 
-const AdminContext = createContext(null);
 const sessionHint = 'supervisor-admin-resume';
-
-export function useAdmin() {
-  return useContext(AdminContext);
-}
-
-async function call(path, data, {quiet = false} = {}) {
-  const response = await fetch('/api/admin/' + path, {
-    method: data === undefined ? 'GET' : 'POST',
-    headers: data === undefined ? {} : {'Content-Type': 'application/json'},
-    body: data === undefined ? undefined : JSON.stringify(data),
-    cache: 'no-store',
-  });
-  if (response.ok) return response.json();
-  if (response.status === 401 && quiet) return null;
-  if (response.status === 429) {
-    const retry = response.headers.get('Retry-After');
-    throw Error(retry ? 'Quá nhiều lần đăng nhập. Thử lại sau ' + retry + ' giây.' : 'Vui lòng thử đăng nhập lại sau.');
-  }
-  if (response.status === 401) throw Error(path === 'login' ? 'Đăng nhập thất bại.' : 'Phiên đã hết hạn. Vui lòng đăng nhập lại.');
-  const failure = await response.json().catch(() => null);
-  throw Error(failure?.error || 'Yêu cầu thất bại (' + response.status + ').');
-}
 
 function Sidebar({sections, active}) {
   return <aside className="admin-sidebar">
