@@ -2,11 +2,8 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
 import logging
 import threading
-from dataclasses import asdict
 
 import psycopg
 
@@ -15,11 +12,6 @@ from project_routing import ProjectWorkflow
 from task_manifest import FULL_OID
 
 log = logging.getLogger(__name__)
-
-
-def profile_digest(verifier):
-    values = (verifier.coverage_profile(), asdict(verifier.policy), verifier.tool_paths)
-    return hashlib.sha256(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()
 
 
 class Preflight:
@@ -67,7 +59,7 @@ class Preflight:
         if task is None:
             raise ValueError("task is outside the approved manifest")
         evidence = self.queue.review_status((context.project.id, context.workflow_id, request_id))
-        if (not evidence or evidence["profile"] != profile_digest(execution.verifier)
+        if (not evidence or evidence["profile"] != execution.verifier.execution_policy_fingerprint()
                 or not evidence["branch"].startswith(self.allowed_prefixes[context.workflow_id])
                 or evidence["result"].get("status") != "pass"
                 or evidence["result"].get("resolved_commit") != evidence["commit"]):
@@ -91,7 +83,9 @@ class Preflight:
             return existing
         verifier = await asyncio.to_thread(self._verifier, context)
         self._enabled(context.workflow_id)
-        return await asyncio.to_thread(self.queue.register, key, digest, branch, commit, profile_digest(verifier))
+        return await asyncio.to_thread(
+            self.queue.register, key, digest, branch, commit, verifier.execution_policy_fingerprint(),
+        )
 
     async def status(self, context, request_id):
         self._enabled(context.workflow_id)
@@ -136,7 +130,7 @@ class Preflight:
             if project is None or not prefix or not valid_branch(claim.branch) or not claim.branch.startswith(prefix):
                 return {"status": "error", "code": "branch_or_workflow_unavailable"}
             verifier = self._verifier(ProjectWorkflow(project, claim.workflow))
-            if profile_digest(verifier) != claim.profile:
+            if verifier.execution_policy_fingerprint() != claim.profile:
                 return {"status": "error", "code": "profile_changed"}
             if cancelled.is_set():
                 return {"status": "error", "code": "preflight_cancelled"}

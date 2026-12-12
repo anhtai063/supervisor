@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import time
+from dataclasses import asdict
 from types import SimpleNamespace
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -34,6 +35,23 @@ def register(registry, remote):
     project, workflow = uuid4(), uuid4()
     registry.register(ProjectRegistration(project, f"preflight-{project}", "Preflight", "", remote, "main"), workflow)
     return project, workflow, registry.issue_agent_token(project)
+
+
+def test_verifier_fingerprint_preserves_persisted_preflight_format():
+    from isolated_executor import ExecutionPolicy
+    from verifier import Verifier
+
+    settings = {"scope_filesystem": True, "require_namespaces": True, "export_tree": True}
+    restricted = Verifier("repo", "build", "test", 20, expected_branch="main",
+                          policy=ExecutionPolicy(network="none", **settings), tool_paths=("tools",))
+    loopback = Verifier("repo", "build", "test", 20, expected_branch="main",
+                        policy=ExecutionPolicy(network="loopback", **settings), tool_paths=("tools",))
+    previous_values = (restricted.coverage_profile(), asdict(restricted.policy), restricted.tool_paths)
+    previous_digest = hashlib.sha256(json.dumps(previous_values, sort_keys=True, default=str).encode()).hexdigest()
+    assert restricted.execution_policy_fingerprint() == previous_digest
+    assert restricted.managed_coverage_profile() == f"managed-coverage-v2:{previous_digest}"
+    assert restricted.coverage_profile() == loopback.coverage_profile()
+    assert restricted.managed_coverage_profile() != loopback.managed_coverage_profile()
 
 
 

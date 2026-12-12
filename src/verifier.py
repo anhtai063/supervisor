@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Optional
 from uuid import uuid4
 
@@ -236,6 +236,15 @@ class Verifier:
         if self.profile_key is not None:
             settings.append(self.profile_key)
         return hashlib.sha256(json.dumps(settings, separators=(",", ":")).encode()).hexdigest()
+
+    def execution_policy_fingerprint(self) -> str:
+        """Fingerprint the execution profile using the persisted preflight format."""
+        policy = asdict(self.policy) if self.policy is not None else None
+        values = (self.coverage_profile(), policy, self.tool_paths)
+        return hashlib.sha256(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()
+
+    def managed_coverage_profile(self) -> str:
+        return "managed-coverage-v2:" + self.execution_policy_fingerprint()
 
     def marker_on_lineage(self, commit: str, candidate: str, marker: tuple[str, int]) -> bool:
         if not FULL_OID.fullmatch(commit) or not FULL_OID.fullmatch(candidate):

@@ -215,10 +215,10 @@ class ManagedWorkflowOperations:
         )
         streak = (decision.last_signature, decision.same_count)
         manifest = execution.manifest
-        profile = verifier.coverage_profile()
         evidence = None
         test_passed = (result is not None and result.status == "pass" and result.phase == "test"
                        and result.exit_code == 0 and not result.timed_out and result.resolved_commit == commit)
+        profile = verifier.managed_coverage_profile() if test_passed else None
         if test_passed and completed is not None:
             evidence = asdict(TaskEvidence(manifest.revision, manifest.digest, completed.task_id,
                                          completed.revision, commit, profile))

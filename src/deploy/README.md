@@ -404,3 +404,13 @@ chạy tiếp.
 Runtime ghi `managed_runtime_ownership_lost` khi mất PostgreSQL advisory lock. Các công việc đang chạy bị hủy và MCP cùng Web Admin sẽ đóng listener. Sau khi service chạy lại, tra cứu báo cáo bằng request ID và commit gốc. Chỉ tạo request ID mới để thử lại sau khi xác nhận yêu cầu cũ đã kết thúc ở trạng thái `interrupted`.
 
 Xem [quyết định MP-12](../DECISIONS.md#mp-12--po-decisions-d1-and-d2-2026-12-08) về giới hạn số vòng, lỗi lặp và cơ chế dừng.
+
+## Coverage khi nâng cấp managed runtime
+
+Verdict managed mới chỉ tính bằng chứng PASS có khóa `managed-coverage-v2`
+khớp với profile hiện hành. Sau nâng cấp, bằng chứng mang khóa cũ cần chạy
+lại. Khi đổi chính sách thực thi hoặc đường dẫn công cụ, các bằng chứng của
+profile trước cũng cần chạy lại. Dùng request ID mới để báo cáo lại từng
+commit hoàn thành gốc còn thiếu coverage, rồi chạy lại báo cáo hoàn tất.
+Exact replay theo ID cũ vẫn trả verdict đã lưu. Dự trù thời gian build/test,
+số vòng và ngân sách reviewer nếu workflow có bật review.

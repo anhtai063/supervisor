@@ -8,7 +8,7 @@ import json
 import os
 import sys
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -444,6 +444,39 @@ async def test_manifest_scope_coverage_and_lineage(tmp_path, registry):
                           "WHERE project_id = %s AND state = 'finalized' ORDER BY request_id",
                           (flow.project,)).fetchall()
     assert rows == [("m1", "TASK-1"), ("m5", "TASK-2")]
+
+
+@pytest.mark.parametrize("change", ["legacy_key", "policy", "tool_paths"])
+async def test_coverage_requires_current_verifier_profile(tmp_path, registry, change):
+    import psycopg
+
+    flow = make_flow(tmp_path, "profile", registry, tasks=("TASK-1", "TASK-2"), budget=0)
+    router = build_operations([flow])
+    verifier = router._operations._executions[(flow.project, flow.workflow)].verifier
+    await agent_call(router, flow, "first", task="TASK-1")
+    historical = await agent_call(router, flow, "historical-done", task="TASK-2")
+    assert json.loads(historical)["verdict"] == "done"
+
+    if change == "legacy_key":
+        with psycopg.connect(DSN) as db:
+            db.execute(
+                "UPDATE managed_report_requests SET evidence = jsonb_set(evidence, '{profile}', to_jsonb(%s::text)) "
+                "WHERE project_id = %s AND workflow_id = %s",
+                (verifier.coverage_profile(), flow.project, flow.workflow),
+            )
+    elif change == "policy":
+        verifier.policy = replace(verifier.policy, max_file_mb=verifier.policy.max_file_mb // 2)
+    else:
+        tools = tmp_path / "tools"
+        tools.mkdir()
+        verifier.tool_paths = (str(tools),)
+
+    assert await agent_call(router, flow, "historical-done", task="TASK-2") == historical
+    gap = json.loads(await agent_call(router, flow, "new-second", task="TASK-2"))
+    assert gap["verdict"] == "continue" and "TASK-1" in gap["assessment"]
+    await agent_call(router, flow, "new-first", task="TASK-1")
+    verified = json.loads(await agent_call(router, flow, "new-completion", task="TASK-2"))
+    assert verified["verdict"] == "done"
 
 
 async def test_done_without_a_manifest_is_never_granted(tmp_path, registry):
