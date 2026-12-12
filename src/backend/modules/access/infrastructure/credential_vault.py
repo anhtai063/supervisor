@@ -20,7 +20,6 @@ from uuid import UUID, uuid4
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-ENV_KEYS = "SUPERVISOR_VAULT_KEYS"
 _NONCE = 12
 _KEY_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 _HOST = re.compile(r"[a-z0-9]([a-z0-9.-]{0,253}[a-z0-9])?")
@@ -71,12 +70,11 @@ class Keyring:
         self._keys, self.current = dict(keys), current
 
     @classmethod
-    def from_env(cls, value: str | None = None) -> "Keyring":
+    def from_env(cls, value: str) -> "Keyring":
         """Parse `id:base64key[,id:base64key...]` (each key 32 random bytes); the first id is current."""
-        text = os.environ.get(ENV_KEYS, "") if value is None else value
         keys: dict[str, bytes] = {}
         current = None
-        for part in filter(None, (p.strip() for p in text.split(","))):
+        for part in filter(None, (p.strip() for p in value.split(","))):
             key_id, _, encoded = part.partition(":")
             try:
                 raw = base64.b64decode(encoded, validate=True)

@@ -6,8 +6,8 @@ import time
 import pytest
 
 from modules.onboarding.infrastructure import setup_jobs
-from modules.onboarding.interface import setup_worker
-from modules.onboarding.interface.setup_worker import SetupWorker, WorkerAlreadyRunning, WorkerLost
+from modules.bootstrap.interface import setup_worker
+from modules.onboarding.application.setup_worker import SetupWorker, WorkerAlreadyRunning, WorkerLost
 from tests.test_management_api import ADMIN, schema_dsn  # noqa: F401
 from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
 

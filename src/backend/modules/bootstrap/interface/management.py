@@ -1,6 +1,7 @@
 """Same-origin, role-aware management API. No execution endpoints."""
 import json
 import os
+from functools import partial
 from pathlib import Path
 
 from starlette.applications import Starlette
@@ -50,7 +51,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         connect=lambda: psycopg.connect(dsn), unique_violation=UniqueViolation, jsonb=Jsonb,
         admin_secret=admin_secret, viewer_secret=viewer_secret, secret_login=secret_login,
         origin=origin, portal=portal, vault_keys=vault_keys, catalog=catalog,
-        environment_enabled=environment_enabled, enqueue_job=enqueue,
+        environment_enabled=environment_enabled, enqueue_job=partial(enqueue, env=os.environ),
         respond=JSONResponse, set_session=set_session, clear_session=clear_session,
     )
 

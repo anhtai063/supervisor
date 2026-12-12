@@ -60,6 +60,10 @@ class QueueFull(ValueError):
 QUEUE_LOCK = 1733795860  # serializes the queue-size check across projects (transaction-level advisory lock)
 
 
+def try_worker_lock(db):
+    return db.execute("SELECT pg_try_advisory_lock(%s)", (WORKER_LOCK,)).fetchone()[0]
+
+
 def queue_limit(env):
     """Queue cap for the API process: a bad setting falls back to the default rather than blocking onboarding."""
     try:
@@ -68,7 +72,7 @@ def queue_limit(env):
         return JobLimits.max_queued
 
 
-def enqueue(db, project, step, max_queued=None):
+def enqueue(db, project, step, max_queued=None, *, env=None):
     if type(step) is not int or step not in (2, 3, 4, 6):
         raise ValueError('step not implemented')
     rows = db.execute('SELECT step,state,revision FROM project_setup_steps WHERE project_id=%s ORDER BY step FOR UPDATE',(project,)).fetchall()
@@ -86,7 +90,7 @@ def enqueue(db, project, step, max_queued=None):
         raise ValueError('job active')
     # Lock order: this project's steps (above), then the queue lock; nothing takes them the other way round.
     db.execute('SELECT pg_advisory_xact_lock(%s)',(QUEUE_LOCK,))
-    cap = queue_limit(os.environ) if max_queued is None else max_queued
+    cap = queue_limit({} if env is None else env) if max_queued is None else max_queued
     if db.execute("SELECT count(*) FROM setup_jobs WHERE state='queued'").fetchone()[0] >= cap:
         raise QueueFull('queue full')
     job = uuid4()
@@ -472,7 +476,7 @@ def run_one(dsn, root, allowed_hosts):
     import psycopg
     with psycopg.connect(dsn) as db:
         # One worker globally; lock remains held during execution, released on crash.
-        if not db.execute('SELECT pg_try_advisory_lock(%s)',(WORKER_LOCK,)).fetchone()[0]:
+        if not try_worker_lock(db):
             return False
         reconcile_interrupted(db)
         return process_next(db,root,allowed_hosts) is not None

@@ -39,9 +39,9 @@ workflow = [
     "backend/modules/workflow/infrastructure/managed_report_storage",
 ]
 onboarding = [
+    "backend/modules/onboarding/application/setup_worker",
     "backend/modules/onboarding/domain/git_remote",
     "backend/modules/onboarding/infrastructure/management_queries",
-    "backend/setup_jobs", "backend/setup_worker",
     "backend/modules/onboarding/infrastructure/setup_jobs",
     "backend/modules/onboarding/infrastructure/setup_state",
     "backend/modules/onboarding/infrastructure/environment_catalog",
@@ -57,9 +57,12 @@ ops = [
     "backend/modules/ops/infrastructure/sqlite_pg_rehearsal",
 ]
 bootstrap = [
+    "backend/modules/bootstrap/infrastructure/vault_config",
+    "backend/modules/bootstrap/interface/setup_worker",
     "backend/modules/bootstrap/application/management",
     "backend/modules/bootstrap/domain/management",
     "backend/server",
+    "backend/setup_jobs", "backend/setup_worker",
     "backend/modules/bootstrap/interface/server",
     "backend/modules/bootstrap/interface/management",
     "backend/modules/bootstrap/infrastructure/managed_runtime",
