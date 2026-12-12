@@ -29,7 +29,7 @@ def registry():
 
 @pytest.fixture
 def store():
-    from managed_report_storage import ManagedReportStorage
+    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
     return ManagedReportStorage(DSN)
 
 

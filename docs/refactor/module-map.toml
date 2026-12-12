@@ -36,7 +36,10 @@ verification = [
     "backend/modules/verification/infrastructure/preflight_queue",
     "backend/modules/verification/infrastructure/github_review",
 ]
-workflow = ["backend/managed_workflow", "backend/managed_report_storage"]
+workflow = [
+    "backend/modules/workflow/application/managed_workflow",
+    "backend/modules/workflow/infrastructure/managed_report_storage",
+]
 onboarding = [
     "backend/portal_activation", "backend/setup_state", "backend/setup_jobs", "backend/setup_worker", "backend/environment_catalog",
     "backend/modules/onboarding/infrastructure/setup_jobs",

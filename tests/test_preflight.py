@@ -111,7 +111,7 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
 
 
 def test_preflight_postgres_limits_reclaim_and_fencing(registry):
-    from managed_report_storage import ManagedReportStorage
+    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
     from modules.verification.infrastructure.preflight_queue import PreflightQueue
 
     dsn, registry = registry
@@ -290,7 +290,7 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
         assert "approved task manifest" in call(
             first_token, "get_github_review_context", {**review, "manifest_revision": 2},
         )
-        from managed_report_storage import ManagedReportStorage
+        from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
 
         principal = registry.authenticate(first_token.encode())
         storage = ManagedReportStorage(dsn)

@@ -81,7 +81,7 @@ def head(flow):
 
 def build_operations(flows, **kw):
     """ManagedWorkflowOperations built exactly as managed_runtime builds it."""
-    from managed_report_storage import ManagedReportStorage
+    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
     from managed_runtime import build_managed_router
     import json as _json
     import tempfile
@@ -122,7 +122,7 @@ def registry():
 
 async def test_stop_before_report_gives_the_agent_a_blocked_verdict(tmp_path, registry):
     """Legacy parity: STOP must tell the agent to halt, not leave it with a queued status."""
-    from managed_report_storage import ManagedReportStorage
+    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
     flow = make_flow(tmp_path, "stopped", registry)
     router = build_operations([flow])
     store = ManagedReportStorage(DSN)
@@ -137,7 +137,7 @@ async def test_stop_before_report_gives_the_agent_a_blocked_verdict(tmp_path, re
 
 
 async def test_stop_during_verification_discards_result_budget_and_evidence(tmp_path, registry, monkeypatch):
-    from managed_report_storage import ManagedReportStorage
+    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
     from modules.verification.application.verifier import Verifier
 
     flow = make_flow(tmp_path, "midstop", registry, budget=5)
@@ -164,7 +164,7 @@ async def test_stop_during_verification_discards_result_budget_and_evidence(tmp_
 
 
 async def test_stop_is_scoped_to_one_workflow(tmp_path, registry):
-    from managed_report_storage import ManagedReportStorage
+    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
     stopped = make_flow(tmp_path, "a", registry)
     running = make_flow(tmp_path, "b", registry)
     router = build_operations([stopped, running])
@@ -177,7 +177,7 @@ async def test_stop_is_scoped_to_one_workflow(tmp_path, registry):
 # ------------------------------------------------------------------------ replay
 
 async def test_replay_conflict_and_restart_never_rerun_verification(tmp_path, registry, monkeypatch):
-    from managed_report_storage import ManagedReportConflict
+    from modules.workflow.infrastructure.managed_report_storage import ManagedReportConflict
     from modules.verification.application.verifier import Verifier
 
     flow = make_flow(tmp_path, "replay", registry, budget=0)
@@ -282,7 +282,7 @@ async def test_invalid_request_ids_and_commits_do_not_reserve_state(tmp_path, re
 
 async def test_second_runtime_is_refused_and_lost_lock_fences_the_stale_runtime(tmp_path, registry, monkeypatch):
     import psycopg
-    from managed_report_storage import ManagedReportStorage
+    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
     from modules.verification.application.verifier import Verifier
 
     flow = make_flow(tmp_path, "fence", registry, budget=5)
@@ -505,7 +505,7 @@ async def test_failing_tests_never_produce_evidence_or_done(tmp_path, registry):
 
 async def test_budget_is_shared_per_project_and_independent_across_projects(tmp_path, registry):
     import psycopg
-    from managed_report_storage import ManagedReportStorage
+    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
 
     flow = make_flow(tmp_path, "budget", registry, tasks=("TASK-1",), budget=1, done=False, review_timeout=1)
     other = make_flow(tmp_path, "budget-other", registry, budget=1, done=False, review_timeout=1)
@@ -551,7 +551,7 @@ async def test_budget_reservation_is_atomic_across_workflows_of_one_project(tmp_
 # ------------------------------------------------------- reviewer authority/context
 
 async def test_review_is_bound_to_project_workflow_digest_and_advisory_actions(tmp_path, registry):
-    from managed_report_storage import ManagedReportStorage
+    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
 
     first = make_flow(tmp_path, "rv-a", registry, done=False, review_timeout=5)
     second = make_flow(tmp_path, "rv-b", registry, done=False, review_timeout=5)

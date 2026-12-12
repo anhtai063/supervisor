@@ -366,7 +366,7 @@ class PortalActivation:
 
     def execution(self, context):
         import psycopg
-        from managed_workflow import WorkflowExecution
+        from modules.workflow.application.managed_workflow import WorkflowExecution
 
         project = context.project
         with psycopg.connect(self.dsn) as db:

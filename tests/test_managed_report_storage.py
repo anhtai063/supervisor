@@ -14,7 +14,11 @@ def test_managed_report_registry_isolation_replay_and_fencing():
 
     from psycopg.errors import ForeignKeyViolation
 
-    from managed_report_storage import ManagedReportConflict, ManagedReportRecord, ManagedReportStorage
+    from modules.workflow.infrastructure.managed_report_storage import (
+        ManagedReportConflict,
+        ManagedReportRecord,
+        ManagedReportStorage,
+    )
     from project_budget import ProjectBudget
     from project_registry import ProjectRegistration, ProjectRegistry
 

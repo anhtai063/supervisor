@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import rules
 from modules.policy.domain.decision_context import DecisionContext
-from managed_report_storage import ManagedReportClaim, ManagedReportStorage
+from modules.workflow.infrastructure.managed_report_storage import ManagedReportClaim, ManagedReportStorage
 from modules.project.application.project_routing import ProjectWorkflow
 from modules.policy.domain.task_manifest import (
     FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection,

@@ -11,8 +11,8 @@ from uuid import UUID
 
 from modules.platform.command_args import split_command
 from modules.verification.infrastructure.isolated_executor import ExecutionPolicy, FetchIdentity
-from managed_report_storage import ManagedReportStorage
-from managed_workflow import ManagedWorkflowOperations, WorkflowExecution
+from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
+from modules.workflow.application.managed_workflow import ManagedWorkflowOperations, WorkflowExecution
 from modules.project.infrastructure.project_registry import ProjectRegistry
 from modules.project.application.project_routing import ProjectRouter
 from modules.policy.domain.task_manifest import parse_manifest
