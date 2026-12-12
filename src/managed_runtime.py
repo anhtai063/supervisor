@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 from uuid import UUID
 
-from command_args import split_command
+from supervisor_backend.platform.command_args import split_command
 from isolated_executor import ExecutionPolicy, FetchIdentity
 from managed_report_storage import ManagedReportStorage
 from managed_workflow import ManagedWorkflowOperations, WorkflowExecution

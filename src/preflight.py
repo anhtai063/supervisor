@@ -7,7 +7,7 @@ import threading
 
 import psycopg
 
-from git_branch import valid_branch
+from supervisor_backend.platform.git_branch import valid_branch
 from project_routing import ProjectWorkflow
 from task_manifest import FULL_OID
 

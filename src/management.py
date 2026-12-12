@@ -7,7 +7,7 @@ from uuid import uuid4, UUID
 import os
 import accounts
 import credential_vault as vault
-from git_branch import valid_branch
+from supervisor_backend.platform.git_branch import valid_branch
 from environment_catalog import Catalog, EnvironmentError, inventory
 from setup_state import initialize, snapshot, invalidate, cancel_queued
 from supervisor_backend.onboarding.infrastructure.setup_jobs import (

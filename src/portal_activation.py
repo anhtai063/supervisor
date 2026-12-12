@@ -10,7 +10,7 @@ import time
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
-from command_args import split_command
+from supervisor_backend.platform.command_args import split_command
 from decision_context import DecisionContext
 from environment_catalog import TOOLS, version_tuple
 from isolated_executor import ExecutionPolicy

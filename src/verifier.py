@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass
 from typing import Optional
 from uuid import uuid4
 
-from command_args import split_command
+from supervisor_backend.platform.command_args import split_command
 from isolated_executor import (CgroupRun, ExecutionPolicy, FetchIdentity, Scope, explicit_environment, fetch_environment,
                                posix_limits, wrap_command)
 from pytest_diagnostics import failure_details, prepare as prepare_pytest_report

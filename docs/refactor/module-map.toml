@@ -3,7 +3,10 @@ legacy_may_import = ["platform", "policy", "verification"]
 ops_may_import = ["legacy", "platform", "policy"]
 
 [modules]
-platform = ["command_args", "git_branch"]
+platform = [
+    "command_args", "git_branch",
+    "supervisor_backend/platform/command_args", "supervisor_backend/platform/git_branch",
+]
 policy = ["rules", "task_manifest", "decision_context", "verify_result"]
 access = ["accounts", "auth", "credential_vault"]
 project = ["project_registry", "project_budget", "project_routing"]
