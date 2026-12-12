@@ -45,7 +45,7 @@ class ManagedWorkflowOperations:
         self._lock_check_sec = lock_check_sec
         self._monitor: asyncio.Task | None = None
         self._lost = False
-        self._draining = False
+        self._drain_task: asyncio.Task | None = None
         self._cleanup_sec = cleanup_sec
         self._exit_handler: Callable[[], None] | None = None
         self._exit_task: asyncio.Task | None = None
@@ -104,9 +104,14 @@ class ManagedWorkflowOperations:
                 log.error("managed_runtime_exit_handler_failed")
 
     async def drain(self) -> None:
-        self._draining = True
+        if self._drain_task is None:
+            self._drain_task = asyncio.create_task(self._finish_drain())
+        await asyncio.shield(self._drain_task)
+
+    async def _finish_drain(self) -> None:
+        # Keep the ownership monitor and lock until the tracked reports settle.
         try:
-            await asyncio.gather(*(asyncio.shield(task) for task in self._running), return_exceptions=True)
+            await asyncio.gather(*self._running, return_exceptions=True)
         finally:
             if self._monitor is not None:
                 self._monitor.cancel()
@@ -126,7 +131,7 @@ class ManagedWorkflowOperations:
             raise ValueError("workflow execution is unavailable")
         if self._lost:
             raise RuntimeError(_LOST)
-        if self._draining:
+        if self._drain_task is not None:
             raise RuntimeError("managed runtime is draining")
         if not FULL_OID.fullmatch(commit):
             raise ValueError("managed reports require a full commit SHA")

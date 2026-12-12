@@ -99,6 +99,46 @@ async def test_normal_drain_never_asks_the_host_to_exit(tmp_path, registry):
     assert calls == [] and ops._lost is False
 
 
+async def test_cancelled_drain_keeps_authority_until_committed_claim_settles(tmp_path, registry, monkeypatch):
+    import threading
+
+    flow = make_flow(tmp_path, "drain", registry, budget=0)
+    router = build_operations([flow])
+    store = router._operations._store
+    committed, release = threading.Event(), threading.Event()
+    claim = store.claim
+
+    def claim_at_barrier(*args):
+        claimed = claim(*args)
+        if claimed is not None:
+            committed.set()
+            assert release.wait(60)
+        return claimed
+
+    monkeypatch.setattr(store, "claim", claim_at_barrier)
+    await router.reconcile_startup()
+    report = asyncio.create_task(agent_call(router, flow))
+    try:
+        await wait_until(committed.is_set, timeout=30)
+        assert state(flow, "r1") == "running"
+        draining = asyncio.create_task(router.drain())
+        await asyncio.sleep(0)
+        draining.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await draining
+        with pytest.raises(RuntimeError, match="already has an owner"), store.acquire_runtime_owner():
+            pytest.fail("a second runtime acquired ownership while the claim was still running")
+        release.set()
+        assert json.loads(await asyncio.wait_for(report, 60))["verdict"] == "done"
+        assert state(flow, "r1") == "finalized"
+    finally:
+        release.set()
+        await asyncio.gather(report, return_exceptions=True)
+        await router.drain()
+    with store.acquire_runtime_owner():
+        assert not router._operations.owns_runtime()
+
+
 async def test_cleanup_is_bounded_when_work_ignores_the_abort(tmp_path, registry, monkeypatch, caplog):
     import threading
     from verifier import Verifier

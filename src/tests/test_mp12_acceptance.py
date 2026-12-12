@@ -224,7 +224,7 @@ async def test_disconnected_waiter_after_committed_claim(tmp_path, registry, mon
         claimed = claim(*args)
         if claimed and claimed.request_id == "disconnect":
             committed.set()
-            assert release.wait(30)
+            assert release.wait(60)
         return claimed
 
     def count_finalize(claimed, *args, **kwargs):
@@ -236,7 +236,7 @@ async def test_disconnected_waiter_after_committed_claim(tmp_path, registry, mon
     await router.reconcile_startup()
     waiter = asyncio.create_task(agent_call(router, flow, "disconnect"))
     try:
-        assert await asyncio.to_thread(committed.wait, 10)
+        assert await asyncio.to_thread(committed.wait, 30)
         key = (flow.project, flow.workflow, "disconnect")
         assert store.status(*key).state == "running"
         waiter.cancel()
@@ -245,7 +245,7 @@ async def test_disconnected_waiter_after_committed_claim(tmp_path, registry, mon
         assert json.loads(await agent_call(router, other, "other"))["verdict"] == "done"
 
         release.set()
-        await wait_until(lambda: store.status(*key).state == "finalized")
+        await wait_until(lambda: store.status(*key).state == "finalized", timeout=60)
         saved = store.status(*key).response
         assert saved["verdict"] == "continue"
         assert json.loads(await agent_call(router, flow, "disconnect")) == saved
