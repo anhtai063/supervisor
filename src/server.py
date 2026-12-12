@@ -18,7 +18,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
-from auth import BearerAuthMiddleware, ManagedPrincipal
+from supervisor_backend.access.interface.auth import BearerAuthMiddleware, ManagedPrincipal
 from config import Config
 from engine import Engine
 from rules import DELEGATE_ACTIONS
@@ -265,7 +265,7 @@ def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
         from management import build_management
         vault_keys = None
         if os.environ.get("SUPERVISOR_VAULT_KEYS", "").strip():
-            from credential_vault import Keyring
+            from supervisor_backend.access.infrastructure.credential_vault import Keyring
             vault_keys = Keyring.from_env()  # an invalid key ring stops startup instead of disabling the vault
         management = build_management(os.environ["SUPERVISOR_POSTGRES_DSN"], admin_secret,
                                       os.environ["SUPERVISOR_ADMIN_ORIGIN"],
@@ -306,7 +306,7 @@ def main() -> None:
                 raise RuntimeError("portal activation requires an approved reviewer model")
             keys = None
             if os.environ.get("SUPERVISOR_VAULT_KEYS", "").strip():
-                from credential_vault import Keyring
+                from supervisor_backend.access.infrastructure.credential_vault import Keyring
 
                 keys = Keyring.from_env()
             router = build_managed_router(dsn, profiles, portal_root=root,

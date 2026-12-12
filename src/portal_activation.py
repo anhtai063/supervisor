@@ -380,7 +380,7 @@ class PortalActivation:
         def fetch():
             if self.vault_keys is None:
                 return {}
-            from credential_vault import resolve, git_env
+            from supervisor_backend.access.infrastructure.credential_vault import resolve, git_env
             with psycopg.connect(self.dsn) as db:
                 auth = resolve(db, self.vault_keys, project.id, project.git_remote)
                 return git_env(auth) if auth else {}

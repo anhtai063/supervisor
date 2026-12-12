@@ -9,7 +9,7 @@ from uuid import UUID
 
 import psycopg
 
-from auth import ManagedPrincipal
+from supervisor_backend.access.interface.auth import ManagedPrincipal
 
 
 @dataclass(frozen=True, slots=True)

@@ -13,7 +13,12 @@ policy = [
     "supervisor_backend/policy/domain/decision_context",
     "supervisor_backend/policy/domain/verify_result",
 ]
-access = ["accounts", "auth", "credential_vault"]
+access = [
+    "accounts", "auth", "credential_vault",
+    "supervisor_backend/access/infrastructure/accounts",
+    "supervisor_backend/access/infrastructure/credential_vault",
+    "supervisor_backend/access/interface/auth",
+]
 project = ["project_registry", "project_budget", "project_routing"]
 verification = [
     "verifier", "isolated_executor", "pytest_diagnostics", "pytest_report_plugin",

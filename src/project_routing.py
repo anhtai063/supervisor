@@ -7,7 +7,7 @@ import json
 from typing import Protocol
 from uuid import UUID
 
-from auth import ManagedPrincipal
+from supervisor_backend.access.interface.auth import ManagedPrincipal
 from project_registry import ProjectRegistration, ProjectRegistry
 
 

@@ -133,7 +133,7 @@ def main(env=None):
 
     keyring = None
     if env.get("SUPERVISOR_VAULT_KEYS", "").strip():
-        from credential_vault import Keyring, VaultError
+        from supervisor_backend.access.infrastructure.credential_vault import Keyring, VaultError
 
         try:
             keyring = Keyring.from_env(env["SUPERVISOR_VAULT_KEYS"])

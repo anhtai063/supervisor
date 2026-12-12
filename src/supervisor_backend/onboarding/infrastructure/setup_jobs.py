@@ -399,7 +399,7 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=N
         return flag
 
     def fetch_environment():
-        from credential_vault import git_env, resolve
+        from supervisor_backend.access.infrastructure.credential_vault import git_env, resolve
 
         auth = resolve(db, keyring, project, remote)
         db.commit()

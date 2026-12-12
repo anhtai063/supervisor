@@ -8,3 +8,6 @@
 | `src/task_manifest.py` | `supervisor_backend.policy.domain.task_manifest` | Remove after the legacy move updates `engine.py` and `storage.py`, tests migrate, and the flat import is retired for external callers. |
 | `src/decision_context.py` | `supervisor_backend.policy.domain.decision_context` | Remove after the legacy move updates `engine.py`, `storage.py`, and `llm.py`, tests migrate, and the flat import is retired for external callers. |
 | `src/verify_result.py` | `supervisor_backend.policy.domain.verify_result` | Remove after the legacy move updates `llm.py` and the flat import is retired for external callers. The `verifier.VerifyResult` re-export is independent. |
+| `src/accounts.py` | `supervisor_backend.access.infrastructure.accounts` | Remove after the first-admin tool and account tests switch to the qualified import and the flat import is retired for external callers. |
+| `src/credential_vault.py` | `supervisor_backend.access.infrastructure.credential_vault` | Remove after the credential_vault test callers switch to the qualified import and the flat import is retired for external callers. |
+| `src/auth.py` | `supervisor_backend.access.interface.auth` | Remove after the auth test callers switch to the qualified import and the flat import is retired for external callers. |
