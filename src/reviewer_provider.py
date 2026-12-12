@@ -47,8 +47,9 @@ def validate_url(value):
             or any(piece in (".", "..") for piece in parts.path.split("/"))):
         raise ProviderError("Nhập URL gốc của API, ví dụ https://api.openai.com/v1.")
     origin = f"{parts.scheme}://{parts.netloc.lower()}"
-    allowed = os.environ.get("SUPERVISOR_REVIEWER_ALLOWED_ORIGINS", "https://api.openai.com")
-    if origin not in {item.strip().lower() for item in allowed.split(",")}:
+    configured_origins = os.environ.get("SUPERVISOR_REVIEWER_ALLOWED_ORIGINS", "")
+    allowed = {item.strip().lower() for item in configured_origins.split(",") if item.strip()}
+    if allowed and origin not in allowed:
         raise ProviderError("Địa chỉ API chưa được phép trên môi trường này.")
     return origin + parts.path
 
