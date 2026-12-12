@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 import rules
 from supervisor_backend.policy.domain.decision_context import DecisionContext
 from managed_report_storage import ManagedReportClaim, ManagedReportStorage
-from project_routing import ProjectWorkflow
+from supervisor_backend.project.application.project_routing import ProjectWorkflow
 from supervisor_backend.policy.domain.task_manifest import (
     FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection,
 )

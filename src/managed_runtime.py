@@ -13,8 +13,8 @@ from supervisor_backend.platform.command_args import split_command
 from isolated_executor import ExecutionPolicy, FetchIdentity
 from managed_report_storage import ManagedReportStorage
 from managed_workflow import ManagedWorkflowOperations, WorkflowExecution
-from project_registry import ProjectRegistry
-from project_routing import ProjectRouter
+from supervisor_backend.project.infrastructure.project_registry import ProjectRegistry
+from supervisor_backend.project.application.project_routing import ProjectRouter
 from supervisor_backend.policy.domain.task_manifest import parse_manifest
 from verifier import Verifier
 

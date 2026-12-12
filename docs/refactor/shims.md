@@ -11,3 +11,6 @@
 | `src/accounts.py` | `supervisor_backend.access.infrastructure.accounts` | Remove after the first-admin tool and account tests switch to the qualified import and the flat import is retired for external callers. |
 | `src/credential_vault.py` | `supervisor_backend.access.infrastructure.credential_vault` | Remove after the credential_vault test callers switch to the qualified import and the flat import is retired for external callers. |
 | `src/auth.py` | `supervisor_backend.access.interface.auth` | Remove after the auth test callers switch to the qualified import and the flat import is retired for external callers. |
+| `src/project_registry.py` | `supervisor_backend.project.infrastructure.project_registry` | Remove after in-repo tests use the qualified import and the flat import is retired for external callers. |
+| `src/project_budget.py` | `supervisor_backend.project.infrastructure.project_budget` | Remove after in-repo tests use the qualified import and the flat import is retired for external callers. |
+| `src/project_routing.py` | `supervisor_backend.project.application.project_routing` | Remove after in-repo tests use the qualified import and the flat import is retired for external callers. |

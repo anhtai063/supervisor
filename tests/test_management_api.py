@@ -63,10 +63,10 @@ def test_migration_010_invalidates_old_sessions_and_adds_columns(schema_dsn):
     import psycopg
     from pathlib import Path
 
-    from project_registry import ProjectRegistry
+    from supervisor_backend.project.infrastructure import project_registry
 
-    folder = Path(__file__).resolve().parents[1] / "src" / "postgres_migrations"
-    registry = ProjectRegistry(schema_dsn)
+    folder = Path(project_registry.__file__).with_name("postgres_migrations")
+    registry = project_registry.ProjectRegistry(schema_dsn)
     # Build the schema as it was before migration 010, with a session issued under the old model.
     with psycopg.connect(schema_dsn) as db:
         db.execute("CREATE TABLE supervisor_schema_migrations (version integer PRIMARY KEY)")

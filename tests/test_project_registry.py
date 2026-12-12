@@ -1,9 +1,17 @@
 """Integration test against a disposable, empty PostgreSQL database."""
 import os
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
+
+def test_registry_resolves_packaged_migrations():
+    from supervisor_backend.project.infrastructure import project_registry
+
+    migrations = Path(project_registry.__file__).with_name("postgres_migrations")
+    assert (migrations / "001_project_registry.sql").is_file()
+    assert (migrations / "021_review_branch_revision.sql").is_file()
 
 def test_registry_isolates_workflows_and_rolls_back_duplicate_projects():
     dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")

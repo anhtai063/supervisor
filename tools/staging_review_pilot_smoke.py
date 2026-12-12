@@ -3,8 +3,8 @@ from pathlib import Path
 base = Path(__file__).resolve().parents[1]
 required_files = (
     "src/github_review.py",
-    "src/project_routing.py",
-    "src/postgres_migrations/021_review_branch_revision.sql",
+    "src/supervisor_backend/project/application/project_routing.py",
+    "src/supervisor_backend/project/infrastructure/postgres_migrations/021_review_branch_revision.sql",
     "web-admin/app/release-branches.jsx",
 )
 for name in required_files:

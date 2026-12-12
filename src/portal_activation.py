@@ -14,7 +14,7 @@ from supervisor_backend.platform.command_args import split_command
 from supervisor_backend.policy.domain.decision_context import DecisionContext
 from environment_catalog import TOOLS, version_tuple
 from isolated_executor import ExecutionPolicy
-from project_budget import ProjectBudget
+from supervisor_backend.project.infrastructure.project_budget import ProjectBudget
 from rules import DELEGATE_ACTIONS
 from setup_state import cancel_queued, invalidate
 from supervisor_backend.policy.domain.task_manifest import FULL_OID, ManifestError, parse_manifest
