@@ -41,7 +41,7 @@ def dsn():
 
 def client(dsn, host="203.0.113.1", **kw):
     from starlette.testclient import TestClient
-    from management import build_management
+    from modules.bootstrap.interface.management import build_management
 
     return TestClient(build_management(dsn, ADMIN, ORIGIN, viewer_secret=VIEWER, **kw), base_url=ORIGIN,
                       client=(host, 50000), headers={"Origin": ORIGIN})

@@ -26,7 +26,7 @@ def test_activation_requires_current_project_credentials_and_stop_generation(sch
     from psycopg.types.json import Jsonb
     from starlette.testclient import TestClient
 
-    from management import build_management
+    from modules.bootstrap.interface.management import build_management
     from modules.onboarding.infrastructure.portal_activation import PortalActivation, digest
     from project_registry import ProjectRegistry
     from project_routing import ProjectWorkflow

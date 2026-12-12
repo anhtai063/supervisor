@@ -98,7 +98,7 @@ async def test_managed_pytest_diagnostics_are_persisted(tmp_path):
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
 
-    from managed_runtime import build_managed_router
+    from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
     from project_registry import ProjectRegistration, ProjectRegistry
 
     repo = Sandbox(tmp_path)

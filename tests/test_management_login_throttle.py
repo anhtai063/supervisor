@@ -11,7 +11,7 @@ ORIGIN = "https://admin.example.test"
 def _client(dsn, host):
     from starlette.testclient import TestClient
 
-    from management import build_management
+    from modules.bootstrap.interface.management import build_management
 
     app = build_management(dsn, ADMIN, ORIGIN, viewer_secret=VIEWER)
     return TestClient(app, base_url=ORIGIN, client=(host, 50000), headers={"Origin": ORIGIN})

@@ -82,7 +82,7 @@ def head(flow):
 def build_operations(flows, **kw):
     """ManagedWorkflowOperations built exactly as managed_runtime builds it."""
     from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-    from managed_runtime import build_managed_router
+    from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
     import json as _json
     import tempfile
 

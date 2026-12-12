@@ -162,7 +162,7 @@ def test_preflight_postgres_limits_reclaim_and_fencing(registry):
 def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeypatch):
     from modules.verification.application import verifier as verifier_module
     from modules.verification.infrastructure.isolated_executor import scoping_available
-    from managed_runtime import build_managed_router
+    from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
 
     # Windows/containers without Linux namespaces still exercise real Git, export,
     # subprocesses and MCP for synthetic fixture programs. Production stays fail-closed.

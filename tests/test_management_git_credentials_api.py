@@ -49,7 +49,7 @@ def keys(dsn):
 
 def client(dsn, keys, secret=ADMIN, host="203.0.113.1"):
     from starlette.testclient import TestClient
-    from management import build_management
+    from modules.bootstrap.interface.management import build_management
 
     c = TestClient(build_management(dsn, ADMIN, ORIGIN, viewer_secret=VIEWER, vault_keys=keys), base_url=ORIGIN,
                    client=(host, 50000), headers={"Origin": ORIGIN})
@@ -112,7 +112,7 @@ def test_viewers_and_anonymous_are_denied(dsn, keys):
     assert viewer.get(url(p)).status_code == 403
     assert viewer.post(url(p), json={"action": "store", "username": "bot", "token": TOKEN}).status_code == 403
     from starlette.testclient import TestClient
-    from management import build_management
+    from modules.bootstrap.interface.management import build_management
     anon = TestClient(build_management(dsn, ADMIN, ORIGIN, vault_keys=keys), base_url=ORIGIN, headers={"Origin": ORIGIN})
     assert anon.get(url(p)).status_code == 401
     assert anon.post(url(p), json={"action": "store", "username": "bot", "token": TOKEN}).status_code == 401
@@ -162,7 +162,7 @@ def test_account_actor_is_recorded_in_the_audit(dsn, keys):
     boot = client(dsn, keys)
     assert boot.post("/api/admin/accounts", json={"username": "root", "password": PW, "role": "admin"}).status_code == 201
     from starlette.testclient import TestClient
-    from management import build_management
+    from modules.bootstrap.interface.management import build_management
     c = TestClient(build_management(dsn, ADMIN, ORIGIN, vault_keys=keys), base_url=ORIGIN, client=("203.0.113.50", 50000), headers={"Origin": ORIGIN})
     assert c.post("/api/admin/login", json={"username": "root", "password": PW}).status_code == 200
     p = project(c)

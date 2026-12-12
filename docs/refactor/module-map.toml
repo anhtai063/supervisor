@@ -50,5 +50,12 @@ onboarding = [
 ]
 legacy = ["backend/engine", "backend/storage", "backend/config", "backend/llm", "backend/decision_provider", "backend/history", "backend/llm_metrics", "backend/runtime_owner"]
 ops = ["backend/storage_admin", "backend/legacy_migration", "backend/publication", "backend/sqlite_pg_rehearsal"]
-bootstrap = ["backend/server", "backend/managed_runtime", "backend/management", "backend/modules/__init__", "mcp_tool/tools"]
+bootstrap = [
+    "backend/server",
+    "backend/modules/bootstrap/interface/server",
+    "backend/modules/bootstrap/interface/management",
+    "backend/modules/bootstrap/infrastructure/managed_runtime",
+    "backend/modules/__init__",
+    "mcp_tool/tools",
+]
 reviewer = ["mcp_tool/reviewer/reviewer_worker"]

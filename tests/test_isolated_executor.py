@@ -135,7 +135,7 @@ def test_managed_profiles_accept_only_known_isolation_settings(tmp_path):
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
     from uuid import uuid4
-    from managed_runtime import build_managed_router
+    from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
     from project_registry import ProjectRegistration, ProjectRegistry
 
     registry = ProjectRegistry(dsn)
@@ -787,7 +787,7 @@ def test_oom_kills_are_read_from_memory_events(tmp_path, monkeypatch):
 
 def test_managed_profile_accepts_cgroup_settings_and_rejects_bad_ones(tmp_path, monkeypatch):
     pytest.importorskip("psycopg")
-    import managed_runtime
+    from modules.bootstrap.infrastructure import managed_runtime
     from uuid import uuid4
 
     sb = Sandbox(tmp_path)

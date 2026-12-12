@@ -18,3 +18,4 @@ Backend imports use `src/backend` as the Python import root. The reviewer is lau
 | `src/backend/project_budget.py` | `modules.project.infrastructure.project_budget` | Remove after in-repo tests use the qualified import and the flat import is retired for external callers. |
 | `src/backend/project_routing.py` | `modules.project.application.project_routing` | Remove after in-repo tests use the qualified import and the flat import is retired for external callers. |
 | `src/backend/verifier.py` | `modules.verification.application.verifier` | Remove after the frozen legacy move switches `engine.py` to the qualified import and the flat import is retired for external callers. |
+| `src/backend/server.py` | `modules.bootstrap.interface.server` | Retain until the API launch path is explicitly retired and all service units, scripts and flat imports have migrated. |

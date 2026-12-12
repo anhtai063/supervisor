@@ -41,7 +41,7 @@ def schema_dsn():
 def _client(dsn, host="203.0.113.1"):
     from starlette.testclient import TestClient
 
-    from management import build_management
+    from modules.bootstrap.interface.management import build_management
 
     return TestClient(build_management(dsn, ADMIN, ORIGIN, viewer_secret=VIEWER), base_url=ORIGIN,
                       client=(host, 50000), headers={"Origin": ORIGIN})
@@ -141,7 +141,7 @@ def test_registration_rejects_invalid_git_settings_before_writing(schema_dsn):
 
 def test_registration_and_release_branch_length_limits():
     from git_branch import valid_branch
-    from management import validate_project, validate_release_branches
+    from modules.bootstrap.interface.management import validate_project, validate_release_branches
 
     fields = {"key": "valid", "name": "Valid", "git_remote": "https://example.test:443/repo.git"}
     assert validate_project({**fields, "git_branch": "a" * 255})[3] == "a" * 255

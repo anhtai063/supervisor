@@ -2,7 +2,7 @@
 import pytest
 from starlette.testclient import TestClient
 
-from management import build_management
+from modules.bootstrap.interface.management import build_management
 
 ORIGIN = "https://admin.example.test"
 
