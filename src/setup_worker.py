@@ -16,7 +16,7 @@ import signal
 import sys
 import threading
 
-import setup_jobs
+from supervisor_backend.onboarding.infrastructure import setup_jobs
 
 EXIT_CONFIG = 2
 EXIT_ALREADY_RUNNING = 75

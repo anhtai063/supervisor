@@ -16,7 +16,7 @@ from environment_catalog import TOOLS, version_tuple
 from isolated_executor import ExecutionPolicy
 from project_budget import ProjectBudget
 from rules import DELEGATE_ACTIONS
-from setup_state import invalidate
+from setup_state import cancel_queued, invalidate
 from task_manifest import FULL_OID, ManifestError, parse_manifest
 from verifier import Verifier
 
@@ -191,7 +191,6 @@ class PortalActivation:
         if project in self.verifier_loopback_projects:
             agent["private_loopback"] = True
         invalidate(db, project, 5)
-        from setup_jobs import cancel_queued
         cancel_queued(db, project, 5)
         db.execute("""
             INSERT INTO portal_workflow_activation(project_id,workflow_id,agent) VALUES (%s,%s,%s)

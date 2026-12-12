@@ -12,8 +12,11 @@ verification = [
     "windows_job", "preflight", "preflight_queue", "github_review",
 ]
 workflow = ["managed_workflow", "managed_report_storage"]
-onboarding = ["portal_activation", "setup_state", "setup_jobs", "setup_worker", "environment_catalog"]
+onboarding = [
+    "portal_activation", "setup_state", "setup_jobs", "setup_worker", "environment_catalog",
+    "supervisor_backend/onboarding/infrastructure/setup_jobs",
+]
 legacy = ["engine", "storage", "config", "llm", "decision_provider", "history", "llm_metrics", "runtime_owner"]
 ops = ["storage_admin", "legacy_migration", "publication", "sqlite_pg_rehearsal"]
-bootstrap = ["server", "managed_runtime", "management"]
+bootstrap = ["server", "managed_runtime", "management", "supervisor_backend/__init__"]
 reviewer = ["reviewer/reviewer_worker"]

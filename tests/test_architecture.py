@@ -41,7 +41,11 @@ def test_architecture():
 
     files = {
         path.relative_to(SRC).with_suffix("").as_posix(): path
-        for path in (*SRC.glob("*.py"), *SRC.glob("reviewer/*.py"))
+        for path in SRC.rglob("*.py")
+        if not any(
+            name.startswith(".") or name == "__pycache__"
+            for name in path.relative_to(SRC).parts
+        )
     }
     assert files.keys() == owners.keys(), (
         f"Unmapped files: {sorted(files.keys() - owners.keys())}; "

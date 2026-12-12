@@ -25,3 +25,10 @@ def invalidate(db, project_id, step):
     db.execute("""UPDATE project_setup_steps SET revision=revision+1,
         state=CASE WHEN step=%s THEN 'pending' ELSE 'locked' END
         WHERE project_id=%s AND step >= %s""",(step,project_id,step))
+
+
+def cancel_queued(db, project, from_step):
+    """After invalidation, drop queued jobs whose result could no longer be accepted."""
+    from psycopg.types.json import Jsonb
+    return db.execute("UPDATE setup_jobs SET state='failed',finished_at=now(),evidence=%s WHERE project_id=%s AND state='queued' AND step>=%s",
+                      (Jsonb({'error':'invalidated'}),project,from_step)).rowcount
