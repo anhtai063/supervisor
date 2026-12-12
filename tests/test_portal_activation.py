@@ -76,7 +76,8 @@ def test_activation_requires_current_project_credentials_and_stop_generation(sch
         assert configured.status_code == 200
         assert "private_loopback" not in portal.row(db, project)[1]
         assert agent["token"] not in configured.text
-        assert "/v2/mcp" in configured.json()["agent_config"]
+        assert "/mcp" in configured.json()["agent_config"]
+        assert "/v2/mcp" not in configured.json()["agent_config"]
         reviewer_input = {"action": "reviewer", "credential_id": reviewer["id"], "model": "fixture", "budget": 4}
         assert client.post(path, json=reviewer_input).status_code == 409
         db.execute("UPDATE project_setup_steps SET state='passed' WHERE project_id=%s AND step=6", (project,))

@@ -602,14 +602,15 @@ async def test_shared_endpoint_rejects_foreign_wrong_role_revoked_and_legacy_cre
     first = make_flow(tmp_path, "ep-a", registry, budget=0)
     second = make_flow(tmp_path, "ep-b", registry, budget=0)
     router = build_operations([first, second])
-    config = Config(token="legacy-token", host="127.0.0.1", port=0, data_dir=str(tmp_path / "legacy"))
+    from server import Config as ServerConfig
+    config = ServerConfig(host="127.0.0.1", port=0)
     unknown = str(uuid4())
     ok_args = lambda flow, rid: {"request_id": rid, "workflow_id": str(flow.workflow), "commit": head(flow),
                                  "summary": "s", "task_id": "TASK-1", "manifest_revision": 1}
 
     with start_server(config, managed_router=router) as (base, _):
         async def call(token, tool, args):
-            async with mcp_session(base + "/v2", token=token) as client:
+            async with mcp_session(base, token=token) as client:
                 result = await client.call_tool(tool, args)
                 return result.isError, result.content[0].text
 
@@ -624,7 +625,9 @@ async def test_shared_endpoint_rejects_foreign_wrong_role_revoked_and_legacy_cre
         assert (await call(first.reviewer, "report_and_wait", ok_args(first, "f2")))[0]
         assert (await call(first.agent, "list_pending_decisions", {"workflow_id": str(first.workflow)}))[0]
         # The legacy bearer token never reaches managed workflows (and has no workflow authority).
-        assert (await call("legacy-token", "report_and_wait", ok_args(first, "f3")))[0]
+        import httpx
+        async with httpx.AsyncClient(headers={"Authorization": "Bearer legacy-token"}) as http:
+            assert (await http.post(base + "/mcp", json={})).status_code == 401
         # Nothing was created for any refused call.
         import psycopg
         with psycopg.connect(DSN) as db:
@@ -635,12 +638,11 @@ async def test_shared_endpoint_rejects_foreign_wrong_role_revoked_and_legacy_cre
         assert not good[0] and json.loads(good[1])["verdict"] in {"done", "continue"}
         # A revoked token stops authenticating immediately, even for a request already stored.
         assert registry.revoke_agent_token(first.project, first.agent)
-        import httpx
         async with httpx.AsyncClient(headers={"Authorization": f"Bearer {first.agent}"}) as http:
-            assert (await http.post(base + "/v2/mcp", json={})).status_code == 401
-        # A managed token never opens the legacy v1 endpoint.
-        async with httpx.AsyncClient(headers={"Authorization": f"Bearer {second.agent}"}) as http:
             assert (await http.post(base + "/mcp", json={})).status_code == 401
+        # The former versioned endpoint is closed even for a valid project token.
+        async with httpx.AsyncClient(headers={"Authorization": f"Bearer {second.agent}"}) as http:
+            assert (await http.post(base + "/v2/mcp", json={})).status_code == 401
 
 
 # --------------------------------------------------------------- legacy parity

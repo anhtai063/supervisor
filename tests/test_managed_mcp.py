@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from starlette.testclient import TestClient
 
-from modules.legacy.config import Config
+from server import Config
 from server import build_app
 from tests.test_auth import INIT
 
@@ -46,7 +46,7 @@ def test_managed_mcp_routes_principals_without_opening_legacy_access(tmp_path):
         async def submit_review(self, context, decision_id, submission_id, context_digest, action):
             return str(context.project.id)
 
-    def post(client, token, payload, path="/v2/mcp"):
+    def post(client, token, payload, path="/mcp"):
         return client.post(path, json=payload, headers={
             "Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream",
             "MCP-Protocol-Version": "2025-03-26",
@@ -64,15 +64,15 @@ def test_managed_mcp_routes_principals_without_opening_legacy_access(tmp_path):
             return json.loads(event)["result"]
         return response.json()["result"]
 
-    app = build_app(Config(token="legacy", data_dir=str(tmp_path)), managed_router=ProjectRouter(registry, TestOperations()))
+    app = build_app(Config(host="127.0.0.1", port=0), managed_router=ProjectRouter(registry, TestOperations()))
     with TestClient(app) as client:
         assert post(client, "invalid", INIT).status_code == 401
-        assert post(client, agent_a, INIT, path="/mcp").status_code == 401
+        assert post(client, agent_a, INIT, path="/v2/mcp").status_code == 401
         init = post(client, agent_a, INIT)
         assert init.status_code == 200 and "mcp-session-id" not in init.headers
         report = {"request_id": "same", "summary": "first", "commit": "a" * 40}
         assert call(client, agent_a, "report_and_wait", **report)["isError"]
-        assert call(client, "legacy", "report_and_wait", workflow_id=str(workflow_a), **report)["isError"]
+        assert post(client, "legacy", INIT).status_code == 401
         assert call(client, reviewer_a, "report_and_wait", workflow_id=str(workflow_a), **report)["isError"]
         with ThreadPoolExecutor(max_workers=2) as executor:
             first = executor.submit(call, client, agent_a, "report_and_wait", workflow_id=str(workflow_a), **report)

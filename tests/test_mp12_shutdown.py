@@ -15,7 +15,6 @@ from pathlib import Path
 import httpx
 import pytest
 
-from modules.legacy.config import Config
 from tests.conftest import _free_port
 from tests.gitrepo import command
 from tests.test_mp12_acceptance import (DSN, agent_call, build_operations, kill_lock_session, make_flow, tempfile_dir,
@@ -219,12 +218,11 @@ async def test_review_wait_is_cancelled_on_loss_and_incurred_usage_is_kept(tmp_p
 def child_env(tmp_path, flow, profiles, port):
     env = {k: v for k, v in os.environ.items() if not k.startswith("SUPERVISOR_")}
     env.update({
-        "SUPERVISOR_TOKEN": "legacy-token", "SUPERVISOR_HOST": "127.0.0.1", "SUPERVISOR_PORT": str(port),
+        "SUPERVISOR_HOST": "127.0.0.1", "SUPERVISOR_PORT": str(port),
         "REPO_PATH": flow.sandbox.repo, "TEST_CMD": command(sys.executable, "t.py"),
-        "DATA_DIR": str(tmp_path / "legacy-data"), "SUPERVISOR_POSTGRES_DSN": DSN,
+        "SUPERVISOR_POSTGRES_DSN": DSN,
         "SUPERVISOR_MANAGED_PROFILES": str(profiles), "PYTHONUNBUFFERED": "1",
     })
-    (tmp_path / "legacy-data").mkdir(exist_ok=True)
     return env
 
 
@@ -268,7 +266,7 @@ async def test_lock_loss_stops_the_shared_process_with_a_nonzero_code_and_a_rest
             "summary": "s", "task_id": "TASK-1", "manifest_revision": 1}
     try:
         async def report():
-            async with mcp_session(base + "/v2", token=flow.agent) as client:
+            async with mcp_session(base, token=flow.agent) as client:
                 return await client.call_tool("report_and_wait", args)
 
         call = asyncio.create_task(report())
@@ -286,7 +284,7 @@ async def test_lock_loss_stops_the_shared_process_with_a_nonzero_code_and_a_rest
         assert elapsed < EXIT_DEADLINE_SEC, f"shutdown took {elapsed:.1f}s"
         call.cancel()
         await asyncio.gather(call, return_exceptions=True)
-        # the one shared listener is gone: legacy, managed and admin traffic are all refused
+        # the one shared listener is gone: managed and admin traffic are all refused
         with pytest.raises(httpx.HTTPError):
             httpx.get(base + "/", timeout=2)
         stopped = beat.read_text()
@@ -307,7 +305,7 @@ async def test_lock_loss_stops_the_shared_process_with_a_nonzero_code_and_a_rest
     proc, base = start_process(tmp_path, ok, profiles, "second")
     try:
         assert lock_pid() is not None
-        async with mcp_session(base + "/v2", token=ok.agent) as client:
+        async with mcp_session(base, token=ok.agent) as client:
             result = await client.call_tool("report_and_wait", {
                 "request_id": "again", "workflow_id": str(ok.workflow), "commit": ok.shas["TASK-1"],
                 "summary": "s", "task_id": "TASK-1", "manifest_revision": 1})
@@ -328,7 +326,7 @@ def test_watchdog_ends_the_process_even_when_shutdown_hangs(tmp_path):
         import asyncio, sys
         sys.path.insert(0, {str(SRC / "backend")!r})
         import server
-        from modules.legacy.config import Config
+        from server import Config
         server.EXIT_DEADLINE_SEC = 1.5
 
         class Router:
@@ -340,7 +338,7 @@ def test_watchdog_ends_the_process_even_when_shutdown_hangs(tmp_path):
             async def drain(self):
                 await asyncio.sleep(3600)   # shutdown that never finishes
 
-        config = Config(token="t", host="127.0.0.1", port={_free_port()}, data_dir={str(tmp_path / 'd')!r})
+        config = Config(host="127.0.0.1", port={_free_port()})
         sys.exit(server.serve(config, Router()))
     """), encoding="utf-8")
     (tmp_path / "d").mkdir()

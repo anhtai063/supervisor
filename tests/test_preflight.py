@@ -234,7 +234,7 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
     config = Config(token="test-legacy", host="127.0.0.1", port=0, data_dir=str(tmp_path / "legacy"))
     with start_server(config, managed_router=router) as (url, _):
         def call(token, name, args):
-            response = httpx.post(f"{url}/v2/mcp", headers={
+            response = httpx.post(f"{url}/mcp", headers={
                 "Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream",
                 "MCP-Protocol-Version": "2025-03-26",
             }, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",

@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from modules.legacy.config import Config
+from server import Config
 from modules.verification.infrastructure.isolated_executor import network_isolation_available, scoping_available
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git
@@ -164,27 +164,20 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
     profile_file = tmp_path / "profiles.json"
     profile_file.write_text(json.dumps(profiles), encoding="utf-8")
     router = build_managed_router(dsn, str(profile_file))
-    config = Config(token="isolated-legacy", host="127.0.0.1", port=0, data_dir=str(tmp_path / "legacy"))
-    if real:
-        legacy_repo = Sandbox(tmp_path / "legacy-continuity")
-        legacy_sha = legacy_repo.commit({}, "legacy MCP report")
-        config = legacy_repo.config(token=config.token, host=config.host, port=config.port)
+    config = Config(host="127.0.0.1", port=0)
     with start_server(config, managed_router=router) as (base, _):
         if real:
-            async with mcp_session(base, token=config.token) as legacy:
-                legacy_report = await legacy.call_tool("report_and_wait", {
-                    "summary": "Check existing R7 workflow", "commit": legacy_sha,
-                })
-                assert not legacy_report.isError, legacy_report.content
-                assert json.loads(legacy_report.content[0].text)["verdict"] == "continue"
-            assert legacy_repo.history()[0]["verdict"] == "continue"
-            async with mcp_session(base + "/v2", token=env[bindings[0]["token_env"]]) as reviewer:
+            import httpx
+            async with httpx.AsyncClient() as http:
+                denied = await http.post(base + "/mcp", headers={"Authorization": "Bearer isolated-legacy"}, json={})
+                assert denied.status_code == 401
+            async with mcp_session(base, token=env[bindings[0]["token_env"]]) as reviewer:
                 denied = await reviewer.call_tool("list_pending_decisions", {
                     "workflow_id": profiles[1]["workflow_id"],
                 })
                 assert denied.isError
         async def report(token, payload):
-            async with mcp_session(base + "/v2", token=token) as client:
+            async with mcp_session(base, token=token) as client:
                 result = await client.call_tool("report_and_wait", payload)
                 assert not result.isError, result.content
                 return json.loads(result.content[0].text)
@@ -194,7 +187,7 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
             proc = None
             try:
                 if strict_isolation:
-                    async with mcp_session(base + "/v2", token=env[bindings[0]["token_env"]]) as reviewer:
+                    async with mcp_session(base, token=env[bindings[0]["token_env"]]) as reviewer:
                         scope = {"workflow_id": profiles[0]["workflow_id"]}
                         async with asyncio.timeout(15):
                             while True:
@@ -212,7 +205,7 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
                         })
                         assert denied.isError
                 proc = await asyncio.create_subprocess_exec(
-                    sys.executable, str(entry), "--mcp-url", base + "/v2/mcp",
+                    sys.executable, str(entry), "--mcp-url", base + "/mcp",
                     "--bindings", str(config_file), "--poll-interval", "0.15", env=env,
                 )
                 if stop_during:
@@ -238,7 +231,7 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
                     assert answers[0]["verdict"] == "continue"
                     assert "Review the architecture" in answers[0]["next_instruction"]
                 assert await asyncio.gather(*(report(*entry) for entry in inputs)) == answers
-                async with mcp_session(base + "/v2", token=inputs[0][0]) as agent:
+                async with mcp_session(base, token=inputs[0][0]) as agent:
                     denied = await agent.call_tool("get_report_status", {
                         "workflow_id": inputs[1][1]["workflow_id"], "request_id": "same-report",
                     })
