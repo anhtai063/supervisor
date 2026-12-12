@@ -5,6 +5,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# Give the API priority under contention, including during Git clones.
+CPUWeight=25
+IOWeight=25
+MemoryHigh=30%
 User=agent
 WorkingDirectory=/home/agent/supervisor/src
 EnvironmentFile=/home/agent/supervisor/src/.env

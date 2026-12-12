@@ -5,6 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+CPUWeight=100
+IOWeight=100
 User=agent
 WorkingDirectory=/home/agent/supervisor/src
 EnvironmentFile=/home/agent/supervisor/src/.env

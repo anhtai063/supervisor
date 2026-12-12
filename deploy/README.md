@@ -69,8 +69,24 @@ sudo systemctl start supervisor
 # Sau khi MCP ping trả pong:
 sudo systemctl start supervisor-setup-worker
 systemctl show supervisor supervisor-setup-worker -p User -p WorkingDirectory -p ExecStart -p MainPID -p ActiveState
+systemctl show supervisor supervisor-setup-worker -p ControlGroup -p CPUWeight -p IOWeight -p MemoryHigh
 sudo journalctl -u supervisor -u supervisor-setup-worker -b
 ```
+
+### Phân bổ tài nguyên giữa API và setup worker
+
+Chạy hai unit trên máy dùng cgroup v2 với các controller `cpu`, `io` và
+`memory`. Kiểm tra hai giá trị `ControlGroup` khác nhau. API ghi job vào
+PostgreSQL và setup worker lấy job từ hàng đợi. Các tiến trình Git do
+worker khởi chạy dùng chung cgroup với worker.
+
+Khi hai unit cạnh tranh tài nguyên, trọng số CPU và I/O của API là 100,
+của worker là 25. Mức chia I/O thực tế phụ thuộc thiết bị và bộ lập lịch.
+Worker vẫn có thể dùng CPU nhàn rỗi. `MemoryHigh=30%` là ngưỡng mềm của
+worker tính theo RAM máy. Vượt ngưỡng này có thể làm chậm clone và cài đặt.
+Dùng `systemd-cgtop` để theo dõi khi có tải. Điều chỉnh ngưỡng theo kích thước
+repo và RAM bằng `sudo systemctl edit supervisor-setup-worker.service`,
+rồi khởi động lại riêng worker sau khi job hiện tại hoàn tất.
 
 Chờ log `setup worker started` và xác nhận worker xử lý một setup job fixture.
 Gọi `ping` trên `/mcp` bằng token fixture và gọi `get_report_status` trên
