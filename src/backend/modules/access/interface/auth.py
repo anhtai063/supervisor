@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import hmac
 import json
 from collections.abc import Callable
 
@@ -10,38 +9,26 @@ from modules.access.domain.identity import ManagedPrincipal
 
 
 class BearerAuthMiddleware:
-    def __init__(self, app, token: str, *, review_token: str = "",
-                 authenticate_managed: Callable[[bytes], ManagedPrincipal | None] | None = None):
-        if not token:
-            raise ValueError("token rỗng: từ chối khởi tạo middleware không bảo vệ")
+    def __init__(self, app, *, authenticate_managed: Callable[[bytes], ManagedPrincipal | None]):
+        if not callable(authenticate_managed):
+            raise ValueError("a managed authenticator is required")
         self.app = app
-        self._token = token.encode()
-        self._review_token = review_token.encode()
         self._authenticate_managed = authenticate_managed
 
     async def __call__(self, scope, receive, send):
-        # lifespan phải đi qua để FastMCP khởi tạo session manager
         if scope["type"] == "lifespan":
             await self.app(scope, receive, send)
             return
-        if scope["type"] == "http":
+        if scope["type"] == "http" and scope.get("path") == "/mcp":
             supplied = self._bearer(scope)
-            role = self._role(scope, supplied)
-            principal = None
-            if (role is None and supplied and self._authenticate_managed is not None
-                    and scope.get("path") == "/v2/mcp"):
+            if supplied:
                 principal = await asyncio.to_thread(self._authenticate_managed, supplied)
                 if principal is not None:
-                    role = principal.role
-            if role is not None:
-                state = {**scope.get("state", {}), "supervisor_role": role,
-                         "supervisor_managed_principal": principal}
-                await self.app({**scope, "state": state}, receive, send)
-                return
+                    state = {**scope.get("state", {}), "supervisor_role": principal.role,
+                             "supervisor_managed_principal": principal}
+                    await self.app({**scope, "state": state}, receive, send)
+                    return
         await self._reject(scope, receive, send)
-
-    def _authorized(self, scope) -> bool:
-        return self._role(scope) is not None
 
     @staticmethod
     def _bearer(scope) -> bytes:
@@ -55,16 +42,6 @@ class BearerAuthMiddleware:
                 if not supplied:
                     return b""
         return supplied
-
-    def _role(self, scope, supplied: bytes | None = None) -> str | None:
-        if supplied is None:
-            supplied = self._bearer(scope)
-        if hmac.compare_digest(supplied, self._token):
-            return "agent"
-        if (self._review_token and scope.get("path") == "/v2/mcp" and
-                hmac.compare_digest(supplied, self._review_token)):
-            return "reviewer"
-        return None
 
     async def _reject(self, scope, receive, send):
         if scope["type"] == "websocket":

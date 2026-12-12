@@ -191,21 +191,20 @@ async def process_one_decision(
     model: str,
     schema_path: Path,
     instructions_text: str,
-    workflow_id: int | str = 1,
-    project_id: str | None = None,
+    workflow_id: str,
+    project_id: str,
 ) -> bool:
     decision_id = str(decision["decision_id"])
     context_digest = str(decision["context_digest"])
     ctx = decision.get("context") or {}
     hard_rule = str(ctx.get("hard_rule", ""))
     commit_sha = str(ctx.get("commit_sha", ""))
-    if project_id is not None:
-        encoded = json.dumps(ctx, sort_keys=True, separators=(",", ":")).encode()
-        if (ctx.get("project_id") != project_id or ctx.get("workflow_id") != workflow_id
-                or not re.fullmatch(r"[0-9a-f]{40}", commit_sha)
-                or hashlib.sha256(encoded).hexdigest() != context_digest):
-            log.warning("Rejected decision outside the configured project and workflow binding.")
-            return False
+    encoded = json.dumps(ctx, sort_keys=True, separators=(",", ":")).encode()
+    if (ctx.get("project_id") != project_id or ctx.get("workflow_id") != workflow_id
+            or not re.fullmatch(r"[0-9a-f]{40}", commit_sha)
+            or hashlib.sha256(encoded).hexdigest() != context_digest):
+        log.warning("Rejected decision outside the configured project and workflow binding.")
+        return False
 
     timeout_sec = compute_inference_timeout(decision.get("expires_ms"))
     if timeout_sec is None:
@@ -255,9 +254,9 @@ async def process_one_decision(
     return True
 
 
-async def poll_workflow(args: argparse.Namespace, *, workflow_id: int | str = 1,
-                        project_id: str | None = None,
-                        token_env: str = "SUPERVISOR_DECISION_REVIEW_TOKEN") -> None:
+async def poll_workflow(args: argparse.Namespace, *, workflow_id: str,
+                        project_id: str,
+                        token_env: str) -> None:
     token = os.environ.get(token_env, "").strip()
     if not token:
         raise RuntimeError(f"Reviewer credential is missing from {token_env}")
@@ -298,10 +297,6 @@ async def poll_workflow(args: argparse.Namespace, *, workflow_id: int | str = 1,
 
 
 async def run_worker(args: argparse.Namespace) -> int:
-    if not args.bindings:
-        await poll_workflow(args)
-        return 0
-
     bindings = json.loads(Path(args.bindings).read_text(encoding="utf-8"))
     if not isinstance(bindings, list) or not bindings:
         raise ValueError("Reviewer bindings must be a non-empty list")
@@ -332,19 +327,13 @@ def main() -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    parser = argparse.ArgumentParser(description="Supervisor R7 External MCP Reviewer Worker")
+    parser = argparse.ArgumentParser(description="Supervisor Managed MCP Reviewer Worker")
     parser.add_argument("--mcp-url", default=os.environ.get("SUPERVISOR_MCP_URL"), required=not os.environ.get("SUPERVISOR_MCP_URL"))
-    parser.add_argument("--repo-path", default=os.environ.get("REPO_PATH", ""))
     parser.add_argument("--codex-bin", default=os.environ.get("CODEX_BIN", "codex"))
-    parser.add_argument("--model", default=os.environ.get("REVIEWER_MODEL", "strong"))
-    parser.add_argument("--schema", default=os.environ.get("REVIEWER_SCHEMA", ""))
-    parser.add_argument("--instructions", default=os.environ.get("REVIEWER_INSTRUCTIONS", ""))
     parser.add_argument("--poll-interval", type=float, default=POLL_INTERVAL_SEC)
     parser.add_argument("--once", action="store_true", help="Exit after one poll/review cycle")
-    parser.add_argument("--bindings", help="JSON file with trusted project and workflow reviewer bindings")
+    parser.add_argument("--bindings", required=True, help="JSON file with trusted project and workflow reviewer bindings")
     args = parser.parse_args()
-    if not args.bindings and (not args.repo_path or not args.schema or not args.instructions):
-        parser.error("--repo-path, --schema, and --instructions are required")
     return asyncio.run(run_worker(args))
 
 

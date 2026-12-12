@@ -240,7 +240,7 @@ class PortalActivation:
         workflow, agent, reviewer, proof, activated = row
         result = {"workflow_id": str(workflow), "models": self.models, "agent": {
             key: agent[key] for key in ("credential_id", "commit", "manifest", "build_cmd", "test_cmd", "timeout")
-        }, "reviewer": reviewer, "activated": activated is not None, "mcp_url": origin + "/v2/mcp"}
+        }, "reviewer": reviewer, "activated": activated is not None, "mcp_url": origin + "/mcp"}
         result["agent_config"] = (
             '[mcp_servers.supervisor]\nurl = ' + json.dumps(result["mcp_url"])
             + '\nbearer_token_env_var = "SUPERVISOR_AGENT_TOKEN"\n'
