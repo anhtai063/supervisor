@@ -12,13 +12,13 @@ from types import MappingProxyType
 from uuid import UUID, uuid4
 
 import rules
-from supervisor_backend.policy.domain.decision_context import DecisionContext
+from modules.policy.domain.decision_context import DecisionContext
 from managed_report_storage import ManagedReportClaim, ManagedReportStorage
-from supervisor_backend.project.application.project_routing import ProjectWorkflow
-from supervisor_backend.policy.domain.task_manifest import (
+from modules.project.application.project_routing import ProjectWorkflow
+from modules.policy.domain.task_manifest import (
     FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection,
 )
-from supervisor_backend.verification.application.verifier import Verifier
+from modules.verification.application.verifier import Verifier
 
 log = logging.getLogger("supervisor.managed")
 _LOST = "managed runtime lost ownership"

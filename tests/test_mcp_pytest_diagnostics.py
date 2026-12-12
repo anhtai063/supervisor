@@ -13,7 +13,7 @@ from tests.support.mcp import mcp_session
 
 
 def test_pytest_diagnostics_copies_packaged_plugin(tmp_path):
-    from supervisor_backend.verification.infrastructure.pytest_diagnostics import prepare
+    from modules.verification.infrastructure.pytest_diagnostics import prepare
 
     args = ["pytest"]
     report = prepare(args, {}, str(tmp_path))

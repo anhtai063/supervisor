@@ -13,7 +13,7 @@ Supervisor cung cấp MCP cho luồng xác minh và Web Admin cho quản trị d
 | `tools/` | Các lệnh vận hành và smoke check chạy riêng. |
 | `docs/refactor/` | Bản đồ module, baseline kiểm thử và điều kiện gỡ shim. |
 
-Backend đang chuyển dần vào `src/backend/supervisor_backend/`. Bản đồ module ghi rõ chủ sở hữu của cả file đã di chuyển và file còn ở cấu trúc phẳng. [Bản đồ module](docs/refactor/module-map.toml) · [Shim tương thích](docs/refactor/shims.md)
+Backend đang chuyển dần vào `src/backend/modules/`. Bản đồ module ghi rõ chủ sở hữu của cả file đã di chuyển và file còn ở cấu trúc phẳng. [Bản đồ module](docs/refactor/module-map.toml) · [Shim tương thích](docs/refactor/shims.md)
 
 ## Kiểm thử từ gốc repo
 

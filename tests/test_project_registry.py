@@ -7,7 +7,7 @@ import pytest
 
 
 def test_registry_resolves_packaged_migrations():
-    from supervisor_backend.project.infrastructure import project_registry
+    from modules.project.infrastructure import project_registry
 
     migrations = Path(project_registry.__file__).with_name("postgres_migrations")
     assert (migrations / "001_project_registry.sql").is_file()

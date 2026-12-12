@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from config import Config
-from supervisor_backend.verification.infrastructure.isolated_executor import network_isolation_available, scoping_available
+from modules.verification.infrastructure.isolated_executor import network_isolation_available, scoping_available
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git
 from tests.support.mcp import mcp_session

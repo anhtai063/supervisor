@@ -2,7 +2,7 @@
 
 import sys
 
-from supervisor_backend.verification.application import verifier
+from modules.verification.application import verifier
 
 # Preserve one module object for both import paths.
 sys.modules[__name__] = verifier

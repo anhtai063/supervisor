@@ -10,15 +10,15 @@ import time
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
-from supervisor_backend.platform.command_args import split_command
-from supervisor_backend.policy.domain.decision_context import DecisionContext
+from modules.platform.command_args import split_command
+from modules.policy.domain.decision_context import DecisionContext
 from environment_catalog import TOOLS, version_tuple
-from supervisor_backend.verification.infrastructure.isolated_executor import ExecutionPolicy
-from supervisor_backend.project.infrastructure.project_budget import ProjectBudget
+from modules.verification.infrastructure.isolated_executor import ExecutionPolicy
+from modules.project.infrastructure.project_budget import ProjectBudget
 from rules import DELEGATE_ACTIONS
 from setup_state import cancel_queued, invalidate
-from supervisor_backend.policy.domain.task_manifest import FULL_OID, ManifestError, parse_manifest
-from supervisor_backend.verification.application.verifier import Verifier
+from modules.policy.domain.task_manifest import FULL_OID, ManifestError, parse_manifest
+from modules.verification.application.verifier import Verifier
 
 
 class ActivationError(ValueError):
@@ -380,7 +380,7 @@ class PortalActivation:
         def fetch():
             if self.vault_keys is None:
                 return {}
-            from supervisor_backend.access.infrastructure.credential_vault import resolve, git_env
+            from modules.access.infrastructure.credential_vault import resolve, git_env
             with psycopg.connect(self.dsn) as db:
                 auth = resolve(db, self.vault_keys, project.id, project.git_remote)
                 return git_env(auth) if auth else {}

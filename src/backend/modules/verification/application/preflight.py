@@ -7,9 +7,9 @@ import threading
 
 import psycopg
 
-from supervisor_backend.platform.git_branch import valid_branch
-from supervisor_backend.project.application.project_routing import ProjectWorkflow
-from supervisor_backend.policy.domain.task_manifest import FULL_OID
+from modules.platform.git_branch import valid_branch
+from modules.project.application.project_routing import ProjectWorkflow
+from modules.policy.domain.task_manifest import FULL_OID
 
 log = logging.getLogger(__name__)
 

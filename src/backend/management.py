@@ -5,12 +5,12 @@ from secrets import token_urlsafe
 from pathlib import Path
 from uuid import uuid4, UUID
 import os
-from supervisor_backend.access.infrastructure import accounts
-from supervisor_backend.access.infrastructure import credential_vault as vault
-from supervisor_backend.platform.git_branch import valid_branch
+from modules.access.infrastructure import accounts
+from modules.access.infrastructure import credential_vault as vault
+from modules.platform.git_branch import valid_branch
 from environment_catalog import Catalog, EnvironmentError, inventory
 from setup_state import initialize, snapshot, invalidate, cancel_queued
-from supervisor_backend.onboarding.infrastructure.setup_jobs import (
+from modules.onboarding.infrastructure.setup_jobs import (
     QueueFull, cancel, enqueue, https_git_host, jobs,
 )
 import re

@@ -20,21 +20,21 @@ from dataclasses import asdict, dataclass
 from typing import Optional
 from uuid import uuid4
 
-from supervisor_backend.platform.command_args import split_command
-from supervisor_backend.verification.infrastructure.isolated_executor import (
+from modules.platform.command_args import split_command
+from modules.verification.infrastructure.isolated_executor import (
     CgroupRun, ExecutionPolicy, FetchIdentity, Scope, explicit_environment, fetch_environment, posix_limits, wrap_command,
 )
-from supervisor_backend.verification.infrastructure.pytest_diagnostics import (
+from modules.verification.infrastructure.pytest_diagnostics import (
     failure_details,
     prepare as prepare_pytest_report,
 )
-from supervisor_backend.policy.domain.task_manifest import (
+from modules.policy.domain.task_manifest import (
     FULL_OID, ManifestError, TaskManifest, TaskSelection, WorkflowTask, parse_manifest, parse_markers,
 )
-from supervisor_backend.policy.domain.verify_result import VerifyResult
+from modules.policy.domain.verify_result import VerifyResult
 
 if os.name == "nt":
-    from supervisor_backend.verification.infrastructure.windows_job import launch as launch_windows
+    from modules.verification.infrastructure.windows_job import launch as launch_windows
 
 log = logging.getLogger("supervisor.verifier")
 

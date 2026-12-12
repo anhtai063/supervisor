@@ -56,7 +56,7 @@ def stored(flow, request_id):
 
 
 def count_verify(monkeypatch):
-    from supervisor_backend.verification.application.verifier import Verifier
+    from modules.verification.application.verifier import Verifier
     calls = []
     real = Verifier.verify
     monkeypatch.setattr(Verifier, "verify", lambda self, commit: calls.append(commit) or real(self, commit))
@@ -309,7 +309,7 @@ def test_clearing_stop_alone_does_not_reset_counters_but_a_blocked_answer_does(t
 
 async def test_stop_during_a_run_closes_the_session_and_discards_the_streak(
         tmp_path, registry, store, monkeypatch):
-    from supervisor_backend.verification.application.verifier import Verifier
+    from modules.verification.application.verifier import Verifier
     flow = make_flow(tmp_path, "midstop2", registry, budget=0, test_script=fail_script("delta failure"))
     router = build_operations([flow])
     assert verdict(await agent_call(router, flow, "r1")) == "continue"

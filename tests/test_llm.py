@@ -11,7 +11,7 @@ import rules
 import storage
 from config import Config
 from engine import Engine
-from supervisor_backend.verification.application.verifier import VerifyResult
+from modules.verification.application.verifier import VerifyResult
 
 
 SHA = "a" * 40

@@ -13,7 +13,7 @@ from config import Config
 from storage import Storage, StorageError, connect
 from tests.conftest import TOKEN, start_server
 from tests.support.mcp import mcp_session
-from supervisor_backend.verification.application.verifier import Verifier, VerifyResult
+from modules.verification.application.verifier import Verifier, VerifyResult
 
 
 REPORT = {"request_id": "integration-1", "summary": "verify", "commit": "a" * 40}

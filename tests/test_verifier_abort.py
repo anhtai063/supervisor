@@ -15,10 +15,10 @@ import time
 
 import pytest
 
-from supervisor_backend.verification.application import verifier as verifier_module
-from supervisor_backend.verification.infrastructure import windows_job
+from modules.verification.application import verifier as verifier_module
+from modules.verification.infrastructure import windows_job
 from tests.gitrepo import Sandbox, command
-from supervisor_backend.verification.application.verifier import Verifier
+from modules.verification.application.verifier import Verifier
 
 windows_only = pytest.mark.skipif(os.name != "nt", reason="Windows Job Object")
 posix_only = pytest.mark.skipif(os.name == "nt", reason="uses process groups to stand in for a Job Object")

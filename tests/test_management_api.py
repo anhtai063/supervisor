@@ -63,7 +63,7 @@ def test_migration_010_invalidates_old_sessions_and_adds_columns(schema_dsn):
     import psycopg
     from pathlib import Path
 
-    from supervisor_backend.project.infrastructure import project_registry
+    from modules.project.infrastructure import project_registry
 
     folder = Path(project_registry.__file__).with_name("postgres_migrations")
     registry = project_registry.ProjectRegistry(schema_dsn)

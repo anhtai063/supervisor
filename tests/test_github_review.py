@@ -8,7 +8,7 @@ import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from supervisor_backend.verification.infrastructure import github_review
+from modules.verification.infrastructure import github_review
 from project_registry import ReviewBranch
 
 HEAD = "a" * 40

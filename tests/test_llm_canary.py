@@ -11,7 +11,7 @@ from engine import Engine
 from llm_metrics import metrics
 from storage_admin import export_history
 from tests.test_llm import gateway, proposal
-from supervisor_backend.verification.application.verifier import VerifyResult
+from modules.verification.application.verifier import VerifyResult
 
 
 async def test_isolated_llm_accounting_canary(tmp_path, monkeypatch, caplog):

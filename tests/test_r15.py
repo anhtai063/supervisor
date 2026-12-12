@@ -11,7 +11,7 @@ import storage
 from config import Config
 from engine import Engine
 from storage import DB_NAME, Storage, StorageError, connect
-from supervisor_backend.verification.application.verifier import _Run, Verifier
+from modules.verification.application.verifier import _Run, Verifier
 
 
 def _nonhot_crash(path):

@@ -138,7 +138,7 @@ async def test_stop_before_report_gives_the_agent_a_blocked_verdict(tmp_path, re
 
 async def test_stop_during_verification_discards_result_budget_and_evidence(tmp_path, registry, monkeypatch):
     from managed_report_storage import ManagedReportStorage
-    from supervisor_backend.verification.application.verifier import Verifier
+    from modules.verification.application.verifier import Verifier
 
     flow = make_flow(tmp_path, "midstop", registry, budget=5)
     router = build_operations([flow])
@@ -178,7 +178,7 @@ async def test_stop_is_scoped_to_one_workflow(tmp_path, registry):
 
 async def test_replay_conflict_and_restart_never_rerun_verification(tmp_path, registry, monkeypatch):
     from managed_report_storage import ManagedReportConflict
-    from supervisor_backend.verification.application.verifier import Verifier
+    from modules.verification.application.verifier import Verifier
 
     flow = make_flow(tmp_path, "replay", registry, budget=0)
     calls = []
@@ -283,7 +283,7 @@ async def test_invalid_request_ids_and_commits_do_not_reserve_state(tmp_path, re
 async def test_second_runtime_is_refused_and_lost_lock_fences_the_stale_runtime(tmp_path, registry, monkeypatch):
     import psycopg
     from managed_report_storage import ManagedReportStorage
-    from supervisor_backend.verification.application.verifier import Verifier
+    from modules.verification.application.verifier import Verifier
 
     flow = make_flow(tmp_path, "fence", registry, budget=5)
     old, new = build_operations([flow]), build_operations([flow])

@@ -16,7 +16,7 @@ import signal
 import sys
 import threading
 
-from supervisor_backend.onboarding.infrastructure import setup_jobs
+from modules.onboarding.infrastructure import setup_jobs
 
 EXIT_CONFIG = 2
 EXIT_ALREADY_RUNNING = 75
@@ -133,7 +133,7 @@ def main(env=None):
 
     keyring = None
     if env.get("SUPERVISOR_VAULT_KEYS", "").strip():
-        from supervisor_backend.access.infrastructure.credential_vault import Keyring, VaultError
+        from modules.access.infrastructure.credential_vault import Keyring, VaultError
 
         try:
             keyring = Keyring.from_env(env["SUPERVISOR_VAULT_KEYS"])

@@ -7,8 +7,8 @@ import json
 from typing import Protocol
 from uuid import UUID
 
-from supervisor_backend.access.interface.auth import ManagedPrincipal
-from supervisor_backend.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
+from modules.access.interface.auth import ManagedPrincipal
+from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,7 +2,7 @@
 
 import sys
 
-from supervisor_backend.access.interface import auth
+from modules.access.interface import auth
 
 # Preserve one module object for both import paths.
 sys.modules[__name__] = auth

@@ -17,7 +17,7 @@ import unicodedata
 from dataclasses import dataclass, replace
 from typing import Optional
 
-from supervisor_backend.policy.domain.verify_result import VerifyResult
+from modules.policy.domain.verify_result import VerifyResult
 
 _TASK_RE = re.compile(r"^\s*-\s+\[([ xX])\]\s*(.*?)\s*$")
 FILTER_VERSION = "3"

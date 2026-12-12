@@ -8,7 +8,7 @@ if __name__ == "__main__":
 
     raise SystemExit(main())
 else:
-    from supervisor_backend.onboarding.infrastructure import setup_jobs
+    from modules.onboarding.infrastructure import setup_jobs
 
     # Preserve one module object for both import paths.
     sys.modules[__name__] = setup_jobs

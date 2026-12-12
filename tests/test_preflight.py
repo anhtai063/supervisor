@@ -38,8 +38,8 @@ def register(registry, remote):
 
 
 def test_verifier_fingerprint_preserves_persisted_preflight_format():
-    from supervisor_backend.verification.infrastructure.isolated_executor import ExecutionPolicy
-    from supervisor_backend.verification.application.verifier import Verifier
+    from modules.verification.infrastructure.isolated_executor import ExecutionPolicy
+    from modules.verification.application.verifier import Verifier
 
     settings = {"scope_filesystem": True, "require_namespaces": True, "export_tree": True}
     restricted = Verifier("repo", "build", "test", 20, expected_branch="main",
@@ -112,7 +112,7 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
 
 def test_preflight_postgres_limits_reclaim_and_fencing(registry):
     from managed_report_storage import ManagedReportStorage
-    from supervisor_backend.verification.infrastructure.preflight_queue import PreflightQueue
+    from modules.verification.infrastructure.preflight_queue import PreflightQueue
 
     dsn, registry = registry
     a = register(registry, "https://example.test/a")
@@ -160,8 +160,8 @@ def test_preflight_postgres_limits_reclaim_and_fencing(registry):
 
 
 def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeypatch):
-    from supervisor_backend.verification.application import verifier as verifier_module
-    from supervisor_backend.verification.infrastructure.isolated_executor import scoping_available
+    from modules.verification.application import verifier as verifier_module
+    from modules.verification.infrastructure.isolated_executor import scoping_available
     from managed_runtime import build_managed_router
 
     # Windows/containers without Linux namespaces still exercise real Git, export,
