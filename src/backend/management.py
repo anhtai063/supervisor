@@ -8,8 +8,8 @@ import os
 from modules.access.infrastructure import accounts
 from modules.access.infrastructure import credential_vault as vault
 from modules.platform.git_branch import valid_branch
-from environment_catalog import Catalog, EnvironmentError, inventory
-from setup_state import initialize, snapshot, invalidate, cancel_queued
+from modules.onboarding.infrastructure.environment_catalog import Catalog, EnvironmentError, inventory
+from modules.onboarding.infrastructure.setup_state import initialize, snapshot, invalidate, cancel_queued
 from modules.onboarding.infrastructure.setup_jobs import (
     QueueFull, cancel, enqueue, https_git_host, jobs,
 )

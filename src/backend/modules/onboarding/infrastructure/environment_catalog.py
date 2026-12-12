@@ -126,7 +126,7 @@ def observed_version(path, command):
 
 def inventory(catalog):
     def probe(argv):
-        return subprocess.run(argv, env=probe_env(), cwd=Path(__file__).resolve().parents[1],
+        return subprocess.run(argv, env=probe_env(), cwd=Path(__file__).resolve().parents[4],
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               timeout=2, check=True).stdout
 

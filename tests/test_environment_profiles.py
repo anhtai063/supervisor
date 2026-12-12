@@ -7,8 +7,8 @@ import subprocess
 
 import pytest
 
-import environment_catalog as environment
-import setup_jobs
+from modules.onboarding.infrastructure import environment_catalog as environment
+from modules.onboarding.infrastructure import setup_jobs
 from tests.test_management_api import VIEWER, _login, _register, schema_dsn  # noqa: F401
 from tests.test_setup_jobs import HOSTS, _setup
 
@@ -22,6 +22,23 @@ def test_compatibility_uses_observed_release_lines():
     assert environment.compatible("22.14.5", "22.14.1")
     assert not environment.compatible("22.15.0", "22.14.1")
     assert not environment.compatible("22.14.0", "22.14.1")
+
+
+def test_inventory_probes_from_the_source_root(monkeypatch):
+    source = Path(__file__).resolve().parents[1] / "src"
+    calls = []
+
+    def probe(argv, *, cwd, **kwargs):
+        calls.append((argv, cwd))
+        return subprocess.CompletedProcess(argv, 0, stdout=b"git version 2.49.1")
+
+    monkeypatch.setattr(environment.shutil, "which", lambda name: name if name == "git" else None)
+    monkeypatch.setattr(environment.subprocess, "run", probe)
+
+    environment.inventory(environment.Catalog({}, {}))
+
+    assert source.is_dir()
+    assert calls == [(["git", "--version"], source)]
 
 
 def test_catalog_rejects_unpinned_artifacts_and_unapproved_profile_input(tmp_path):

@@ -13,8 +13,8 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 from urllib.parse import urlsplit
 
-from environment_catalog import EnvironmentError, probe_env
-from setup_state import cancel_queued as cancel_queued
+from modules.onboarding.infrastructure.environment_catalog import EnvironmentError, probe_env
+from modules.onboarding.infrastructure.setup_state import cancel_queued as cancel_queued
 
 
 @dataclass(frozen=True)
@@ -420,7 +420,7 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=N
 
             evidence = installer.apply(profile, probe, raise_if_cancelled, _limits().timeout_sec)
         elif step == 6:
-            from portal_activation import ActivationError, verify_onboarding
+            from modules.onboarding.infrastructure.portal_activation import ActivationError, verify_onboarding
 
             if urlsplit(remote).scheme != 'https' or urlsplit(remote).hostname not in allowed_hosts:
                 raise EnvironmentError("remote_not_allowed")

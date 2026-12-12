@@ -15,8 +15,8 @@ import pytest
 if os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN"):
     import psycopg
 
-import setup_jobs
-from setup_state import invalidate
+from modules.onboarding.infrastructure import setup_jobs
+from modules.onboarding.infrastructure.setup_state import invalidate
 from tests.test_management_api import ADMIN, VIEWER, _login, _register, schema_dsn  # noqa: F401
 from tests.test_setup_cancel_invalidate import _anonymous, _cancel, _queue, _revisions
 from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps

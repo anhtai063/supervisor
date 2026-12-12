@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-import setup_jobs
+from modules.onboarding.infrastructure import setup_jobs
 from tests.test_management_api import ADMIN, VIEWER, _login, _register, schema_dsn  # noqa: F401
 from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
 

@@ -12,11 +12,11 @@ from uuid import UUID, uuid4
 
 from modules.platform.command_args import split_command
 from modules.policy.domain.decision_context import DecisionContext
-from environment_catalog import TOOLS, version_tuple
+from modules.onboarding.infrastructure.environment_catalog import TOOLS, version_tuple
 from modules.verification.infrastructure.isolated_executor import ExecutionPolicy
 from modules.project.infrastructure.project_budget import ProjectBudget
 from rules import DELEGATE_ACTIONS
-from setup_state import cancel_queued, invalidate
+from modules.onboarding.infrastructure.setup_state import cancel_queued, invalidate
 from modules.policy.domain.task_manifest import FULL_OID, ManifestError, parse_manifest
 from modules.verification.application.verifier import Verifier
 
@@ -246,7 +246,7 @@ class PortalActivation:
             + '\nbearer_token_env_var = "SUPERVISOR_AGENT_TOKEN"\n'
         )
         if reviewer:
-            directory = Path(__file__).resolve().parents[1] / "mcp_tool" / "reviewer"
+            directory = Path(__file__).resolve().parents[4] / "mcp_tool" / "reviewer"
             result["reviewer_binding"] = [{
                 "project_id": str(project), "workflow_id": str(workflow),
                 "token_env": "SUPERVISOR_REVIEWER_TOKEN_" + project.hex.upper(),

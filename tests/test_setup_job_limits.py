@@ -16,9 +16,9 @@ import pytest
 if os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN"):
     import psycopg
 
-import setup_jobs
-import setup_worker
-from setup_jobs import JobLimitExceeded, JobLimits, QueueFull
+from modules.onboarding.infrastructure import setup_jobs
+from modules.onboarding.interface import setup_worker
+from modules.onboarding.infrastructure.setup_jobs import JobLimitExceeded, JobLimits, QueueFull
 from tests.test_management_api import ADMIN, VIEWER, _login, _register, schema_dsn  # noqa: F401
 from tests.test_setup_cancel_invalidate import _queue
 from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps

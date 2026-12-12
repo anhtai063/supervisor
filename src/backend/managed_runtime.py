@@ -74,7 +74,7 @@ def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=Non
     store = ManagedReportStorage(dsn)
     portal = None
     if portal_root:
-        from portal_activation import PortalActivation
+        from modules.onboarding.infrastructure.portal_activation import PortalActivation
 
         portal = PortalActivation(dsn, portal_root, tool_cache, reviewer_models, executions.keys(), vault_keys)
     operations = ManagedWorkflowOperations(store, executions, resolve_execution=portal.execution if portal else None)

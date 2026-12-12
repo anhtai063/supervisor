@@ -5,9 +5,9 @@ import time
 
 import pytest
 
-import setup_jobs
-import setup_worker
-from setup_worker import SetupWorker, WorkerAlreadyRunning, WorkerLost
+from modules.onboarding.infrastructure import setup_jobs
+from modules.onboarding.interface import setup_worker
+from modules.onboarding.interface.setup_worker import SetupWorker, WorkerAlreadyRunning, WorkerLost
 from tests.test_management_api import ADMIN, schema_dsn  # noqa: F401
 from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
 

@@ -8,7 +8,7 @@ from tests.test_management_api import ADMIN, ORIGIN, _register, schema_dsn  # no
 
 
 def test_activation_reviewer_binding_resolves_packaged_files(tmp_path, monkeypatch):
-    from portal_activation import PortalActivation
+    from modules.onboarding.infrastructure.portal_activation import PortalActivation
 
     portal = PortalActivation("", tmp_path, None, ("fixture",))
     agent = dict.fromkeys(("credential_id", "commit", "manifest", "build_cmd", "test_cmd", "timeout"))
@@ -27,7 +27,7 @@ def test_activation_requires_current_project_credentials_and_stop_generation(sch
     from starlette.testclient import TestClient
 
     from management import build_management
-    from portal_activation import PortalActivation, digest
+    from modules.onboarding.infrastructure.portal_activation import PortalActivation, digest
     from project_registry import ProjectRegistry
     from project_routing import ProjectWorkflow
 

@@ -4,7 +4,8 @@ Backend imports use `src/backend` as the Python import root. The reviewer is lau
 
 | Compatibility path | Canonical path | Removal condition |
 | --- | --- | --- |
-| `src/backend/setup_jobs.py` | `modules.onboarding.infrastructure.setup_jobs` for imports and `src/backend/setup_worker.py` for the worker CLI | Remove once in-repo tests and tools use the qualified import and the legacy script and import paths are retired for operators. |
+| `src/backend/setup_jobs.py` | `modules.onboarding.infrastructure.setup_jobs` for imports and `modules.onboarding.interface.setup_worker` for the CLI | Remove after operators retire the old setup-jobs CLI and import paths. |
+| `src/backend/setup_worker.py` | `modules.onboarding.interface.setup_worker` | Remove after the systemd unit and operator commands use the qualified worker CLI and the flat import is retired. |
 | `src/backend/command_args.py` | `modules.platform.command_args` | Remove after the legacy module move switches `config.py` to the qualified import, the compatibility test uses the qualified path, and the old import is retired for external callers. |
 | `src/backend/git_branch.py` | `modules.platform.git_branch` | Remove after the compatibility test uses the qualified import and the old import is retired for external callers. |
 | `src/backend/task_manifest.py` | `modules.policy.domain.task_manifest` | Remove after the legacy move updates `engine.py` and `storage.py`, tests migrate, and the flat import is retired for external callers. |

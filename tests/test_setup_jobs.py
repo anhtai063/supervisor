@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-import setup_jobs
+from modules.onboarding.infrastructure import setup_jobs
 from tests.test_management_api import ADMIN, REMOTE, VIEWER, _client, _login, _register, schema_dsn  # noqa: F401
 
 HOSTS = {"example.test"}
@@ -184,7 +184,7 @@ def test_only_one_worker_runs_at_a_time(schema_dsn, monkeypatch):
 def test_invalidation_during_execution_fences_the_result(schema_dsn, monkeypatch):
     import psycopg
 
-    from setup_state import invalidate
+    from modules.onboarding.infrastructure.setup_state import invalidate
 
     admin, project, db = _setup(schema_dsn)
 
@@ -204,7 +204,7 @@ def test_invalidation_during_execution_fences_the_result(schema_dsn, monkeypatch
 
 
 def test_invalidating_a_running_step_does_not_allow_a_second_active_job(schema_dsn):
-    from setup_state import invalidate
+    from modules.onboarding.infrastructure.setup_state import invalidate
 
     admin, project, db = _setup(schema_dsn)
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2})

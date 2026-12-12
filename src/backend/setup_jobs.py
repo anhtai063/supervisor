@@ -1,10 +1,10 @@
-"""Compatibility entry point for onboarding setup jobs."""
+"""Compatibility entry point for onboarding setup_jobs."""
 
 import sys
 
 
 if __name__ == "__main__":
-    from setup_worker import main
+    from modules.onboarding.interface.setup_worker import main
 
     raise SystemExit(main())
 else:
