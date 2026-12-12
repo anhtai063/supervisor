@@ -59,5 +59,7 @@ bootstrap = [
     "backend/modules/bootstrap/infrastructure/managed_runtime",
     "backend/modules/__init__",
     "mcp_tool/tools",
+    "mcp_tool/tools_v1",
+    "mcp_tool/tools_v2",
 ]
 reviewer = ["mcp_tool/reviewer/reviewer_worker"]

@@ -1,0 +1,39 @@
+"""Register tools for the legacy MCP endpoint."""
+
+from __future__ import annotations
+
+import asyncio
+
+from mcp.server.fastmcp import FastMCP
+
+
+MAX_SLEEP_SECONDS = 300  # khoảng hợp lệ của sleep_seconds: [0, 300]
+
+
+def register_v1_tools(mcp: FastMCP, engine) -> None:
+    @mcp.tool()
+    async def ping(sleep_seconds: int = 0) -> str:
+        """Kiểm tra đường ống MCP. Ngủ `sleep_seconds` giây (0..300) rồi trả "pong".
+
+        Dùng sleep_seconds=90 để thử timeout của Codex Desktop.
+        Ngoài khoảng [0, 300] thì trả lỗi, không tự cắt giá trị.
+        """
+        if not 0 <= sleep_seconds <= MAX_SLEEP_SECONDS:
+            raise ValueError(
+                f"sleep_seconds phải nằm trong [0, {MAX_SLEEP_SECONDS}], nhận được {sleep_seconds}"
+            )
+        if sleep_seconds:
+            await asyncio.sleep(sleep_seconds)
+        return "pong"
+
+    @mcp.tool()
+    async def report_and_wait(summary: str, commit: str, test_output: str = "") -> str:
+        """Báo cáo xong một task và chờ chỉ thị tiếp theo.
+
+        Supervisor tự build/test commit rồi trả JSON {verdict, assessment, next_instruction}.
+        Nếu bị kẹt, gửi summary bắt đầu bằng "BLOCKED:" kèm lý do để đóng phiên ngay.
+        Báo cáo bị kẹt trả thêm rule và source. File STOP luôn được ưu tiên.
+        verdict: "continue" (làm theo next_instruction), "done" hoặc "blocked" (dừng).
+        test_output chỉ để tham khảo, không được tin.
+        """
+        return await engine.report_and_wait(summary, commit, test_output)
