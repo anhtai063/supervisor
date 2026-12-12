@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 import sys
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -206,6 +207,61 @@ async def test_replay_conflict_and_restart_never_rerun_verification(tmp_path, re
     status = json.loads(await restarted.get_report_status(principal, flow.workflow, "r1"))
     assert status["status"] == "finalized" and status["result"] == json.loads(answers[0])
     assert len(calls) == 1
+
+
+async def test_disconnected_waiter_after_committed_claim(tmp_path, registry, monkeypatch):
+    import psycopg
+
+    flow = make_flow(tmp_path, "disconnect", registry, budget=0, done=False)
+    other = make_flow(tmp_path, "independent", registry, budget=0)
+    router = build_operations([flow, other])
+    store = router._operations._store
+    committed, release = threading.Event(), threading.Event()
+    claim, finalize = store.claim, store.finalize
+    finalized = []
+
+    def claim_at_barrier(*args):
+        claimed = claim(*args)
+        if claimed and claimed.request_id == "disconnect":
+            committed.set()
+            assert release.wait(30)
+        return claimed
+
+    def count_finalize(claimed, *args, **kwargs):
+        finalized.append(claimed.request_id)
+        return finalize(claimed, *args, **kwargs)
+
+    monkeypatch.setattr(store, "claim", claim_at_barrier)
+    monkeypatch.setattr(store, "finalize", count_finalize)
+    await router.reconcile_startup()
+    waiter = asyncio.create_task(agent_call(router, flow, "disconnect"))
+    try:
+        assert await asyncio.to_thread(committed.wait, 10)
+        key = (flow.project, flow.workflow, "disconnect")
+        assert store.status(*key).state == "running"
+        waiter.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiter
+        assert json.loads(await agent_call(router, other, "other"))["verdict"] == "done"
+
+        release.set()
+        await wait_until(lambda: store.status(*key).state == "finalized")
+        saved = store.status(*key).response
+        assert saved["verdict"] == "continue"
+        assert json.loads(await agent_call(router, flow, "disconnect")) == saved
+        assert finalized.count("disconnect") == 1
+        assert store.session_counters(*key[:2])[0] == 1
+        with psycopg.connect(DSN) as db:
+            assert db.execute(
+                "SELECT round_no, fence FROM managed_report_requests "
+                "WHERE (project_id, workflow_id, request_id) = (%s, %s, %s)", key,
+            ).fetchone() == (1, 2)
+        assert json.loads(await agent_call(router, flow, "following"))["verdict"] == "continue"
+        assert store.session_counters(*key[:2])[0] == 2
+    finally:
+        release.set()
+        await asyncio.gather(waiter, return_exceptions=True)
+        await router.drain()
 
 
 async def test_invalid_request_ids_and_commits_do_not_reserve_state(tmp_path, registry):

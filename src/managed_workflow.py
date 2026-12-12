@@ -45,6 +45,7 @@ class ManagedWorkflowOperations:
         self._lock_check_sec = lock_check_sec
         self._monitor: asyncio.Task | None = None
         self._lost = False
+        self._draining = False
         self._cleanup_sec = cleanup_sec
         self._exit_handler: Callable[[], None] | None = None
         self._exit_task: asyncio.Task | None = None
@@ -103,13 +104,14 @@ class ManagedWorkflowOperations:
                 log.error("managed_runtime_exit_handler_failed")
 
     async def drain(self) -> None:
-        if self._monitor is not None:
-            self._monitor.cancel()
-            await asyncio.gather(self._monitor, return_exceptions=True)
-            self._monitor = None
+        self._draining = True
         try:
-            await asyncio.gather(*tuple(self._running), return_exceptions=True)
+            await asyncio.gather(*(asyncio.shield(task) for task in self._running), return_exceptions=True)
         finally:
+            if self._monitor is not None:
+                self._monitor.cancel()
+                await asyncio.gather(self._monitor, return_exceptions=True)
+                self._monitor = None
             if self._authority is not None:
                 self._authority.close()
                 self._authority = None
@@ -124,6 +126,8 @@ class ManagedWorkflowOperations:
             raise ValueError("workflow execution is unavailable")
         if self._lost:
             raise RuntimeError(_LOST)
+        if self._draining:
+            raise RuntimeError("managed runtime is draining")
         if not FULL_OID.fullmatch(commit):
             raise ValueError("managed reports require a full commit SHA")
         if (task_id is None) != (manifest_revision is None):
@@ -131,23 +135,32 @@ class ManagedWorkflowOperations:
         selection = TaskSelection(task_id, manifest_revision) if task_id is not None else None
         payload = [summary, commit, test_output, task_id, manifest_revision]
         fingerprint = hashlib.sha256(json.dumps(payload, separators=(",", ":")).encode()).hexdigest()
+        task = asyncio.create_task(
+            self._execute_report(context, execution, request_id, fingerprint, commit, summary, selection),
+        )
+        self._running.add(task)
+        task.add_done_callback(self._complete)
+        return await asyncio.shield(task)
+
+    async def _execute_report(self, context, execution, request_id, fingerprint, commit, summary, selection) -> str:
+        if self._lost:
+            raise RuntimeError(_LOST)
+        scope = (context.project.id, context.workflow_id)
         record = await asyncio.to_thread(self._store.register, *scope, request_id, fingerprint)
+        if self._lost:
+            raise RuntimeError(_LOST)
         if record.state == "finalized":
             return json.dumps(record.response)
         claim = await asyncio.to_thread(self._store.claim, *scope, request_id, self._owner)
         if claim is None:
+            if self._lost:
+                raise RuntimeError(_LOST)
             record = (await asyncio.to_thread(self._store.reject_for_stop, *scope, request_id)
                       or await asyncio.to_thread(self._store.status, *scope, request_id))
             if record.state == "finalized":
                 return json.dumps(record.response)
             return await self.get_report_status(context, request_id)
-        task = asyncio.create_task(self._run(context, execution, claim, commit, summary, selection))
-        self._running.add(task)
-        self._running_verifiers[task] = execution.verifier
-        if self._lost:
-            execution.verifier.abort()
-        task.add_done_callback(self._complete)
-        return await asyncio.shield(task)
+        return await self._run(context, execution, claim, commit, summary, selection)
 
     def _complete(self, task: asyncio.Task) -> None:
         self._running.discard(task)
@@ -157,11 +170,13 @@ class ManagedWorkflowOperations:
 
     async def _run(self, context, execution, claim, commit, summary, selection) -> str:
         try:
+            if self._lost:
+                raise RuntimeError(_LOST)
             return await self._process(context, execution, claim, commit, summary, selection)
         except ManifestError:
+            await asyncio.to_thread(self._store.interrupt, claim)
             if self._lost:
                 raise RuntimeError(_LOST) from None
-            await asyncio.to_thread(self._store.interrupt, claim)
             raise
         except (Exception, asyncio.CancelledError):
             await asyncio.to_thread(self._store.interrupt, claim)
@@ -178,12 +193,17 @@ class ManagedWorkflowOperations:
         # decided from the durable counter before any verification, evidence or LLM spend.
         if rules.needs_verification(stop=stop, round_no=claim.round_no, max_rounds=execution.max_rounds,
                                     blocked_reason=client_blocked):
+            if self._lost:
+                raise RuntimeError(_LOST)
+            self._running_verifiers[asyncio.current_task()] = verifier
             if selection is not None:
                 if execution.manifest is None:
                     raise ManifestError("workflow has no approved task manifest")
                 completed = await asyncio.to_thread(
                     verifier.validate_task_commit, execution.manifest, selection, commit,
                 )
+            if self._lost:
+                raise RuntimeError(_LOST)
             result = await asyncio.to_thread(verifier.verify, commit)
             if self._lost:
                 raise RuntimeError(_LOST)  # result of an aborted or unowned run is never used
@@ -227,6 +247,8 @@ class ManagedWorkflowOperations:
                 decision = replace(decision, verdict="blocked", rule="coverage_invalid",
                                    assessment="Managed manifest coverage is not established.",
                                    next_instruction=rules._HALT)
+        if self._lost:
+            raise RuntimeError(_LOST)
         if result is not None:
             facts = DecisionContext(
                 context.project.key, commit, decision.rule, result.status, result.phase, result.exit_code,
@@ -258,6 +280,8 @@ class ManagedWorkflowOperations:
                     await asyncio.sleep(0.1)
                 if self._lost:
                     raise RuntimeError(_LOST)  # reviewer wait is cancelled; the reservation already made stays charged
+        if self._lost:
+            raise RuntimeError(_LOST)
         response = {key: getattr(decision, key) for key in ("verdict", "assessment", "next_instruction")}
         if result is not None and decision.rule != "stop":
             diagnostic = result.report_diagnostic()
