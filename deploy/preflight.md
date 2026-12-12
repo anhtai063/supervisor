@@ -12,7 +12,7 @@ installed by the normal PostgreSQL registry migrations.
 setup jobs retain their existing execution controls.
 
 1. Push the branch. With its project agent token, call `start_preflight` on
-   `/v2/mcp` with `workflow_id`, `request_id`, `branch`, and full `commit` SHA.
+   `/mcp` with the workflow UUID in `workflow_id`, `request_id`, `branch`, and full `commit` SHA.
 2. Poll `get_preflight_status` with the same workflow and request ID. If
    submission times out, resend the same arguments. An existing result is
    scoped to the requesting project and workflow.

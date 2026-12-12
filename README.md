@@ -1,6 +1,13 @@
 # Supervisor
 
-Supervisor cung cấp MCP cho luồng xác minh và Web Admin cho quản trị dự án.
+Supervisor cung cấp MCP tại `/mcp` cho luồng xác minh dùng PostgreSQL và Web
+Admin cho quản trị dự án. Client MCP dùng token agent hoặc reviewer của dự án
+và UUID của workflow. Báo cáo cần thêm `request_id` để tra cứu và gửi lại an toàn.
+
+Runtime yêu cầu `SUPERVISOR_POSTGRES_DSN` và ít nhất một trong hai cấu hình
+`SUPERVISOR_MANAGED_PROFILES` hoặc `SUPERVISOR_PORTAL_ACTIVATION=on`.
+Nếu đang chuyển từ MCP v1 hoặc từ `/v2/mcp`, làm theo hướng dẫn cutover.
+[Runbook triển khai](deploy/README.md) · [Cutover](deploy/managed-cutover.md)
 
 ## Cấu trúc repo
 

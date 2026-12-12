@@ -1,16 +1,21 @@
-# Deploy Supervisor MCP (GĐ A, B và C)
+# Triển khai Supervisor MCP dùng PostgreSQL
+
+Listener phục vụ MCP tại `/mcp`. Cấu hình `SUPERVISOR_POSTGRES_DSN` và
+`SUPERVISOR_MANAGED_PROFILES` hoặc bật `SUPERVISOR_PORTAL_ACTIVATION=on`.
+Mỗi client MCP dùng token agent hoặc reviewer của dự án. Nếu chuyển từ
+listener hoặc cấu hình cũ, dùng [runbook cutover](managed-cutover.md).
 
 ## Chạy thử cục bộ
-Từ gốc checkout trên Linux:
+Từ gốc checkout trên Linux, chuẩn bị môi trường và file cấu hình:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r src/backend/requirements-dev.txt
-python -m pytest -q
-cd src
-cp backend/.env.example .env && sed -i "s/^SUPERVISOR_TOKEN=.*/SUPERVISOR_TOKEN=$(openssl rand -hex 32)/" .env
-python backend/server.py          # nghe 0.0.0.0:8765, endpoint /mcp
+python -m pip install -r src/backend/requirements.txt
+install -m 600 src/backend/.env.example src/.env
 ```
+
+Điền DSN của PostgreSQL thử nghiệm và cấu hình workflow theo mục candidate,
+rồi chạy `cd src && python backend/server.py`.
 
 ## Cài candidate trên Linux từ checkout sạch
 
@@ -36,19 +41,22 @@ install -m 600 src/backend/.env.example src/.env
 ```
 
 Hai unit giữ thư mục làm việc `src/` và đọc cấu hình từ `src/.env`.
-Trong `src/.env`, đặt token và mật khẩu thử nghiệm. Đặt `REPO_PATH`,
-`TEST_CMD` và `DATA_DIR` cho repo mẫu và dữ liệu riêng. Đặt
-`SUPERVISOR_POSTGRES_DSN` cho database fixture, `SUPERVISOR_SETUP_ROOT` cho
-thư mục hiện hữu mà user `agent` có quyền ghi, và
-`SUPERVISOR_SETUP_GIT_HOSTS` cho host Git fixture. Để bật Web Admin, đặt
-`SUPERVISOR_ADMIN_SECRET`, `SUPERVISOR_ADMIN_ORIGIN` theo origin HTTPS
-nếu kiểm đăng nhập, và
+Đặt `SUPERVISOR_POSTGRES_DSN` cho database fixture, rồi chọn cách cấu hình
+workflow:
+
+- **Profile do người vận hành quản lý.** Chạy `ProjectRegistry(dsn).migrate()`
+  và chuẩn bị project, workflow và token agent trong registry của candidate.
+  Đặt `SUPERVISOR_MANAGED_PROFILES` trỏ tới file JSON chứa danh sách profile
+  của workflow đã đăng ký. Dùng đường dẫn tuyệt đối trong profile và file
+  môi trường.
+- **Onboarding qua Web Admin.** Đặt `SUPERVISOR_PORTAL_ACTIVATION=on` và
+  `SUPERVISOR_SETUP_ROOT` trỏ tới thư mục hiện hữu mà user `agent` có quyền
+  ghi. Đặt `SUPERVISOR_SETUP_GIT_HOSTS` cho host Git fixture. Bật Web Admin
+  và chuẩn bị workflow theo [hướng dẫn portal](portal-activation.md).
+
+Để bật Web Admin, đặt `SUPERVISOR_ADMIN_SECRET`,
+`SUPERVISOR_ADMIN_ORIGIN` theo origin HTTPS và
 `SUPERVISOR_ADMIN_STATIC_DIR=/home/agent/supervisor/src/frontend/out`.
-Đặt `SUPERVISOR_MANAGED_PROFILES` trỏ tới JSON chứa profile của workflow
-fixture đã đăng ký. Trước lần khởi động đầu tiên, chạy
-`ProjectRegistry(dsn).migrate()` và chuẩn bị workflow cùng token agent bằng
-registry của candidate. Dùng đường dẫn tuyệt đối trong profile và file môi
-trường.
 
 Để chạy listener bằng tmux:
 
@@ -66,7 +74,7 @@ sudo install -m 644 deploy/supervisor{,-setup-worker}.service /etc/systemd/syste
 sudo systemd-analyze verify /etc/systemd/system/supervisor{,-setup-worker}.service
 sudo systemctl daemon-reload
 sudo systemctl start supervisor
-# Sau khi MCP ping trả pong:
+# Sau khi get_report_status với token fixture trả unknown_request:
 sudo systemctl start supervisor-setup-worker
 systemctl show supervisor supervisor-setup-worker -p User -p WorkingDirectory -p ExecStart -p MainPID -p ActiveState
 systemctl show supervisor supervisor-setup-worker -p ControlGroup -p CPUWeight -p IOWeight -p MemoryHigh
@@ -89,9 +97,9 @@ repo và RAM bằng `sudo systemctl edit supervisor-setup-worker.service`,
 rồi khởi động lại riêng worker sau khi job hiện tại hoàn tất.
 
 Chờ log `setup worker started` và xác nhận worker xử lý một setup job fixture.
-Gọi `ping` trên `/mcp` bằng token fixture và gọi `get_report_status` trên
-`/v2/mcp` bằng token agent của workflow fixture cho request ID chưa tồn tại.
-Chờ `pong` và `unknown_request`. Kiểm `/admin/` trả 200 và tải một URL
+Gọi `get_report_status` trên `/mcp` bằng token agent của dự án fixture, UUID
+workflow và request ID chưa tồn tại. Chờ `unknown_request`. Kiểm `/admin/`
+trả 200 và tải một URL
 `/admin/_next/static/…` lấy từ HTML vừa trả về. Ghi SHA, unit, đường dẫn
 artifact và kết quả. Sau smoke test, chạy
 `sudo systemctl stop supervisor-setup-worker supervisor` và kiểm cả hai
@@ -101,147 +109,77 @@ tương ứng.
 Khuyến nghị: đặt `SUPERVISOR_HOST` = IP Tailscale của Linux (`tailscale ip -4`)
 thay vì 0.0.0.0, để cổng không lộ ra mạng khác (đừng đặt loopback, xem mục Host header).
 
-## Host header và allowed hosts
-SDK MCP chỉ bật chặn Host lạ (chống DNS rebinding) khi `SUPERVISOR_HOST` là
-`127.0.0.1`, `localhost` hoặc `::1`; khi đó chỉ Host loopback được nhận, còn
-tên miền tailnet (vd `linux.tailnet.ts.net`) và IP `100.x` bị trả **421**.
-Đã có test cho cả hai trường hợp (`tests/test_host.py`).
+## Host header và origin HTTPS
 
-- Cấu hình khuyến nghị: `SUPERVISOR_HOST=0.0.0.0` hoặc IP Tailscale (`tailscale ip -4`).
-  Với hai cách này cả `http://linux.tailnet.ts.net:8765/mcp` lẫn `http://100.x.x.x:8765/mcp` đều chạy.
-- Nếu bắt buộc bind loopback (vd đặt sau `tailscale serve`/reverse proxy) thì phải nới
-  allowed hosts: truyền `TransportSecuritySettings(enable_dns_rebinding_protection=True,
-  allowed_hosts=["linux.tailnet.ts.net:*", "100.*:*"...])` vào `FastMCP(...,
-  transport_security=...)` trong `build_mcp()`. Mã hiện **chưa** có tùy chọn này
-  (không thêm tính năng ở bản vá), nên chưa hỗ trợ cấu hình đó.
-- Dù chặn Host hay không, mọi request vẫn phải có bearer token đúng.
+Khi đi qua reverse proxy HTTPS, đặt `SUPERVISOR_MCP_HTTPS_ORIGIN` thành
+origin công khai chính xác, ví dụ `https://mcp.example.org`. Origin chỉ gồm
+scheme và host, có thể kèm cổng 443. Proxy chuyển request tới đúng `/mcp`,
+giữ Host và header Authorization. Với origin này, listener cấu hình
+allowlist cho host công khai và địa chỉ bind trực tiếp.
+
+Nếu để trống origin và bind loopback, SDK MCP áp dụng kiểm tra DNS rebinding
+cho địa chỉ loopback. Host tailnet hoặc IP khác có thể bị trả `421`. Với kết
+nối trực tiếp qua tailnet, đặt `SUPERVISOR_HOST` là IP Tailscale của host.
+Mỗi request MCP phải có bearer token hợp lệ cho project.
 
 ## Kiểm tra từ Windows
+
+Gửi POST thiếu bearer token tới listener đã chạy. Kỳ vọng HTTP `401`.
+
 ```powershell
-curl.exe -i -X POST http://100.x.x.x:8765/mcp   # phải ra 401
+curl.exe -i -X POST https://mcp.example.org/mcp
 ```
 
 ## Khai báo trong Codex Desktop (`%USERPROFILE%\.codex\config.toml`)
+
 ```toml
 [mcp_servers.supervisor]
-url = "http://100.x.x.x:8765/mcp"
-bearer_token_env_var = "SUPERVISOR_TOKEN"   # đặt biến môi trường ở Windows
-tool_timeout_sec = 900   # >= 2*TEST_TIMEOUT_SEC + 180 (xem GĐ B)
-```
-Nếu phiên bản Codex chưa hỗ trợ `url` hoặc `bearer_token_env_var`, dùng cầu nối:
-```toml
-[mcp_servers.supervisor]
-command = "npx"
-args = ["-y", "mcp-remote", "http://100.x.x.x:8765/mcp",
-        "--header", "Authorization: Bearer ${SUPERVISOR_TOKEN}",
-        "--allow-http"]
-env = { SUPERVISOR_TOKEN = "<token>" }
-tool_timeout_sec = 900   # >= 2*TEST_TIMEOUT_SEC + 180 (xem GĐ B)
-```
-Tên khóa có thể khác theo phiên bản; đối chiếu tài liệu Codex đang dùng (chưa kiểm chứng ở đây).
-
-## GĐ B: `report_and_wait`
-Biến mới (xem [cấu hình mẫu](../src/backend/.env.example)) gồm `REPO_PATH`, `BUILD_CMD`, `TEST_CMD`, `TEST_TIMEOUT_SEC`,
-`MAX_ROUNDS`, `MAX_SAME_ERROR`, `DATA_DIR`. Server từ chối khởi động nếu thiếu `REPO_PATH`/`TEST_CMD`.
-
-- Verifier lấy commit bằng `git fetch` trong `REPO_PATH`, nên **Codex phải push commit lên remote** trước khi báo cáo.
-- `BUILD_CMD`/`TEST_CMD` chạy không qua shell, trong worktree sạch, với môi trường đã bỏ `SUPERVISOR_TOKEN`,
-  `LLM_KEY`, `NOTIFY_URL`. Dùng đường dẫn tuyệt đối tới công cụ trong venv của dự án.
-- Linux dùng cú pháp trích dẫn POSIX. Khi chạy Verifier cục bộ trên Windows, dùng dấu nháy kép
-  cho đường dẫn hoặc đối số có khoảng trắng, ví dụ `"C:\Program Files\Python\python.exe" -X utf8 -m pytest -q`.
-  Dùng executable trực tiếp; cấu hình Windows từ chối `.bat` và `.cmd`. Log build/test được đọc theo UTF-8.
-  Hướng dẫn triển khai service ở trên áp dụng cho Linux.
-- `TEST_TIMEOUT_SEC` áp dụng riêng cho build và test; hãy đặt `tool_timeout_sec` của Codex >= `2 * TEST_TIMEOUT_SEC + 180`.
-- **Dừng khẩn cấp:** `touch $REPO_PATH/STOP` trên Linux; lần báo cáo kế tiếp trả `blocked` (không chạy test). Xóa file để chạy lại.
-- Dữ liệu R1 nằm trong `$DATA_DIR/supervisor.sqlite3`. Đọc hướng dẫn
-  [migration, export, backup và rollback](R1_STORAGE_RUNBOOK.md) trước cutover.
-
-Trên `/v2/mcp`, khi `TEST_CMD` gọi trực tiếp `pytest` hoặc `python -m pytest`, báo cáo lỗi kèm
-`verification` với SHA đầy đủ, fingerprint của profile và tối đa 10 mục lỗi.
-Mỗi mục có ID pytest, giai đoạn và lệnh tái hiện. Chạy `rerun_argv` từ thư mục
-gốc của checkout đúng SHA, trong môi trường của profile. `rerun_command` dùng
-cú pháp POSIX. Các tùy chọn hoặc biến môi trường riêng của profile vẫn cần
-thiết lập theo cấu hình đã duyệt.
-
-`get_report_status` trả cùng chẩn đoán trong `result` sau khi báo cáo hoàn tất.
-Đầu ra thô và traceback không đi vào chẩn đoán. Báo cáo vẫn giữ mã thoát và
-trạng thái khi pytest kết thúc trước khi xuất báo cáo, khi dùng runner khác
-hoặc khi ID bị loại qua kiểm tra dữ liệu. Báo cáo đã lưu trước lần nâng cấp
-giữ nguyên nội dung.
-
-### GĐ B.1 — Codex tự báo bị kẹt
-
-Gọi `report_and_wait` với `summary` dạng `BLOCKED: lý do`. Sau khi bỏ khoảng trắng
-ở hai đầu, summary phải bắt đầu đúng bằng `BLOCKED:` và khớp chữ hoa. Thứ tự ưu tiên
-là file `STOP`, báo cáo tự khai bị kẹt, rồi các luật GĐ B.
-
-Báo cáo tự khai trả `verdict="blocked"`, `rule="self_reported"` và
-`source="hard_rule"`. Trường `assessment` chứa tối đa 500 ký tự của lý do.
-Supervisor bỏ qua Verifier, chốt một round trong SQLite và đóng phiên.
-
-### GĐ C — Supervisor LLM
-
-Đặt `LLM_URL`, `LLM_KEY` và `LLM_MODEL_STRONG` trong môi trường hoặc trong `.env`
-ở thư mục chạy server. Xem [cấu hình mẫu](../src/backend/.env.example). Để trống cả URL lẫn key để dùng luật cứng.
-LLM chỉ tham gia khi luật cứng trả `continue`. Đề xuất `done` bị bác và chỉ thị
-không phù hợp có thể được thay bằng chỉ thị của luật cứng.
-
-Mỗi lần gọi gateway có timeout 120 giây. Nếu JSON không hợp lệ, Supervisor thử
-lại một lần khi còn ngân sách. Với LLM bật, đặt `tool_timeout_sec` tối thiểu
-`2 * TEST_TIMEOUT_SEC + 180 + 240` giây (1020 giây với timeout test mặc định).
-`DAILY_STRONG_BUDGET` mặc định 100 lượt gọi mỗi ngày UTC, tính cả
-retry và lần gọi lỗi. Bộ đếm nằm trong SQLite. History ghi nguồn quyết định,
-lý do fallback và số token thực tế khi gateway có báo usage.
-
-Khi đề xuất bị bác, xem `llm_verdict` và `overruled_by`. R1 ghi chỉ thị mẫu
-trong `final_instruction` và bỏ preview tự do của gateway khỏi history.
-
-Từ thư mục `src`, xem 5 vòng gần nhất hoặc chọn số vòng bằng `--last`.
-
-```bash
-python backend/storage_admin.py export "$DATA_DIR" "$DATA_DIR/history.export.jsonl"
-python ../tools/show_history.py "$DATA_DIR/history.export.jsonl"
-python ../tools/show_history.py "$DATA_DIR/history.export.jsonl" --last 10
+url = "https://mcp.example.org/mcp"
+bearer_token_env_var = "SUPERVISOR_PROJECT_AGENT_TOKEN"
+tool_timeout_sec = 900
 ```
 
-Nếu đặt `NOTIFY_URL`, Supervisor gửi POST JSON khi kết quả cuối là `blocked` hoặc
-`done`. Payload có verdict, lý do, task đang mở nếu tìm được và hash commit nếu
-hợp lệ. Kết quả `self_reported` có thêm rule và source. Lỗi webhook được ghi log.
+Đặt `SUPERVISOR_PROJECT_AGENT_TOKEN` trong môi trường của **client** bằng
+token agent đã cấp cho dự án. Dùng giá trị `tool_timeout_sec` đủ cho build,
+test và thời gian chờ reviewer của profile. Đối chiếu tên khóa với phiên
+bản Codex đang dùng.
 
-### Thử từ Codex bằng repo mẫu
-```bash
-# 1) Trên Linux (user agent): tạo repo mẫu
-bash deploy/make_sample_repo.sh ~/sample
-#    -> ~/sample/origin.git (remote cho Codex), ~/sample/repo (REPO_PATH của Verifier)
+## Gửi báo cáo và xem trạng thái
 
-# 2) Trong .env: REPO_PATH=/home/agent/sample/repo
-#                TEST_CMD=python3 -m unittest discover -v
-#                DATA_DIR=/home/agent/supervisor-data ; rồi khởi động lại server
-```
-```powershell
-# 3) Trên Windows: clone qua SSH trên Tailscale, mở thư mục này trong Codex Desktop
-git clone agent@100.x.x.x:/home/agent/sample/origin.git sample
-```
-4) Dán vào Codex (chưa có `AGENTS.md` ở GĐ B nên phải nhắc rõ):
+1. Push commit lên remote của dự án rồi gọi `report_and_wait` tại `/mcp`
+   với `workflow_id` là UUID, `request_id` mới, `summary` và `commit` là SHA
+   đầy đủ. Nếu workflow dùng manifest, gửi `task_id` và `manifest_revision`
+   đã duyệt tương ứng. `test_output` là tùy chọn để tham khảo.
+2. Nếu kết nối hết hạn, gọi `get_report_status` với cùng UUID và request ID.
+   Khi gửi lại, giữ nguyên mọi tham số của báo cáo cũ. Dùng request ID mới
+   cho payload khác hoặc lần chạy lại đã được xác nhận.
+3. Xem `verdict`, `assessment` và `next_instruction` trong phản hồi. Để
+   báo bị kẹt, đặt `summary` bắt đầu bằng `BLOCKED:` kèm lý do.
 
-> Làm việc theo TASKS.md. Sau mỗi task: chạy test, đổi `- [ ]` thành `- [x]`, commit, `git push origin HEAD:main`,
-> rồi gọi tool `report_and_wait` (summary ngắn, commit là hash đầy đủ). Làm đúng `next_instruction` trả về.
-> Nếu bị kẹt, gọi tool với summary dạng `BLOCKED: lý do`.
-> Không kết thúc lượt và không hỏi tôi cho đến khi nhận `done` hoặc `blocked`. Bắt đầu bằng task đầu tiên.
+Khai báo lệnh build tùy chọn, lệnh test bắt buộc và thời hạn trong profile
+của workflow hoặc qua onboarding. Verifier dùng Git và chạy lệnh trực tiếp
+dưới chính sách cô lập của workflow. Dùng đường dẫn tuyệt đối cho công cụ
+đã duyệt. Với profile do người vận hành quản lý, `test_timeout_sec` áp dụng
+riêng cho build và test. Trên Windows, đặt dấu nháy kép quanh đường dẫn có
+khoảng trắng và dùng executable trực tiếp. Verifier từ chối `.bat` và `.cmd`.
 
-5) Kỳ vọng: vòng thứ 3 (task cuối đã tick) trả `done`. Kiểm tra JSONL đã export.
-Thử thêm: cố ý làm hỏng test để thấy `continue` kèm đuôi log; lặp lỗi y hệt 3 lần để thấy `blocked`;
-`touch ~/sample/repo/STOP` để thử dừng khẩn cấp.
+Dùng nút **STOP** của workflow trong Web Admin để dừng, rồi **Gỡ STOP**
+khi được phép tiếp tục. STOP dùng trạng thái và generation trong
+PostgreSQL để chặn công bố kết quả đã mất hiệu lực.
 
-**Qua cửa GĐ 3:** Codex tự làm liên tiếp ít nhất 3 task mà bạn không can thiệp.
+Khi lệnh test gọi trực tiếp `pytest` hoặc `python -m pytest`, báo cáo lỗi
+có thể trả `verification` với SHA đầy đủ, fingerprint của profile và tối đa
+10 mục lỗi. Mỗi mục có ID pytest, giai đoạn và lệnh tái hiện. Chạy
+`rerun_argv` từ thư mục gốc của checkout đúng SHA, trong môi trường của
+profile. `rerun_command` dùng cú pháp POSIX.
 
-## Qua cửa GĐ 2
-Trong Codex: "gọi tool ping" -> `pong`; rồi "gọi ping với sleep_seconds=90" -> vẫn `pong`.
-`sleep_seconds` hợp lệ trong [0, 300]; ngoài khoảng tool trả lỗi.
-# Reviewer Worker
+`get_report_status` trả cùng chẩn đoán trong `result` sau khi báo cáo hoàn
+tất. Đầu ra thô và traceback không đi vào chẩn đoán. Kết quả đã lưu giữ
+nguyên khi gửi lại cùng payload.
 
-The source imported from the R7 Linux handoff lives under `src/mcp_tool/reviewer`.
-Run `python src/mcp_tool/reviewer/reviewer_worker.py --mcp-url URL --bindings FILE`
+## Reviewer worker
+
+Run `python src/mcp_tool/reviewer/reviewer_worker.py --mcp-url https://mcp.example.org/mcp --bindings FILE`
 from the repository root. The endpoint is shared by every binding. Supply a
 JSON list with `project_id`, `workflow_id`, `repo_path`, `model`, `schema`,
 `instructions` and `token_env` in each entry. The IDs are UUIDs. Use
@@ -250,12 +188,11 @@ environment credential named `SUPERVISOR_REVIEWER_TOKEN_…` per project.
 Use absolute paths for repositories, schema files and instructions.
 
 The worker checks the server's context digest, project ID, workflow ID and
-full commit before opening the configured repository. Managed review requires
-a Supervisor runtime that publishes those context fields. For legacy R7,
-use `--repo-path`, `--schema` and `--instructions` with
-`SUPERVISOR_DECISION_REVIEW_TOKEN` instead of a bindings file.
+full commit before opening the configured repository.
 
-## Nghiệm thu production ngày 2026-12-10
+## Lịch sử nghiệm thu production ngày 2026-12-10
+
+Mục này ghi lại kết quả của release cũ khi hệ thống còn phục vụ hai endpoint.
 
 Đã nghiệm thu bản triển khai từ `main` tại SHA
 `33f9dea8b6ea2bbc8692378d7860c7ff19a49b38`. Tiến trình MCP trên host
@@ -301,7 +238,10 @@ cố ý thất bại trong workflow thử nghiệm. SHA của commit mẫu là
 python -m pytest -q --rootdir . -- test_release_probe.py::test_release_diagnostic
 ```
 
-## Rollback runtime từ `33f9dea` về `5fa66d9`
+## Rollback lịch sử từ `33f9dea` về `5fa66d9`
+
+Quy trình dưới đây chỉ dành cho hai release cũ được ghi đích danh. Rollback
+sau khi chuyển sang managed PostgreSQL dùng [runbook cutover](managed-cutover.md).
 
 Thực hiện trên host production bằng tài khoản `ubuntu` sau khi được phê
 duyệt rollback. Hai commit có cùng cây Git, dùng chung cấu hình production
