@@ -7,7 +7,7 @@ import json
 from typing import Protocol
 from uuid import UUID
 
-from modules.access.interface.auth import ManagedPrincipal
+from modules.access.domain.identity import ManagedPrincipal
 from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
 
 

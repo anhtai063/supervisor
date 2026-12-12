@@ -1,9 +1,9 @@
 """Management validation, login throttling and authorization rules."""
 import math
 import re
-from hashlib import sha256
 from hmac import compare_digest
 
+from modules.access.domain.identity import credential_digest
 from modules.onboarding.domain.git_remote import https_git_host
 from modules.platform.git_branch import valid_branch
 
@@ -51,10 +51,10 @@ def validate_release_branches(data):
 def login_role(supplied, admin, viewer):
     if not isinstance(supplied, str):
         return None
-    digest = sha256(supplied.encode()).digest()
-    if compare_digest(digest, sha256(admin.encode()).digest()):
+    digest = credential_digest(supplied)
+    if compare_digest(digest, credential_digest(admin)):
         return 'admin'
-    if viewer and compare_digest(digest, sha256(viewer.encode()).digest()):
+    if viewer and compare_digest(digest, credential_digest(viewer)):
         return 'viewer'
     return None
 

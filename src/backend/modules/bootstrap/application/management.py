@@ -1,9 +1,9 @@
 """Synchronous management operations. Keep response creation inside each transaction."""
 from dataclasses import dataclass
-from hashlib import sha256
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
+from modules.access.domain.identity import credential_digest
 from modules.access.infrastructure import accounts, credential_vault as vault
 from modules.access.infrastructure import management_queries as access_sql
 from modules.bootstrap.domain.management import (
@@ -29,9 +29,6 @@ class ManagementRequest:
 def build_handler(*, connect, unique_violation, jsonb, admin_secret, viewer_secret, secret_login,
                   origin, portal, vault_keys, catalog, environment_enabled, enqueue_job,
                   respond, set_session, clear_session):
-    def digest(value):
-        return sha256(value.encode()).digest()
-
     def authorized(request):
         """(role, account id, username) for a live session, else None. An account session follows the account:
         disabled accounts and role changes end it immediately."""
@@ -39,7 +36,7 @@ def build_handler(*, connect, unique_violation, jsonb, admin_secret, viewer_secr
         if not token or len(token) > 128:
             return None
         with connect() as db:
-            row = access_sql.live_session(db, digest(token)).fetchone()
+            row = access_sql.live_session(db, credential_digest(token)).fetchone()
         if not row:
             return None
         role, account, account_role, disabled, username = row
@@ -160,7 +157,7 @@ def build_handler(*, connect, unique_violation, jsonb, admin_secret, viewer_secr
                 access_sql.clear_failures(db, source)
                 token = token_urlsafe(32)
                 access_sql.expire_sessions(db)
-                access_sql.create_session(db, digest(token), role, account)
+                access_sql.create_session(db, credential_digest(token), role, account)
                 audit(db, 'login', role, account)
             response = respond({'ok': True, 'role': role})
             set_session(response, token)
@@ -173,7 +170,7 @@ def build_handler(*, connect, unique_violation, jsonb, admin_secret, viewer_secr
             return error("forbidden", 403)
         with connect() as db:
             if path == 'logout':
-                access_sql.delete_session(db, digest(request.session_token))
+                access_sql.delete_session(db, credential_digest(request.session_token))
                 audit(db, 'logout', role, account)
                 response = respond({'ok': True})
                 clear_session(response)
@@ -265,7 +262,7 @@ def build_handler(*, connect, unique_violation, jsonb, admin_secret, viewer_secr
                             if kind not in ('agent','reviewer'):
                                 raise ValueError()
                             token, ident = token_urlsafe(32), uuid4()
-                            access_sql.issue_token(db, digest(token), project, kind, ident)
+                            access_sql.issue_token(db, credential_digest(token), project, kind, ident)
                             result = {'id':str(ident),'token':token}
                         elif action == 'revoke':
                             ident = UUID(data['id'])

@@ -9,7 +9,7 @@ from uuid import UUID
 
 import psycopg
 
-from modules.access.interface.auth import ManagedPrincipal
+from modules.access.domain.identity import ManagedPrincipal, credential_digest
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,7 +121,7 @@ class ProjectRegistry:
         with psycopg.connect(self._dsn) as db:
             db.execute(
                 "INSERT INTO project_tokens (digest, project_id, role) VALUES (%s, %s, %s)",
-                (sha256(token.encode()).digest(), project_id, role),
+                (credential_digest(token), project_id, role),
             )
         return token
 
@@ -130,6 +130,6 @@ class ProjectRegistry:
             result = db.execute(
                 "UPDATE project_tokens SET revoked_at = now() "
                 "WHERE project_id = %s AND digest = %s AND role = 'agent' AND revoked_at IS NULL",
-                (project_id, sha256(token.encode()).digest()),
+                (project_id, credential_digest(token)),
             )
         return result.rowcount == 1

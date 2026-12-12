@@ -5,16 +5,8 @@ import asyncio
 import hmac
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import Literal
-from uuid import UUID
 
-
-@dataclass(frozen=True, slots=True)
-class ManagedPrincipal:
-    role: Literal["agent", "reviewer"]
-    project_id: UUID
-    token_digest: bytes
+from modules.access.domain.identity import ManagedPrincipal
 
 
 class BearerAuthMiddleware:

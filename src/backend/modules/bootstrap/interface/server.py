@@ -19,7 +19,8 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 
 from modules.bootstrap.infrastructure.vault_config import load_vault_keys
-from modules.access.interface.auth import BearerAuthMiddleware, ManagedPrincipal
+from modules.access.domain.identity import ManagedPrincipal
+from modules.access.interface.auth import BearerAuthMiddleware
 from modules.legacy.config import Config
 from modules.legacy.engine import Engine
 from modules.policy.domain.rules import DELEGATE_ACTIONS

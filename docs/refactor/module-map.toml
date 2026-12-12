@@ -13,6 +13,7 @@ policy = [
     "backend/modules/policy/domain/verify_result",
 ]
 access = [
+    "backend/modules/access/domain/identity",
     "backend/modules/access/infrastructure/management_queries",
     "backend/modules/access/infrastructure/accounts",
     "backend/modules/access/infrastructure/credential_vault",
