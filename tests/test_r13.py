@@ -13,12 +13,12 @@ import httpx
 
 from modules.legacy import llm
 from modules.legacy import storage
-import storage_admin
+from modules.ops.interface import storage_admin
 from modules.legacy.config import Config
 from modules.legacy.engine import Engine
-from legacy_migration import _validate_decision, import_legacy
+from modules.ops.infrastructure.legacy_migration import _validate_decision, import_legacy
 from modules.legacy.storage import DB_NAME, Storage, StorageError, connect
-from storage_admin import export_history, restore
+from modules.ops.interface.storage_admin import export_history, restore
 from tests.conftest import TOKEN, start_server
 from tests.support.mcp import mcp_session
 from modules.verification.application.verifier import _Run, Verifier
@@ -117,7 +117,7 @@ def test_snapshot_after_publish_without_final_sync_is_unconfirmed(tmp_path):
 import os
 import sys
 from pathlib import Path
-import storage_admin
+from modules.ops.interface import storage_admin
 
 sync = storage_admin.sync_directory
 def stop(path):
@@ -410,7 +410,7 @@ import sys
 from pathlib import Path
 from contextlib import closing
 from modules.legacy.storage import connect
-import storage_admin as admin
+from modules.ops.interface import storage_admin as admin
 
 def stop(snapshot, values):
     if sys.argv[3] == "True":

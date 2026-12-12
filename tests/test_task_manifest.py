@@ -4,7 +4,7 @@ import sys
 import pytest
 
 from modules.legacy.storage import Storage
-from storage_admin import main
+from modules.ops.interface.storage_admin import main
 from task_manifest import ManifestError, parse_manifest
 
 

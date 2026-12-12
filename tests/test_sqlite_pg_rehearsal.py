@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-import sqlite_pg_rehearsal as rehearsal
+from modules.ops.infrastructure import sqlite_pg_rehearsal as rehearsal
 from modules.legacy.storage import StorageError, connect, initialize, validate_contents
 
 

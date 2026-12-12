@@ -15,14 +15,14 @@ from unittest.mock import Mock
 import pytest
 
 from modules.legacy import llm
-import legacy_migration
+from modules.ops.infrastructure import legacy_migration
 from modules.legacy import storage
-import storage_admin
+from modules.ops.interface import storage_admin
 from modules.legacy.config import Config
 from modules.legacy.engine import Engine
-from legacy_migration import import_legacy
+from modules.ops.infrastructure.legacy_migration import import_legacy
 from modules.legacy.storage import DB_NAME, Storage, StorageError, connect
-from storage_admin import backup, export_history, prune, restore, validate_database
+from modules.ops.interface.storage_admin import backup, export_history, prune, restore, validate_database
 from modules.verification.application.verifier import Verifier, VerifyResult, _Run
 
 
@@ -640,7 +640,7 @@ def test_backup_crash_keeps_last_good_and_quarantines_incomplete(tmp_path, check
 import os
 import sys
 from pathlib import Path
-import storage_admin
+from modules.ops.interface import storage_admin
 
 root, data, checkpoint = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 rename = storage_admin.rename_snapshot

@@ -17,7 +17,7 @@ import pytest
 
 from modules.legacy.llm_metrics import metrics
 from modules.legacy.storage import Storage
-from storage_admin import backup, export_history, restore
+from modules.ops.interface.storage_admin import backup, export_history, restore
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git
 from tests.support.mcp import mcp_session
