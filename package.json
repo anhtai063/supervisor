@@ -2,7 +2,7 @@
   "name": "supervisor",
   "private": true,
   "scripts": {
-    "dev": "pnpm --filter ./web-admin run dev",
-    "build": "pnpm --filter ./web-admin run build"
+    "dev": "pnpm --filter ./src/frontend run dev",
+    "build": "pnpm --filter ./src/frontend run build"
   }
 }

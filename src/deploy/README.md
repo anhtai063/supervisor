@@ -15,7 +15,7 @@ python server.py          # nghe 0.0.0.0:8765, endpoint /mcp
 ## Cài candidate trên Linux từ checkout sạch
 
 Chạy trên máy thử nghiệm riêng có systemd, Git, Python 3.12, Node.js và pnpm
-theo phiên bản trong `web-admin/package.json`. Hai unit mẫu chạy với user
+theo phiên bản trong `src/frontend/package.json`. Hai unit mẫu chạy với user
 `agent`, checkout tại `/home/agent/supervisor`. Dùng PostgreSQL riêng và repo
 fixture. Chọn SHA đầy đủ của candidate trước khi cài.
 
@@ -30,8 +30,8 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r src/requirements.txt
 pnpm install --frozen-lockfile
 pnpm run build
-test -s web-admin/out/index.html
-test -d web-admin/out/_next/static
+test -s src/frontend/out/index.html
+test -d src/frontend/out/_next/static
 install -m 600 src/.env.example src/.env
 ```
 
@@ -42,7 +42,7 @@ thư mục hiện hữu mà user `agent` có quyền ghi, và
 `SUPERVISOR_SETUP_GIT_HOSTS` cho host Git fixture. Để bật Web Admin, đặt
 `SUPERVISOR_ADMIN_SECRET`, `SUPERVISOR_ADMIN_ORIGIN` theo origin HTTPS
 nếu kiểm đăng nhập, và
-`SUPERVISOR_ADMIN_STATIC_DIR=/home/agent/supervisor/web-admin/out`.
+`SUPERVISOR_ADMIN_STATIC_DIR=/home/agent/supervisor/src/frontend/out`.
 Đặt `SUPERVISOR_MANAGED_PROFILES` trỏ tới JSON chứa profile của workflow
 fixture đã đăng ký. Trước lần khởi động đầu tiên, chạy
 `ProjectRegistry(dsn).migrate()` và chuẩn bị workflow cùng token agent bằng

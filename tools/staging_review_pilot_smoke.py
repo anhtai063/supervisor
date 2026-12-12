@@ -5,7 +5,7 @@ required_files = (
     "src/github_review.py",
     "src/supervisor_backend/project/application/project_routing.py",
     "src/supervisor_backend/project/infrastructure/postgres_migrations/021_review_branch_revision.sql",
-    "web-admin/app/release-branches.jsx",
+    "src/frontend/app/release-branches.jsx",
 )
 for name in required_files:
     assert (base / name).is_file(), f"Missing release input: {name}"

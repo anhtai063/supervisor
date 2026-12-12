@@ -14,7 +14,7 @@ $root = (Resolve-Path -LiteralPath $gitRoot).ProviderPath
 $pathComparison = if ([IO.Path]::DirectorySeparatorChar -eq '\') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
 if (-not $root.Equals($scriptRoot, $pathComparison)) { throw 'Run the cleanup script from the Supervisor repository root.' }
 $rootPrefix = $root.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-if (-not (Test-Path -LiteralPath (Join-Path $root 'src') -PathType Container) -or -not (Test-Path -LiteralPath (Join-Path $root 'web-admin') -PathType Container)) { throw 'Supervisor repository required.' }
+if (-not (Test-Path -LiteralPath (Join-Path $root 'src') -PathType Container) -or -not (Test-Path -LiteralPath (Join-Path $root 'src/frontend') -PathType Container)) { throw 'Supervisor repository required.' }
 # Protect tracked files, including tracked files inside candidate directories.
 $tracked = @(& git -C $root -c core.quotepath=false ls-files)
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read Git index.' }

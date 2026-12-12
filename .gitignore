@@ -22,5 +22,8 @@ venv/
 *.pyc
 # Web administration build output
 node_modules/
+/src/frontend/.next/
+/src/frontend/out/
+# Retain ignores for build output from pre-migration checkouts.
 /web-admin/.next/
 /web-admin/out/

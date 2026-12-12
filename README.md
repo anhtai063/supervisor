@@ -8,7 +8,7 @@ Supervisor cung cấp MCP cho luồng xác minh và Web Admin cho quản trị d
 | --- | --- |
 | `src/` | Backend Python, cấu hình triển khai và các entry point đang phục vụ. |
 | `tests/` | Pytest cho backend, các bài tích hợp và helper kiểm thử dùng chung. |
-| `web-admin/` | Giao diện Next.js. |
+| `src/frontend/` | Giao diện Next.js. |
 | `tools/` | Các lệnh vận hành và smoke check chạy riêng. |
 | `docs/refactor/` | Bản đồ module, baseline kiểm thử và điều kiện gỡ shim. |
 
