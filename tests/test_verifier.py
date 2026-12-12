@@ -6,7 +6,7 @@ import time
 import pytest
 
 from tests.gitrepo import Sandbox, command, git
-from verifier import VerifyResult, Verifier, error_signature
+from supervisor_backend.verification.application.verifier import VerifyResult, Verifier, error_signature
 
 
 @pytest.fixture

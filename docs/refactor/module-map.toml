@@ -26,8 +26,15 @@ project = [
     "backend/supervisor_backend/project/application/project_routing",
 ]
 verification = [
-    "backend/verifier", "backend/isolated_executor", "backend/pytest_diagnostics", "backend/pytest_report_plugin",
-    "backend/windows_job", "backend/preflight", "backend/preflight_queue", "backend/github_review",
+    "backend/verifier",
+    "backend/supervisor_backend/verification/application/verifier",
+    "backend/supervisor_backend/verification/application/preflight",
+    "backend/supervisor_backend/verification/infrastructure/isolated_executor",
+    "backend/supervisor_backend/verification/infrastructure/pytest_diagnostics",
+    "backend/supervisor_backend/verification/infrastructure/pytest_report_plugin",
+    "backend/supervisor_backend/verification/infrastructure/windows_job",
+    "backend/supervisor_backend/verification/infrastructure/preflight_queue",
+    "backend/supervisor_backend/verification/infrastructure/github_review",
 ]
 workflow = ["backend/managed_workflow", "backend/managed_report_storage"]
 onboarding = [

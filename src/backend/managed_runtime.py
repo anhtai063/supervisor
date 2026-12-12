@@ -10,13 +10,13 @@ from pathlib import Path
 from uuid import UUID
 
 from supervisor_backend.platform.command_args import split_command
-from isolated_executor import ExecutionPolicy, FetchIdentity
+from supervisor_backend.verification.infrastructure.isolated_executor import ExecutionPolicy, FetchIdentity
 from managed_report_storage import ManagedReportStorage
 from managed_workflow import ManagedWorkflowOperations, WorkflowExecution
 from supervisor_backend.project.infrastructure.project_registry import ProjectRegistry
 from supervisor_backend.project.application.project_routing import ProjectRouter
 from supervisor_backend.policy.domain.task_manifest import parse_manifest
-from verifier import Verifier
+from supervisor_backend.verification.application.verifier import Verifier
 
 
 def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=None,
@@ -83,8 +83,8 @@ def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=Non
     if not isinstance(prefixes, dict):
         raise ValueError("preflight branch prefixes must be mapped by workflow UUID")
     if prefixes:
-        from preflight import Preflight, valid_branch
-        from preflight_queue import PreflightQueue
+        from supervisor_backend.verification.application.preflight import Preflight, valid_branch
+        from supervisor_backend.verification.infrastructure.preflight_queue import PreflightQueue
 
         allowed = {}
         for workflow_id, prefix in prefixes.items():
@@ -103,7 +103,7 @@ def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=Non
     github_reviews = {}
     review_config = os.getenv("SUPERVISOR_GITHUB_REVIEW_CONFIG")
     if review_config:
-        from github_review import load_github_reviews
+        from supervisor_backend.verification.infrastructure.github_review import load_github_reviews
 
         github_reviews = load_github_reviews(review_config)
         if preflight is None or not github_reviews.keys() <= preflight.allowed_prefixes.keys():

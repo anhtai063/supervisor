@@ -18,7 +18,7 @@ from supervisor_backend.project.application.project_routing import ProjectWorkfl
 from supervisor_backend.policy.domain.task_manifest import (
     FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection,
 )
-from verifier import Verifier
+from supervisor_backend.verification.application.verifier import Verifier
 
 log = logging.getLogger("supervisor.managed")
 _LOST = "managed runtime lost ownership"

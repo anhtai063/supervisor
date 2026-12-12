@@ -7,7 +7,7 @@ from config import Config
 from storage import Storage
 from tests.conftest import TOKEN, start_server
 from tests.support.mcp import mcp_session
-from verifier import Verifier, VerifyResult
+from supervisor_backend.verification.application.verifier import Verifier, VerifyResult
 
 
 REVIEW_TOKEN = "synthetic-review-only"

@@ -1,4 +1,4 @@
-from verifier import error_signature, normalize_line
+from supervisor_backend.verification.application.verifier import error_signature, normalize_line
 
 
 def test_same_signature_across_paths_timestamps_lines_and_durations():

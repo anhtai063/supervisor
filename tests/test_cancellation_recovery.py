@@ -13,7 +13,7 @@ from config import Config
 from engine import Engine
 from runtime_owner import runtime_owner
 from storage import StorageError
-from verifier import Verifier, VerifyResult
+from supervisor_backend.verification.application.verifier import Verifier, VerifyResult
 
 
 class WaitingVerifier:
@@ -88,7 +88,7 @@ def test_windows_descendants_stop_after_timeout_or_supervisor_exit(tmp_path, cra
         source = str(Path(__file__).resolve().parents[1] / "src" / "backend")
         driver = (
             "import os, sys, tempfile, time; from pathlib import Path;"
-            f"sys.path.insert(0, {source!r}); from windows_job import launch\n"
+            f"sys.path.insert(0, {source!r}); from supervisor_backend.verification.infrastructure.windows_job import launch\n"
             "with tempfile.TemporaryFile() as out:\n"
             f"  with launch({command!r}, cwd=None, env=os.environ, out=out):\n"
             f"    while not Path({str(marker)!r}).exists(): time.sleep(0.01)\n"

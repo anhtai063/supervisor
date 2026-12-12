@@ -2,7 +2,7 @@ from pathlib import Path
 
 base = Path(__file__).resolve().parents[1]
 required_files = (
-    "src/backend/github_review.py",
+    "src/backend/supervisor_backend/verification/infrastructure/github_review.py",
     "src/backend/supervisor_backend/project/application/project_routing.py",
     "src/backend/supervisor_backend/project/infrastructure/postgres_migrations/021_review_branch_revision.sql",
     "src/frontend/app/release-branches.jsx",

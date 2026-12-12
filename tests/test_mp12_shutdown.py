@@ -141,7 +141,7 @@ async def test_cancelled_drain_keeps_authority_until_committed_claim_settles(tmp
 
 async def test_cleanup_is_bounded_when_work_ignores_the_abort(tmp_path, registry, monkeypatch, caplog):
     import threading
-    from verifier import Verifier
+    from supervisor_backend.verification.application.verifier import Verifier
 
     flow = make_flow(tmp_path, "exit3", registry, budget=0)
     release = threading.Event()

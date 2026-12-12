@@ -8,7 +8,7 @@ from engine import Engine
 from llm import Reply
 from llm_metrics import metrics
 from tests.test_r6_acceptance import serve_gateway
-from verifier import VerifyResult
+from supervisor_backend.verification.application.verifier import VerifyResult
 
 
 async def test_advisory_provider_preserves_verifier_and_hard_rules(tmp_path):

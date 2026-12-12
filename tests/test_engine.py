@@ -8,7 +8,7 @@ from config import Config
 from engine import Engine
 from storage import StorageError
 from tests.gitrepo import Sandbox
-from verifier import Verifier, VerifyResult
+from supervisor_backend.verification.application.verifier import Verifier, VerifyResult
 
 
 @pytest.fixture

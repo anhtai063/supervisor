@@ -12,6 +12,16 @@ from tests.gitrepo import Sandbox, command
 from tests.support.mcp import mcp_session
 
 
+def test_pytest_diagnostics_copies_packaged_plugin(tmp_path):
+    from supervisor_backend.verification.infrastructure.pytest_diagnostics import prepare
+
+    args = ["pytest"]
+    report = prepare(args, {}, str(tmp_path))
+
+    assert report is not None
+    assert (report.parent / f"{args[2]}.py").is_file()
+
+
 @pytest.mark.parametrize("scenario", ["cases", "collection", "usage"])
 async def test_pytest_diagnostics_survive_mcp_status_and_replay(tmp_path, scenario):
     repo = Sandbox(tmp_path)

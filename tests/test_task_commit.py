@@ -10,7 +10,7 @@ from tests.conftest import start_server
 from tests.gitrepo import Sandbox, git
 from tests.support.mcp import mcp_session
 from tests.test_task_manifest import OPTIONAL, REQUIRED, manifest
-from verifier import Verifier
+from supervisor_backend.verification.application.verifier import Verifier
 
 
 MARKERS = "TASK_COMPLETIONS.md"

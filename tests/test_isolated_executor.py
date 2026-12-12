@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-from isolated_executor import ExecutionPolicy, explicit_environment, namespaces_available
+from supervisor_backend.verification.infrastructure.isolated_executor import ExecutionPolicy, explicit_environment, namespaces_available
 from tests.gitrepo import Sandbox, command
-from verifier import Verifier
+from supervisor_backend.verification.application.verifier import Verifier
 
 posix_only = pytest.mark.skipif(os.name == "nt", reason="POSIX resource limits and PID namespaces")
 
@@ -88,7 +88,7 @@ def test_setsid_descendants_do_not_outlive_a_timeout(tmp_path):
 
 @posix_only
 def test_process_group_descendants_are_killed_even_without_namespaces(tmp_path, monkeypatch):
-    import isolated_executor
+    from supervisor_backend.verification.infrastructure import isolated_executor
     monkeypatch.setattr(isolated_executor, "namespaces_available", lambda: False)
     sb = Sandbox(tmp_path)
     beat = tmp_path / "beat"
@@ -118,7 +118,7 @@ def test_cpu_limit_ends_a_busy_loop_before_the_wall_clock(tmp_path):
 
 
 def test_require_namespaces_fails_closed_when_unavailable(tmp_path, monkeypatch):
-    import isolated_executor
+    from supervisor_backend.verification.infrastructure import isolated_executor
     monkeypatch.setattr(isolated_executor, "namespaces_available", lambda: False)
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
@@ -158,7 +158,7 @@ def test_managed_profiles_accept_only_known_isolation_settings(tmp_path):
 
 # ---------------------------------------------------------------- filesystem scope
 
-from isolated_executor import scoping_available  # noqa: E402
+from supervisor_backend.verification.infrastructure.isolated_executor import scoping_available  # noqa: E402
 
 scoped = pytest.mark.skipif(os.name == "nt" or not scoping_available(), reason="private mount namespaces unavailable")
 
@@ -265,7 +265,7 @@ def test_scoped_failures_are_reported_as_test_failures_and_cleanup_leaves_nothin
 
 @pytest.mark.parametrize("network", ["allow", "none"])
 def test_required_scope_fails_closed_when_mount_namespaces_are_unavailable(tmp_path, monkeypatch, network):
-    import isolated_executor
+    from supervisor_backend.verification.infrastructure import isolated_executor
     monkeypatch.setattr(isolated_executor, "scoping_available", lambda: False)
     monkeypatch.setattr(isolated_executor, "network_isolation_available", lambda: True)
     sb = Sandbox(tmp_path)
@@ -372,7 +372,7 @@ def test_exported_tree_reports_test_failures_and_cleans_up(tmp_path):
 
 @pytest.mark.parametrize("failing", ["read-tree", "checkout-index"])
 def test_export_failure_blocks_the_command_and_leaves_nothing(tmp_path, monkeypatch, failing):
-    from verifier import _Run
+    from supervisor_backend.verification.application.verifier import _Run
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
     v, sha = verifier(sb, f"open({str(ran)!r}, 'w').write('x')\n", ExecutionPolicy(export_tree=True))
@@ -435,7 +435,7 @@ def test_network_and_process_settings_are_validated():
 
 
 def test_private_loopback_requires_scoped_namespace(monkeypatch):
-    import isolated_executor
+    from supervisor_backend.verification.infrastructure import isolated_executor
 
     with pytest.raises(ValueError, match="scoping and namespaces"):
         ExecutionPolicy(network="loopback")
@@ -458,7 +458,7 @@ def test_private_loopback_requires_scoped_namespace(monkeypatch):
 @posix_only
 def test_private_network_blocks_a_local_listener_that_is_reachable_by_default(tmp_path):
     import socket
-    from isolated_executor import network_isolation_available
+    from supervisor_backend.verification.infrastructure.isolated_executor import network_isolation_available
     if not network_isolation_available():
         pytest.skip("private network namespaces are unavailable")
     server = socket.socket()
@@ -483,7 +483,7 @@ def test_private_network_blocks_a_local_listener_that_is_reachable_by_default(tm
 def test_private_loopback_is_usable_without_reaching_the_host(tmp_path):
     import socket
 
-    from isolated_executor import network_isolation_available, scoping_available
+    from supervisor_backend.verification.infrastructure.isolated_executor import network_isolation_available, scoping_available
 
     if not (network_isolation_available() and scoping_available()):
         assert not os.getenv("TEST_PREFLIGHT_REQUIRE_NAMESPACES"), "Linux namespace isolation unavailable"
@@ -518,7 +518,7 @@ with socket.socket() as listener, socket.socket() as client:
 
 
 def test_network_restriction_fails_closed_when_unavailable(tmp_path, monkeypatch):
-    import isolated_executor
+    from supervisor_backend.verification.infrastructure import isolated_executor
     monkeypatch.setattr(isolated_executor, "network_isolation_available", lambda: False)
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
@@ -548,7 +548,7 @@ def _identity_files(tmp_path, mode=0o600):
 
 
 def test_fetch_identity_validation(tmp_path):
-    from isolated_executor import FetchIdentity
+    from supervisor_backend.verification.infrastructure.isolated_executor import FetchIdentity
     home, key, hosts = _identity_files(tmp_path)
     FetchIdentity(home, key, hosts)
     for bad in ({"home": "relative"}, {"home": home, "ssh_key": key}, {"home": home, "known_hosts": hosts},
@@ -560,15 +560,15 @@ def test_fetch_identity_validation(tmp_path):
 
 @posix_only
 def test_fetch_identity_refuses_a_key_readable_by_others(tmp_path):
-    from isolated_executor import FetchIdentity
+    from supervisor_backend.verification.infrastructure.isolated_executor import FetchIdentity
     home, key, hosts = _identity_files(tmp_path, mode=0o644)
     with pytest.raises(ValueError):
         FetchIdentity(home, key, hosts)
 
 
 def test_fetch_identity_applies_to_network_git_commands_only(tmp_path, monkeypatch):
-    from isolated_executor import FetchIdentity
-    from verifier import _Run
+    from supervisor_backend.verification.infrastructure.isolated_executor import FetchIdentity
+    from supervisor_backend.verification.application.verifier import _Run
     home, key, hosts = _identity_files(tmp_path)
     seen = {}
     v = Verifier(str(tmp_path), "", "t", 10, fetch_identity=FetchIdentity(home, key, hosts))
@@ -584,7 +584,7 @@ def test_fetch_identity_applies_to_network_git_commands_only(tmp_path, monkeypat
 
 
 def test_fetch_identity_never_reaches_untrusted_commands(tmp_path):
-    from isolated_executor import FetchIdentity
+    from supervisor_backend.verification.infrastructure.isolated_executor import FetchIdentity
     sb = Sandbox(tmp_path / "sb")
     home, key, hosts = _identity_files(tmp_path)
     script = ("import os\nassert not [k for k in os.environ if k.startswith(('GIT_', 'SSH_'))], sorted(os.environ)\n"
@@ -601,8 +601,8 @@ import shutil  # noqa: E402
 import subprocess  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
-import isolated_executor  # noqa: E402
-from isolated_executor import CgroupRun, cgroup_available  # noqa: E402
+from supervisor_backend.verification.infrastructure import isolated_executor  # noqa: E402
+from supervisor_backend.verification.infrastructure.isolated_executor import CgroupRun, cgroup_available  # noqa: E402
 
 
 def fake_cgroup_parent(tmp_path, monkeypatch, *, controllers="memory pids cpu", delegated="memory pids"):

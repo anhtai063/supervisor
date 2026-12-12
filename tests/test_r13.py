@@ -21,7 +21,7 @@ from storage import DB_NAME, Storage, StorageError, connect
 from storage_admin import export_history, restore
 from tests.conftest import TOKEN, start_server
 from tests.support.mcp import mcp_session
-from verifier import _Run, Verifier
+from supervisor_backend.verification.application.verifier import _Run, Verifier
 
 
 @pytest.mark.asyncio

@@ -23,7 +23,7 @@ from engine import Engine
 from legacy_migration import import_legacy
 from storage import DB_NAME, Storage, StorageError, connect
 from storage_admin import backup, export_history, prune, restore, validate_database
-from verifier import Verifier, VerifyResult, _Run
+from supervisor_backend.verification.application.verifier import Verifier, VerifyResult, _Run
 
 
 def record(ctx, verdict="continue", **extra):
