@@ -327,14 +327,14 @@ def test_reviewer_provider_saves_both_models_and_keeps_key_write_only(schema_dsn
             raise ProviderError("Unavailable")
 
     monkeypatch.setattr("reviewer_provider.connection_test", probe)
-    monkeypatch.setenv("SUPERVISOR_REVIEWER_ALLOWED_ORIGINS", "https://api.example.test,https://other.example.test")
+    monkeypatch.delenv("SUPERVISOR_REVIEWER_ALLOWED_ORIGINS", raising=False)
     admin = TestClient(build_management(schema_dsn, ADMIN, ORIGIN, vault_keys=keys), base_url=ORIGIN,
                        headers={"Origin": ORIGIN})
     endpoint = "/api/admin/reviewer-provider"
     assert admin.get(endpoint).status_code == 401
     assert admin.post("/api/admin/login", json={"secret": ADMIN}).status_code == 200
     viewer = _login(schema_dsn, VIEWER, "203.0.113.2")
-    data = {"base_url": "https://api.example.test/v1", "strong_model": "large",
+    data = {"base_url": "http://192.0.2.10:20128/v1", "strong_model": "large",
             "cheap_model": "small", "api_key": "test-provider-key"}
     assert viewer.get(endpoint).status_code == 403
     assert viewer.post(endpoint, json=data).status_code == 403
@@ -361,6 +361,7 @@ def test_reviewer_provider_saves_both_models_and_keeps_key_write_only(schema_dsn
         assert provider.for_decision({"context": {"hard_rule": "next_task"}}) == "large"
     assert admin.post(endpoint, json={**data, "api_key": "", "cheap_model": "small-v2"}).status_code == 200
     assert tested[-1] == (data["base_url"], "small-v2", expected_headers)
+    monkeypatch.setenv("SUPERVISOR_REVIEWER_ALLOWED_ORIGINS", "https://other.example.test")
     assert admin.post(endpoint, json={**data, "base_url": "https://untrusted.test/v1"}).status_code == 400
     assert admin.post(endpoint, json={**data, "base_url": "https://other.example.test/v1", "api_key": ""}).status_code == 200
     assert tested[-1] == ("https://other.example.test/v1", "small", {})
