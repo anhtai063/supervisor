@@ -1,35 +1,85 @@
 # Deploy Supervisor MCP (GĐ A, B và C)
 
 ## Chạy thử cục bộ
+Từ gốc checkout trên Linux:
+
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
+cd src
 pip install -r requirements-dev.txt
 pytest -q
 cp .env.example .env && sed -i "s/^SUPERVISOR_TOKEN=.*/SUPERVISOR_TOKEN=$(openssl rand -hex 32)/" .env
 python server.py          # nghe 0.0.0.0:8765, endpoint /mcp
 ```
 
-## Deploy lên Linux
+## Cài candidate trên Linux từ checkout sạch
+
+Chạy trên máy thử nghiệm riêng có systemd, Git, Python 3.12, Node.js và pnpm
+theo phiên bản trong `web-admin/package.json`. Hai unit mẫu chạy với user
+`agent`, checkout tại `/home/agent/supervisor`. Dùng PostgreSQL riêng và repo
+fixture. Chọn SHA đầy đủ của candidate trước khi cài.
+
 ```bash
-# trên Linux, user `agent`
-git clone <repo> ~/supervisor && cd ~/supervisor
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-cp .env.example .env && chmod 600 .env   # rồi sửa SUPERVISOR_TOKEN
+# user agent, từ checkout mới
+git clone "$REPO_URL" /home/agent/supervisor
+cd /home/agent/supervisor
+git checkout --detach "$CANDIDATE_SHA"
+test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+test -z "$(git status --porcelain)"
+python3 -m venv .venv
+.venv/bin/python -m pip install -r src/requirements.txt
+pnpm install --frozen-lockfile
+pnpm run build
+test -s web-admin/out/index.html
+test -d web-admin/out/_next/static
+install -m 600 src/.env.example src/.env
 ```
 
-**Cách 1 - tmux (đúng kế hoạch GĐ 2):**
+Trong `src/.env`, đặt token và mật khẩu thử nghiệm. Đặt `REPO_PATH`,
+`TEST_CMD` và `DATA_DIR` cho repo mẫu và dữ liệu riêng. Đặt
+`SUPERVISOR_POSTGRES_DSN` cho database fixture, `SUPERVISOR_SETUP_ROOT` cho
+thư mục hiện hữu mà user `agent` có quyền ghi, và
+`SUPERVISOR_SETUP_GIT_HOSTS` cho host Git fixture. Để bật Web Admin, đặt
+`SUPERVISOR_ADMIN_SECRET`, `SUPERVISOR_ADMIN_ORIGIN` theo origin HTTPS
+nếu kiểm đăng nhập, và
+`SUPERVISOR_ADMIN_STATIC_DIR=/home/agent/supervisor/web-admin/out`.
+Đặt `SUPERVISOR_MANAGED_PROFILES` trỏ tới JSON chứa profile của workflow
+fixture đã đăng ký. Trước lần khởi động đầu tiên, chạy
+`ProjectRegistry(dsn).migrate()` và chuẩn bị workflow cùng token agent bằng
+registry của candidate. Dùng đường dẫn tuyệt đối trong profile và file môi
+trường.
+
+Để chạy listener bằng tmux:
+
 ```bash
 tmux new -s supervisor
-cd ~/supervisor && .venv/bin/python server.py   # server tự đọc .env
+cd /home/agent/supervisor/src && ../.venv/bin/python server.py
 # thoát tmux: Ctrl+b rồi d
 ```
 
-**Cách 2 - systemd (bền hơn):**
+Để kiểm bằng systemd trên máy candidate, chạy từ gốc checkout. Khởi động
+listener trước và chờ nó sẵn sàng để migration PostgreSQL hoàn tất.
+
 ```bash
-sudo cp deploy/supervisor.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now supervisor
-journalctl -u supervisor -f
+sudo install -m 644 src/deploy/supervisor{,-setup-worker}.service /etc/systemd/system/
+sudo systemd-analyze verify /etc/systemd/system/supervisor{,-setup-worker}.service
+sudo systemctl daemon-reload
+sudo systemctl start supervisor
+# Sau khi MCP ping trả pong:
+sudo systemctl start supervisor-setup-worker
+systemctl show supervisor supervisor-setup-worker -p User -p WorkingDirectory -p ExecStart -p MainPID -p ActiveState
+sudo journalctl -u supervisor -u supervisor-setup-worker -b
 ```
+
+Chờ log `setup worker started` và xác nhận worker xử lý một setup job fixture.
+Gọi `ping` trên `/mcp` bằng token fixture và gọi `get_report_status` trên
+`/v2/mcp` bằng token agent của workflow fixture cho request ID chưa tồn tại.
+Chờ `pong` và `unknown_request`. Kiểm `/admin/` trả 200 và tải một URL
+`/admin/_next/static/…` lấy từ HTML vừa trả về. Ghi SHA, unit, đường dẫn
+artifact và kết quả. Sau smoke test, chạy
+`sudo systemctl stop supervisor-setup-worker supervisor` và kiểm cả hai
+unit trở về `inactive`. Nghiệm thu namespace và cgroup cần capability Linux
+tương ứng.
 
 Khuyến nghị: đặt `SUPERVISOR_HOST` = IP Tailscale của Linux (`tailscale ip -4`)
 thay vì 0.0.0.0, để cổng không lộ ra mạng khác (đừng đặt loopback, xem mục Host header).
@@ -144,7 +194,7 @@ hợp lệ. Kết quả `self_reported` có thêm rule và source. Lỗi webhook
 ### Thử từ Codex bằng repo mẫu
 ```bash
 # 1) Trên Linux (user agent): tạo repo mẫu
-bash deploy/make_sample_repo.sh ~/sample
+bash src/deploy/make_sample_repo.sh ~/sample
 #    -> ~/sample/origin.git (remote cho Codex), ~/sample/repo (REPO_PATH của Verifier)
 
 # 2) Trong .env: REPO_PATH=/home/agent/sample/repo

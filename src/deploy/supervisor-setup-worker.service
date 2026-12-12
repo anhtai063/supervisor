@@ -6,10 +6,10 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=agent
-WorkingDirectory=/home/agent/supervisor
-EnvironmentFile=/home/agent/supervisor/.env
+WorkingDirectory=/home/agent/supervisor/src
+EnvironmentFile=/home/agent/supervisor/src/.env
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/agent/supervisor/.venv/bin/python setup_worker.py
+ExecStart=/home/agent/supervisor/.venv/bin/python /home/agent/supervisor/src/setup_worker.py
 # SIGTERM lets the worker finish its current job (Git is bounded at 120 s) and stop.
 KillSignal=SIGTERM
 TimeoutStopSec=150

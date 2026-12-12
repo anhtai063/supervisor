@@ -6,9 +6,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=agent
-WorkingDirectory=/home/agent/supervisor
-EnvironmentFile=/home/agent/supervisor/.env
-ExecStart=/home/agent/supervisor/.venv/bin/python server.py
+WorkingDirectory=/home/agent/supervisor/src
+EnvironmentFile=/home/agent/supervisor/src/.env
+ExecStart=/home/agent/supervisor/.venv/bin/python /home/agent/supervisor/src/server.py
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
