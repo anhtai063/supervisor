@@ -64,7 +64,8 @@ class ManagedReportStorage:
         if not isinstance(request_id, str) or not _REQUEST_ID.fullmatch(request_id):
             raise ValueError("invalid request ID")
 
-    def register(self, project_id: UUID, workflow_id: UUID, request_id: str, fingerprint: str) -> ManagedReportRecord:
+    def register(self, project_id: UUID, workflow_id: UUID, request_id: str, fingerprint: str,
+                 *, old_digest: bytes | None = None) -> ManagedReportRecord:
         self._validate_request_id(request_id)
         if not isinstance(fingerprint, str) or not _FINGERPRINT.fullmatch(fingerprint):
             raise ValueError("invalid request fingerprint")
@@ -78,14 +79,26 @@ class ManagedReportStorage:
             )
             # A second statement sees the winning insert if another transaction
             # reserved the request ID while this transaction was waiting.
-            existing, state, response = db.execute(
-                "SELECT fingerprint, state, response FROM managed_report_requests "
+            existing, state, response, imported = db.execute(
+                "SELECT fingerprint, state, response, sqlite_replay FROM managed_report_requests "
                 "WHERE project_id = %s AND workflow_id = %s AND request_id = %s",
                 key,
             ).fetchone()
-            if existing != digest:
+            if existing != digest and not (imported and existing == old_digest):
                 raise ManagedReportConflict("request ID already has a different payload")
             return ManagedReportRecord(state, response)
+
+    def imported_replay(self, project_id: UUID, workflow_id: UUID, request_id: str,
+                        fingerprint: bytes) -> ManagedReportRecord | None:
+        self._validate_request_id(request_id)
+        with psycopg.connect(self._dsn) as db:
+            row = db.execute(
+                "SELECT state, response FROM managed_report_requests "
+                "WHERE project_id=%s AND workflow_id=%s AND request_id=%s AND fingerprint=%s "
+                "AND sqlite_replay AND state IN ('finalized', 'interrupted')",
+                (project_id, workflow_id, request_id, fingerprint),
+            ).fetchone()
+        return ManagedReportRecord(*row) if row else None
 
     def status(self, project_id: UUID, workflow_id: UUID, request_id: str) -> ManagedReportRecord | None:
         self._validate_request_id(request_id)

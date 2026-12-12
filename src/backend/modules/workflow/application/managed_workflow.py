@@ -18,7 +18,7 @@ from modules.project.application.project_routing import ProjectWorkflow
 from modules.policy.domain.task_manifest import (
     FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection,
 )
-from modules.verification.application.verifier import Verifier
+from modules.verification.application.verifier import COMMIT_RE, Verifier
 
 log = logging.getLogger("supervisor.managed")
 _LOST = "managed runtime lost ownership"
@@ -135,25 +135,43 @@ class ManagedWorkflowOperations:
             raise RuntimeError(_LOST)
         if self._drain_task is not None:
             raise RuntimeError("managed runtime is draining")
-        if not FULL_OID.fullmatch(commit):
+        if not COMMIT_RE.fullmatch(commit):
             raise ValueError("managed reports require a full commit SHA")
         if (task_id is None) != (manifest_revision is None):
             raise ValueError("task ID and manifest revision must be supplied together")
         selection = TaskSelection(task_id, manifest_revision) if task_id is not None else None
         payload = [summary, commit, test_output, task_id, manifest_revision]
         fingerprint = hashlib.sha256(json.dumps(payload, separators=(",", ":")).encode()).hexdigest()
+        # Untasked R7 requests omitted the two trailing nulls. Only imported
+        # terminal rows may match this fingerprint; new requests keep the managed format.
+        old_digest = (hashlib.sha256(json.dumps(payload[:3], separators=(",", ":")).encode()).digest()
+                      if selection is None else None)
+        if not FULL_OID.fullmatch(commit):
+            # An abbreviated commit may only retrieve a terminal imported
+            # record. Never register, claim or verify it as managed work.
+            record = await asyncio.to_thread(
+                self._store.imported_replay, *scope, request_id,
+                old_digest if old_digest is not None else bytes.fromhex(fingerprint),
+            )
+            if self._lost:
+                raise RuntimeError(_LOST)
+            if record is None:
+                raise ValueError("managed reports require a full commit SHA")
+            if record.state == "finalized":
+                return json.dumps(record.response)
+            return await self.get_report_status(context, request_id)
         task = asyncio.create_task(
-            self._execute_report(context, execution, request_id, fingerprint, commit, summary, selection),
+            self._execute_report(context, execution, request_id, fingerprint, commit, summary, selection, old_digest),
         )
         self._running.add(task)
         task.add_done_callback(self._complete)
         return await asyncio.shield(task)
 
-    async def _execute_report(self, context, execution, request_id, fingerprint, commit, summary, selection) -> str:
+    async def _execute_report(self, context, execution, request_id, fingerprint, commit, summary, selection, old_digest) -> str:
         if self._lost:
             raise RuntimeError(_LOST)
         scope = (context.project.id, context.workflow_id)
-        record = await asyncio.to_thread(self._store.register, *scope, request_id, fingerprint)
+        record = await asyncio.to_thread(self._store.register, *scope, request_id, fingerprint, old_digest=old_digest)
         if self._lost:
             raise RuntimeError(_LOST)
         if record.state == "finalized":

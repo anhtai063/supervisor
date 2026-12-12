@@ -188,3 +188,16 @@ The later shared-runtime regression is recorded in `379bca9`.
 - The original D2-b and FIX-001 runs provided partial evidence. The later MP-12 acceptance covers D2-c.
 
 Phase A: implement approved gaps and focused mandatory verification. Phase B: final concurrency, restart, replay, limit-boundary, ownership-loss and shared-listener shutdown acceptance. Phase C: host deployment only after explicit PO authorization.
+
+## Managed-only runtime (2026-12-12)
+
+The PO approved retiring MCP v1 and using PostgreSQL for the entire running
+service. This supersedes the transition-period requirement to keep two listeners
+or use SQLite as a live authority. The only MCP route is `/mcp`. It uses project
+credentials, workflow UUIDs and the managed request, review and STOP contracts.
+The API and setup worker remain separate services.
+
+The source change does not authorize a production deployment or data transfer.
+SQLite format support is retained for offline migration and historical recovery.
+See [managed cutover](../../deploy/managed-cutover.md) for the import mapping,
+archive, explicit STOP hold and rollback boundary.

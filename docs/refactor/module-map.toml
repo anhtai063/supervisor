@@ -20,6 +20,7 @@ access = [
     "backend/modules/access/interface/auth",
 ]
 project = [
+    "backend/modules/project/infrastructure/cutover",
     "backend/modules/project/infrastructure/management_queries",
     "backend/modules/project/infrastructure/project_registry",
     "backend/modules/project/infrastructure/project_budget",
@@ -36,6 +37,7 @@ verification = [
     "backend/modules/verification/infrastructure/github_review",
 ]
 workflow = [
+    "backend/modules/workflow/infrastructure/cutover",
     "backend/modules/workflow/application/managed_workflow",
     "backend/modules/workflow/infrastructure/managed_report_storage",
 ]
@@ -49,7 +51,7 @@ onboarding = [
     "backend/modules/onboarding/infrastructure/portal_activation",
     "backend/modules/onboarding/interface/setup_worker",
 ]
-legacy = ["backend/modules/legacy/engine", "backend/modules/legacy/storage", "backend/modules/legacy/config", "backend/modules/legacy/llm", "backend/modules/legacy/decision_provider", "backend/modules/legacy/history", "backend/modules/legacy/llm_metrics", "backend/modules/legacy/runtime_owner"]
+legacy = ["backend/modules/legacy/snapshot", "backend/modules/legacy/engine", "backend/modules/legacy/storage", "backend/modules/legacy/config", "backend/modules/legacy/llm", "backend/modules/legacy/decision_provider", "backend/modules/legacy/history", "backend/modules/legacy/llm_metrics", "backend/modules/legacy/runtime_owner"]
 ops = [
     "backend/modules/ops/infrastructure/snapshot_queries",
     "backend/storage_admin",
