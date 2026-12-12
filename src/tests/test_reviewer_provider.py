@@ -3,7 +3,23 @@ import json
 import httpx
 import pytest
 
-from reviewer_provider import Provider, ProviderError, connection_test
+from reviewer_provider import Provider, ProviderError, connection_test, validate_url
+
+
+@pytest.mark.parametrize("url", [
+    "https://provider.example.test/v1",
+    "http://192.0.2.10:20128/v1",
+])
+def test_provider_accepts_custom_origins_by_default(monkeypatch, url):
+    monkeypatch.delenv("SUPERVISOR_REVIEWER_ALLOWED_ORIGINS", raising=False)
+    assert validate_url(url) == url
+
+
+def test_provider_honors_explicit_operator_restriction(monkeypatch):
+    monkeypatch.setenv("SUPERVISOR_REVIEWER_ALLOWED_ORIGINS", " https://provider.example.test , ")
+    assert validate_url("https://provider.example.test/v1") == "https://provider.example.test/v1"
+    with pytest.raises(ProviderError, match="API"):
+        validate_url("http://192.0.2.10:20128/v1")
 
 
 @pytest.fixture

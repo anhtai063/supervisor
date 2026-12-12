@@ -49,11 +49,11 @@ two model IDs. The portal probes both models before saving. The activation smoke
 uses the cheap model. The Reviewer selects strong for decisions outside the activation probe.
 Until a connection is saved, the activation worker uses its operator-configured Codex provider.
 
-Set the same comma-separated HTTPS or HTTP origins in
-SUPERVISOR_REVIEWER_ALLOWED_ORIGINS for the managed listener and the activation worker.
-The default is https://api.openai.com. Set an explicit origin for an internal provider
-that is reachable from both services. Approve only endpoints authorized to receive
-Reviewer requests for the repositories in that environment.
+By default, an Admin can configure any valid HTTP or HTTPS OpenAI Responses URL
+that the environment can reach. Operators who need to restrict outbound Reviewer
+requests can set the same comma-separated `SUPERVISOR_REVIEWER_ALLOWED_ORIGINS`
+on the managed listener and the activation worker. Each entry is a scheme, host
+and optional port, for example `https://provider.example.com`.
 
 Keep previous vault keys available during rotation until the Reviewer configuration has
 been saved again. Saving on the same base URL with an empty API key re-encrypts the existing
