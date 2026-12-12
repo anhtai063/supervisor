@@ -30,7 +30,7 @@ triggers, compares all rows and validates SQLite integrity and foreign keys
 before publishing a new file. No dual writes or authority switch are involved.
 Production cutover and SQLite removal remain a separate PO decision.
 
-Run the isolated rehearsal from src with a disposable DSN in
+Run the isolated rehearsal from the checkout root with a disposable DSN in
 TEST_PROJECT_REGISTRY_POSTGRES_DSN.
 
     python -m pytest -q tests/test_sqlite_pg_rehearsal.py

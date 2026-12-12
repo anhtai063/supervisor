@@ -26,7 +26,7 @@ if DSN:
     import psycopg
 
 pytestmark = pytest.mark.skipif(not DSN, reason="A disposable PostgreSQL database is required")
-SRC = Path(__file__).resolve().parents[1]
+SRC = Path(__file__).resolve().parents[1] / "src"
 LOCK_KEY = 1733795847
 
 

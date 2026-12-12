@@ -5,7 +5,7 @@ from importlib.util import resolve_name
 from pathlib import Path
 
 
-SRC = Path(__file__).resolve().parents[1]
+SRC = Path(__file__).resolve().parents[1] / "src"
 REFACTOR = SRC.parent / "docs" / "refactor"
 
 

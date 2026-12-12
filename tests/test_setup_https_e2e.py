@@ -17,7 +17,7 @@ from tests.test_management_git_credentials_api import client as vault_client
 
 @contextmanager
 def worker(dsn, workspace, host, log_path, key_entry):
-    source = Path(__file__).resolve().parents[1]
+    source = Path(__file__).resolve().parents[1] / "src"
     env = {
         **os.environ,
         "SUPERVISOR_POSTGRES_DSN": dsn,

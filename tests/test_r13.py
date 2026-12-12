@@ -128,7 +128,7 @@ storage_admin.sync_directory = stop
 storage_admin.backup(Path(sys.argv[1]), Path(sys.argv[2]))
 """
     result = subprocess.run([sys.executable, "-B", "-c", script, str(data), str(backups)],
-                            cwd=Path(__file__).resolve().parents[1], capture_output=True)
+                            cwd=Path(__file__).resolve().parents[1] / "src", capture_output=True)
     assert result.returncode == 57 and not result.stdout
     candidate, = backups.glob("supervisor-*")
     with pytest.raises(StorageError, match="unconfirmed"):

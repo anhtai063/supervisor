@@ -5,9 +5,9 @@ Từ gốc checkout trên Linux:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
+pip install -r src/requirements-dev.txt
+python -m pytest -q
 cd src
-pip install -r requirements-dev.txt
-pytest -q
 cp .env.example .env && sed -i "s/^SUPERVISOR_TOKEN=.*/SUPERVISOR_TOKEN=$(openssl rand -hex 32)/" .env
 python server.py          # nghe 0.0.0.0:8765, endpoint /mcp
 ```

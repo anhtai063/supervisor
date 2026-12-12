@@ -42,7 +42,7 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
     from managed_report_storage import ManagedReportStorage
     from project_registry import ProjectRegistration, ProjectRegistry
 
-    src = Path(__file__).resolve().parents[1]
+    src = Path(__file__).resolve().parents[1] / "src"
     registry = ProjectRegistry(dsn)
     registry.migrate()
     env = {**os.environ, "PYTHONPATH": str(src)}

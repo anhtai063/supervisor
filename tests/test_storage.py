@@ -54,7 +54,7 @@ def test_atomic_finalize_and_restart(tmp_path):
 def test_restart_after_process_exit_preserves_committed_verdict(tmp_path):
     store = Storage(tmp_path)
     commit_round(store, "done")
-    source = Path(__file__).resolve().parents[1]
+    source = Path(__file__).resolve().parents[1] / "src"
     script = """
 import os
 import sys
@@ -98,7 +98,7 @@ else:
     storage.publish_new = publish_or_exit
 storage.Storage(root)
 """
-    source = Path(__file__).resolve().parents[1]
+    source = Path(__file__).resolve().parents[1] / "src"
     args = [sys.executable, "-B", "-c", script, str(tmp_path), checkpoint]
     assert subprocess.run(args, cwd=source, check=False).returncode == 51
     authority = tmp_path / DB_NAME
@@ -502,7 +502,7 @@ def test_jsonl_export_snapshot_and_show_history(tmp_path, monkeypatch):
     assert export_history(tmp_path, target) == 1
     assert [json.loads(line)["round"] for line in target.read_text(encoding="utf-8").splitlines()] == [1]
     assert len(store.recent()) == 2
-    script = Path(__file__).resolve().parents[2] / "tools" / "show_history.py"
+    script = Path(__file__).resolve().parents[1] / "tools" / "show_history.py"
     output = subprocess.check_output([sys.executable, "-X", "utf8", str(script), str(target)],
                                      encoding="utf-8")
     assert "Phiên 1 · Vòng 1" in output
@@ -651,7 +651,7 @@ def stop(staged, destination):
 storage_admin.rename_snapshot = stop
 storage_admin.backup(data, root)
 """
-    source = Path(__file__).resolve().parents[1]
+    source = Path(__file__).resolve().parents[1] / "src"
     args = [sys.executable, "-B", "-c", script, str(root), str(data), checkpoint]
     assert subprocess.run(args, cwd=source, check=False).returncode == 59
     new = set(root.glob("supervisor-*")) - {previous}
@@ -802,7 +802,7 @@ async def test_verifier_diagnostics_exclude_git_output_and_chained_exceptions(tm
 
 
 def test_storage_runbook_migration_commands(tmp_path):
-    source = Path(__file__).resolve().parents[1]
+    source = Path(__file__).resolve().parents[1] / "src"
     runbook = (source / "deploy" / "R1_STORAGE_RUNBOOK.md").read_text(encoding="utf-8")
     commands = [shlex.split(line.strip()) for line in runbook.splitlines()
                 if line.strip().startswith("python storage_admin.py migrate ")]
