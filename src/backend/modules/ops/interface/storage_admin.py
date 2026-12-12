@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from modules.ops.infrastructure import snapshot_queries
 from modules.ops.infrastructure.legacy_migration import import_legacy
 from modules.legacy.llm_metrics import metrics
 from modules.ops.infrastructure.publication import rename_snapshot, sync_directory
@@ -45,7 +46,7 @@ def export_history(data_dir: Path, destination: Path) -> int:
     with closing(connect(data_dir / DB_NAME, "ro")) as db:
         validate_schema(db)
         # A single SELECT observes one consistent snapshot and finishes before publishing.
-        snapshot = [row[0] for row in db.execute("SELECT history_json FROM rounds ORDER BY id")]
+        snapshot = snapshot_queries.history_snapshot(db)
     with tempfile.TemporaryDirectory(prefix=".supervisor-export-", dir=destination.parent) as work:
         staged = Path(work) / "history.jsonl"
         with staged.open("w", encoding="utf-8", newline="\n") as target:
@@ -102,23 +103,14 @@ def _confirmation_values(manifest: dict, digest: str) -> tuple:
 
 def _initialize_confirmation(path: Path) -> None:
     with closing(connect(path, "rwc")) as db:
-        db.execute("PRAGMA synchronous=EXTRA")
-        db.execute(
-            "CREATE TABLE receipt (protocol INTEGER PRIMARY KEY, snapshot_id TEXT NOT NULL, "
-            "database_checksum TEXT NOT NULL, manifest_digest TEXT NOT NULL, schema_version INTEGER NOT NULL)"
-        )
+        snapshot_queries.initialize_receipt(db)
     with path.open("rb+") as file:
         os.fsync(file.fileno())
 
 
 def _commit_confirmation(snapshot: Path, values: tuple) -> None:
     with closing(connect(snapshot / CONFIRMATION)) as db:
-        # The receipt directory entry predates publication. SQLite controls
-        # receipt visibility and the DELETE journal commit/sync protocol.
-        db.execute("PRAGMA synchronous=EXTRA")
-        db.execute("BEGIN IMMEDIATE")
-        db.execute("INSERT INTO receipt VALUES (?, ?, ?, ?, ?)", values)
-        db.commit()
+        snapshot_queries.commit_receipt(db, values)
 
 
 def _require_confirmed_snapshot(snapshot: Path) -> dict:
@@ -134,9 +126,7 @@ def _require_confirmed_snapshot(snapshot: Path) -> dict:
         if manifest["snapshot_id"] != snapshot.name:
             raise ValueError
         with closing(connect(snapshot / CONFIRMATION, "ro")) as db:
-            rows = [tuple(row) for row in db.execute(
-                "SELECT protocol, snapshot_id, database_checksum, manifest_digest, schema_version FROM receipt"
-            )]
+            rows = snapshot_queries.read_receipts(db)
             if rows != [_confirmation_values(manifest, digest)]:
                 raise ValueError
     except (ValueError, OSError, sqlite3.Error):
