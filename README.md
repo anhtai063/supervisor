@@ -22,4 +22,4 @@ python -m pip install -r src/backend/requirements-dev.txt
 python -m pytest
 ```
 
-Các ca PostgreSQL dùng `TEST_PROJECT_REGISTRY_POSTGRES_DSN` trỏ tới cơ sở dữ liệu kiểm thử riêng. Các entry point đang phục vụ được ghi trong runbook triển khai. [Baseline kiểm thử](docs/refactor/baseline.md) · [Runbook](src/backend/deploy/README.md)
+Các ca PostgreSQL dùng `TEST_PROJECT_REGISTRY_POSTGRES_DSN` trỏ tới cơ sở dữ liệu kiểm thử riêng. Các entry point đang phục vụ được ghi trong runbook triển khai. [Baseline kiểm thử](docs/refactor/baseline.md) · [Runbook](deploy/README.md)

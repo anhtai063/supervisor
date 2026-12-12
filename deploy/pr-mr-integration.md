@@ -2,7 +2,7 @@
 
 Trạng thái: đề xuất chờ PO chốt cơ chế tích hợp và quyền thực thi. Áp dụng cho
 Supervisor và các team tích hợp theo quy ước từng project. Quyền quyết định
-và hard rules tiếp tục theo [R7](../DECISIONS.md).
+và hard rules tiếp tục theo [R7](../src/backend/DECISIONS.md).
 
 ## Quy trình và bằng chứng
 

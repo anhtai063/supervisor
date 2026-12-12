@@ -40,7 +40,7 @@ R1 bắt đầu từ commit R0.1 `22412a9ce94ba53752bab913985efe8134f919c9`. Sui
 
 Sau R6, triển khai theo thứ tự abstraction → routing → queue → API provider → MCP provider → project context → delegation policy → acceptance. DEC-R7-001–008 xác định quyền của Supervisor và Human PO. Kiểm chứng trong môi trường cô lập, giữ runtime điều phối hiện tại.
 
-[ADR](src/backend/DECISIONS.md) · [Runbook R1](src/backend/deploy/R1_STORAGE_RUNBOOK.md)
+[ADR](src/backend/DECISIONS.md) · [Runbook R1](deploy/R1_STORAGE_RUNBOOK.md)
 # Multi-project platform
 
 ## Product requirements

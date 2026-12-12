@@ -802,8 +802,9 @@ async def test_verifier_diagnostics_exclude_git_output_and_chained_exceptions(tm
 
 
 def test_storage_runbook_migration_commands(tmp_path):
-    source = Path(__file__).resolve().parents[1] / "src" / "backend"
-    runbook = (source / "deploy" / "R1_STORAGE_RUNBOOK.md").read_text(encoding="utf-8")
+    repository = Path(__file__).resolve().parents[1]
+    source = repository / "src" / "backend"
+    runbook = (repository / "deploy" / "R1_STORAGE_RUNBOOK.md").read_text(encoding="utf-8")
     commands = [shlex.split(line.strip()) for line in runbook.splitlines()
                 if line.strip().startswith("python storage_admin.py migrate ")]
     assert commands

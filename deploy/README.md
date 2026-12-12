@@ -62,7 +62,7 @@ cd /home/agent/supervisor/src && ../.venv/bin/python backend/server.py
 listener trước và chờ nó sẵn sàng để migration PostgreSQL hoàn tất.
 
 ```bash
-sudo install -m 644 src/backend/deploy/supervisor{,-setup-worker}.service /etc/systemd/system/
+sudo install -m 644 deploy/supervisor{,-setup-worker}.service /etc/systemd/system/
 sudo systemd-analyze verify /etc/systemd/system/supervisor{,-setup-worker}.service
 sudo systemctl daemon-reload
 sudo systemctl start supervisor
@@ -125,7 +125,7 @@ tool_timeout_sec = 900   # >= 2*TEST_TIMEOUT_SEC + 180 (xem GĐ B)
 Tên khóa có thể khác theo phiên bản; đối chiếu tài liệu Codex đang dùng (chưa kiểm chứng ở đây).
 
 ## GĐ B: `report_and_wait`
-Biến mới (xem `.env.example`): `REPO_PATH`, `BUILD_CMD`, `TEST_CMD`, `TEST_TIMEOUT_SEC`,
+Biến mới (xem [cấu hình mẫu](../src/backend/.env.example)) gồm `REPO_PATH`, `BUILD_CMD`, `TEST_CMD`, `TEST_TIMEOUT_SEC`,
 `MAX_ROUNDS`, `MAX_SAME_ERROR`, `DATA_DIR`. Server từ chối khởi động nếu thiếu `REPO_PATH`/`TEST_CMD`.
 
 - Verifier lấy commit bằng `git fetch` trong `REPO_PATH`, nên **Codex phải push commit lên remote** trước khi báo cáo.
@@ -166,7 +166,7 @@ Supervisor bỏ qua Verifier, chốt một round trong SQLite và đóng phiên.
 ### GĐ C — Supervisor LLM
 
 Đặt `LLM_URL`, `LLM_KEY` và `LLM_MODEL_STRONG` trong môi trường hoặc trong `.env`
-ở thư mục chạy server. Xem `.env.example`. Để trống cả URL lẫn key để dùng luật cứng.
+ở thư mục chạy server. Xem [cấu hình mẫu](../src/backend/.env.example). Để trống cả URL lẫn key để dùng luật cứng.
 LLM chỉ tham gia khi luật cứng trả `continue`. Đề xuất `done` bị bác và chỉ thị
 không phù hợp có thể được thay bằng chỉ thị của luật cứng.
 
@@ -195,7 +195,7 @@ hợp lệ. Kết quả `self_reported` có thêm rule và source. Lỗi webhook
 ### Thử từ Codex bằng repo mẫu
 ```bash
 # 1) Trên Linux (user agent): tạo repo mẫu
-bash src/backend/deploy/make_sample_repo.sh ~/sample
+bash deploy/make_sample_repo.sh ~/sample
 #    -> ~/sample/origin.git (remote cho Codex), ~/sample/repo (REPO_PATH của Verifier)
 
 # 2) Trong .env: REPO_PATH=/home/agent/sample/repo
@@ -397,14 +397,14 @@ chạy tiếp.
 ## Vận hành Management Portal
 
 - Để tạo tài khoản quản trị đầu tiên trên host có cấu hình `SUPERVISOR_POSTGRES_DSN`, chạy `python tools/create_first_admin.py USERNAME` và nhập mật khẩu khi được nhắc. Chế độ `--password-stdin` đọc một dòng từ stdin. Lệnh chỉ hoạt động khi cơ sở dữ liệu chưa có tài khoản. Sau khi xác minh đăng nhập bằng tài khoản cá nhân, đặt `SUPERVISOR_MANAGEMENT_SECRET_LOGIN=off` nếu muốn tắt đăng nhập bằng shared secret.
-- Cấu hình `SUPERVISOR_VAULT_KEYS` theo [cấu hình mẫu](../.env.example) để dùng kho thông tin xác thực Git. Web Admin quản lý token theo repository đã đăng ký. Khi luân chuyển khóa, giữ khóa cũ trong danh sách đến khi mã hóa lại xong dữ liệu hiện có.
-- [Setup worker](supervisor-setup-worker.service) chạy dưới systemd và không mở cổng riêng. Khi nhận SIGTERM, worker hoàn tất job đang chạy trước khi dừng. Giữ thời gian dừng của systemd phù hợp với giới hạn Git trong [cấu hình mẫu](../.env.example).
+- Cấu hình `SUPERVISOR_VAULT_KEYS` theo [cấu hình mẫu](../src/backend/.env.example) để dùng kho thông tin xác thực Git. Web Admin quản lý token theo repository đã đăng ký. Khi luân chuyển khóa, giữ khóa cũ trong danh sách đến khi mã hóa lại xong dữ liệu hiện có.
+- [Setup worker](supervisor-setup-worker.service) chạy dưới systemd và không mở cổng riêng. Khi nhận SIGTERM, worker hoàn tất job đang chạy trước khi dừng. Giữ thời gian dừng của systemd phù hợp với giới hạn Git trong [cấu hình mẫu](../src/backend/.env.example).
 
 ## Phục hồi managed runtime
 
 Runtime ghi `managed_runtime_ownership_lost` khi mất PostgreSQL advisory lock. Các công việc đang chạy bị hủy và MCP cùng Web Admin sẽ đóng listener. Sau khi service chạy lại, tra cứu báo cáo bằng request ID và commit gốc. Chỉ tạo request ID mới để thử lại sau khi xác nhận yêu cầu cũ đã kết thúc ở trạng thái `interrupted`.
 
-Xem [quyết định MP-12](../DECISIONS.md#mp-12--po-decisions-d1-and-d2-2026-12-08) về giới hạn số vòng, lỗi lặp và cơ chế dừng.
+Xem [quyết định MP-12](../src/backend/DECISIONS.md#mp-12--po-decisions-d1-and-d2-2026-12-08) về giới hạn số vòng, lỗi lặp và cơ chế dừng.
 
 ## Coverage khi nâng cấp managed runtime
 

@@ -14,7 +14,7 @@
 - **V1. So sánh token:** `auth.py` đã dùng `hmac.compare_digest` từ đầu nên không đổi mã. Thêm test xác nhận hàm này thật sự được gọi cho mỗi lần so sánh.
 - **V2. `ping`:** `sleep_seconds` giới hạn trong [0, 300] (trước là [0, 900] và tự cắt giá trị). Ngoài khoảng thì `raise ValueError` với thông điệp rõ ràng, SDK trả kết quả `isError`. Không còn âm thầm cắt giá trị. Test: -1 và 301 bị từ chối, 0 hợp lệ. Mốc 300 vẫn nhỏ hơn `tool_timeout_sec = 600`.
 - **V3. Phụ thuộc:** `mcp[cli]>=1.30,<2` (cận dưới = bản đã test 1.30.0; trước là >=1.12 chưa từng test).
-- **V4. Host header:** thêm `tests/test_host.py`. Kết quả đo được: bind `0.0.0.0` chấp nhận cả Host tên miền tailnet và IP `100.x`; bind `127.0.0.1` thì SDK trả 421 với Host lạ. Cách xử lý ghi trong `deploy/README.md`. Mã chưa có tùy chọn allowed hosts nên không thêm; nếu cần bind loopback thì đó là việc cho giai đoạn sau.
+- **V4. Host header:** thêm `tests/test_host.py`. Kết quả đo được: bind `0.0.0.0` chấp nhận cả Host tên miền tailnet và IP `100.x`; bind `127.0.0.1` thì SDK trả 421 với Host lạ. Cách xử lý ghi trong [runbook triển khai](../../deploy/README.md). Mã chưa có tùy chọn allowed hosts nên không thêm; nếu cần bind loopback thì đó là việc cho giai đoạn sau.
 - **V5. systemd:** `RestartSec=5` (trước là 3). `User=agent`, `EnvironmentFile`, `Restart=on-failure` đã đúng từ trước.
 - **V6. Secret:** xác nhận `.env` không được git theo dõi và `.gitignore` chặn (`git check-ignore -v .env` khớp dòng 1). Chỉ `.env.example` nằm trong repo.
 - Refactor nhỏ trong test: `conftest.py` có thêm hàm `start_server` dùng chung (không đổi hành vi server).
@@ -96,14 +96,14 @@ Chi tiết phê duyệt, điều kiện theo Wave và rủi ro chuyển tiếp n
 - `llm_budget_days` chỉ đếm reservation mới. Guard dùng cutoff loại trừ được Ops xác minh sau drain và giữ đến UTC midnight đầu tiên tại hoặc sau cutoff. Kiểm guard trong cùng write transaction với reservation, giữ fallback v1 khi guard từ chối.
 - Authority mới được công bố sau commit và kiểm schema/integrity/FK. Backup chỉ trả thành công sau giao thức công bố và đồng bộ được platform hỗ trợ. Log Verifier dùng mã, pha, exit code và timeout. MCP v1 giữ diagnostic trả trực tiếp theo hợp đồng hiện hành.
 
-Chi tiết cutover, tương thích và recovery nằm trong [runbook R1](deploy/R1_STORAGE_RUNBOOK.md).
+Chi tiết cutover, tương thích và recovery nằm trong [runbook R1](../../deploy/R1_STORAGE_RUNBOOK.md).
 ## R1.3 — Approved
 
 - **DEC-R1-003 · Structured Diagnostic Boundary.** Subprocess và exception là nguồn chưa tin cậy. Chỉ dùng mã cố định, pha, mã thoát, timeout và mẫu hướng xử lý. Raw subprocess output chỉ dùng nội bộ để nhận dạng lỗi lặp. MCP Bearer không cấp quyền đọc credential hạ tầng. Kho task được đọc trước build/test để tránh biến output của process thành chỉ thị.
 - **DEC-R1-004 · Positive Backup Confirmation.** Archive format 2 bổ sung manifest có snapshot identity và ledger receipt độc lập trong mỗi snapshot. Ledger được dựng rỗng trong staging, đồng bộ và publish cùng snapshot. Chỉ chốt receipt sau tất cả checkpoint đồng bộ publication. Dùng SQLite rollback DELETE với synchronous EXTRA cho riêng receipt. Restore/prune kiểm metadata, positive row và snapshot bytes. Không suy ra eligibility từ sự vắng mặt của marker hay sự tồn tại của ledger file. Giữ nguyên schema v2 của authority.
 - **Legacy và recovery.** Kiểm mọi legacy record theo hard-rule và đường LLM thực tế của commit `344506ea42c10f9265c3448ca45a4f67e2e974cc`, gồm repeat transitions. Authority khởi động bằng probe read-only. Với journal hot, xác minh clone có cùng DB/journal và provenance v2, rồi kiểm lại identity/digest trước khi cho SQLite recover source trong ranh giới một active owner và ACL thư mục.
 
-[Runbook R1](deploy/R1_STORAGE_RUNBOOK.md) · [R1.3 report](https://github.com/anhtai063/supervisor/blob/f838648cc1ae5eba37294b58aad0e8512e023fd2/R1_SECOND_REMEDIATION_REPORT.md)
+[Runbook R1](../../deploy/R1_STORAGE_RUNBOOK.md) · [R1.3 report](https://github.com/anhtai063/supervisor/blob/f838648cc1ae5eba37294b58aad0e8512e023fd2/R1_SECOND_REMEDIATION_REPORT.md)
 
 ## R1.7 — Technical acceptance và roadmap
 
@@ -163,7 +163,7 @@ The implementation uses a modular monolith. The SQLite R7 workflow remains its o
 PO chọn GitHub trên repository Supervisor cho pilot. Phạm vi triển khai kết
 thúc tại review mã nguồn. Reviewer quyết định trên GitHub, người dùng thực hiện
 merge. Kết quả review gắn với preflight, task, head SHA và base SHA theo
-[hướng dẫn pilot](deploy/github-review.md). Quyền phán quyết R7 vẫn theo
+[hướng dẫn pilot](../../deploy/github-review.md). Quyền phán quyết R7 vẫn theo
 DEC-R7-003 và DEC-R7-004.
 
 ## MP-12 — PO decisions D1 and D2 (2026-12-08)
