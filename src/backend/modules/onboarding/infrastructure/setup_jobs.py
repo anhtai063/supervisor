@@ -13,6 +13,8 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 from urllib.parse import urlsplit
 
+from modules.onboarding.domain.git_remote import https_git_host
+
 from modules.onboarding.infrastructure.environment_catalog import EnvironmentError, probe_env
 from modules.onboarding.infrastructure.setup_state import cancel_queued as cancel_queued
 
@@ -295,16 +297,6 @@ def _discard_partial_clone(repo):
         shutil.rmtree(repo, onerror=writable)
     except OSError:
         pass  # best effort; the original failure is what the caller must see
-
-
-def https_git_host(remote: str) -> str:
-    """Check the static HTTPS clone requirements and return the host for the worker allowlist."""
-    url = urlsplit(remote)
-    host = url.hostname
-    if (url.scheme != "https" or not host or url.username or url.password
-            or url.query or url.fragment or url.port not in (None, 443)):
-        raise ValueError('remote not allowed')
-    return host
 
 
 def execute(root, project, step, remote, branch, allowed_hosts):
