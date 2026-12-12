@@ -6,7 +6,7 @@ import httpx
 from config import Config
 from storage import Storage, connect
 from tests.conftest import TOKEN, start_server
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 
 
 async def test_status_auth_scope_pending_and_finalized_without_writes(tmp_path):

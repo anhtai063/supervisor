@@ -8,7 +8,7 @@ from config import Config  # noqa: F401
 from storage import Storage
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 
 
 @pytest.fixture

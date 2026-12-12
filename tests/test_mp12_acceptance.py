@@ -18,7 +18,7 @@ from config import Config
 from engine import Engine
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 
 DSN = os.environ.get("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
 pytestmark = pytest.mark.skipif(not DSN, reason="A disposable PostgreSQL database is required")

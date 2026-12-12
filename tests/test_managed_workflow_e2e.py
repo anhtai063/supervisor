@@ -13,7 +13,7 @@ from config import Config
 from isolated_executor import network_isolation_available, scoping_available
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 
 
 @pytest.mark.parametrize("stop_during, strict_isolation", [

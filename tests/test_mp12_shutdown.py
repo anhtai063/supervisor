@@ -20,7 +20,7 @@ from tests.conftest import _free_port
 from tests.gitrepo import command
 from tests.test_mp12_acceptance import (DSN, agent_call, build_operations, kill_lock_session, make_flow, tempfile_dir,
                                         used, wait_until)
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 
 if DSN:
     import psycopg

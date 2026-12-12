@@ -8,7 +8,7 @@ from storage import Storage, StorageError, connect
 from task_manifest import ManifestError, TaskSelection, parse_manifest
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, git
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 from tests.test_task_manifest import OPTIONAL, REQUIRED, manifest
 from verifier import Verifier
 

@@ -9,7 +9,7 @@ import storage
 from config import Config
 from engine import Engine
 from server import build_app
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 
 
 REPORT = {"request_id": "r2-request", "summary": "BLOCKED: private reason", "commit": "a" * 40}

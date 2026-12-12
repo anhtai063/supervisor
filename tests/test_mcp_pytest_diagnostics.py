@@ -9,7 +9,7 @@ import pytest
 
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 
 
 @pytest.mark.parametrize("scenario", ["cases", "collection", "usage"])

@@ -6,7 +6,7 @@ import httpx
 from config import Config
 from storage import Storage
 from tests.conftest import TOKEN, start_server
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 from verifier import Verifier, VerifyResult
 
 

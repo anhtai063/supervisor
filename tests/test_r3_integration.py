@@ -5,7 +5,7 @@ from dataclasses import replace
 from engine import Engine
 from storage import Storage, connect
 from tests.conftest import start_server
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 from tests.test_task_commit import MARKERS, SPEC, pilot
 from tests.test_task_manifest import REQUIRED, manifest
 

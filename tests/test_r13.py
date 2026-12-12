@@ -20,7 +20,7 @@ from legacy_migration import _validate_decision, import_legacy
 from storage import DB_NAME, Storage, StorageError, connect
 from storage_admin import export_history, restore
 from tests.conftest import TOKEN, start_server
-from tests.test_ping import mcp_session
+from tests.support.mcp import mcp_session
 from verifier import _Run, Verifier
 
 
