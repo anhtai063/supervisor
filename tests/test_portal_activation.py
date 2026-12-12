@@ -28,8 +28,8 @@ def test_activation_requires_current_project_credentials_and_stop_generation(sch
 
     from modules.bootstrap.interface.management import build_management
     from modules.onboarding.infrastructure.portal_activation import PortalActivation, digest
-    from project_registry import ProjectRegistry
-    from project_routing import ProjectWorkflow
+    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from modules.project.application.project_routing import ProjectWorkflow
 
     registry = ProjectRegistry(schema_dsn)
     registry.migrate()

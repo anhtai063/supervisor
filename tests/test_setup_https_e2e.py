@@ -64,8 +64,8 @@ def test_https_wizard_persists_retries_refreshes_and_redacts(schema_dsn, tmp_pat
     token = os.getenv("TEST_SETUP_HTTPS_TOKEN")
     if not public_root or not https_origin or not token:
         pytest.skip("A disposable private HTTPS Git fixture is required")
-    from credential_vault import Keyring, new_key_entry
-    from project_registry import ProjectRegistry
+    from modules.access.infrastructure.credential_vault import Keyring, new_key_entry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     ProjectRegistry(schema_dsn).migrate()
     key_entry = new_key_entry("test")

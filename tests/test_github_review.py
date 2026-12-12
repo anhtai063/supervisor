@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from modules.verification.infrastructure import github_review
-from project_registry import ReviewBranch
+from modules.project.infrastructure.project_registry import ReviewBranch
 
 HEAD = "a" * 40
 BASE = "b" * 40

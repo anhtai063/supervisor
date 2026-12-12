@@ -8,7 +8,7 @@ from uuid import UUID
 import psycopg
 from psycopg.types.json import Jsonb
 
-import rules
+from modules.policy.domain import rules
 from modules.project.infrastructure.project_budget import ProjectBudget
 
 _REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")

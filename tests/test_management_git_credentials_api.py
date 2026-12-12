@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-import accounts
+from modules.access.infrastructure import accounts
 
 ADMIN = "a" * 40
 VIEWER = "v" * 40
@@ -26,7 +26,7 @@ def dsn():
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required for real PostgreSQL verification")
     import psycopg
     from psycopg.conninfo import make_conninfo
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     name = f"gcred_{uuid4().hex[:12]}"
     with psycopg.connect(base, autocommit=True) as db:
@@ -42,7 +42,7 @@ def dsn():
 
 @pytest.fixture
 def keys(dsn):
-    import credential_vault as vault
+    from modules.access.infrastructure import credential_vault as vault
 
     return vault.Keyring.from_env(vault.new_key_entry("k1"))
 

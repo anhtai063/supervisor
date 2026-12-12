@@ -17,8 +17,8 @@ def test_managed_mcp_routes_principals_without_opening_legacy_access(tmp_path):
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
 
-    from project_registry import ProjectRegistration, ProjectRegistry
-    from project_routing import ProjectRouter
+    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.application.project_routing import ProjectRouter
 
     project_a, project_b, workflow_a, workflow_b = (uuid4() for _ in range(4))
     registry = ProjectRegistry(dsn)

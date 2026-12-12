@@ -39,13 +39,13 @@ def test_correct_token_accepted(server_url):
 
 def test_middleware_refuses_empty_token():
     import pytest
-    from auth import BearerAuthMiddleware
+    from modules.access.interface.auth import BearerAuthMiddleware
     with pytest.raises(ValueError):
         BearerAuthMiddleware(lambda *a: None, "")
 
 
 def test_token_compared_with_compare_digest(monkeypatch):
-    import auth
+    from modules.access.interface import auth
     calls = []
     real = auth.hmac.compare_digest
     monkeypatch.setattr(auth.hmac, "compare_digest", lambda a, b: calls.append(1) or real(a, b))

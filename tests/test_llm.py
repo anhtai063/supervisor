@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from modules.legacy import llm
-import rules
+from modules.policy.domain import rules
 from modules.legacy import storage
 from modules.legacy.config import Config
 from modules.legacy.engine import Engine

@@ -32,7 +32,7 @@ LOCK_KEY = 1733795847
 
 @pytest.fixture
 def registry():
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
     reg = ProjectRegistry(DSN)
     reg.migrate()
     return reg

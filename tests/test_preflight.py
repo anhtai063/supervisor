@@ -22,7 +22,7 @@ def registry():
     dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     registry = ProjectRegistry(dsn)
     registry.migrate()
@@ -30,7 +30,7 @@ def registry():
 
 
 def register(registry, remote):
-    from project_registry import ProjectRegistration
+    from modules.project.infrastructure.project_registry import ProjectRegistration
 
     project, workflow = uuid4(), uuid4()
     registry.register(ProjectRegistration(project, f"preflight-{project}", "Preflight", "", remote, "main"), workflow)
@@ -64,7 +64,7 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
     from psycopg.conninfo import make_conninfo
     from psycopg.types.json import Jsonb
 
-    import project_registry
+    from modules.project.infrastructure import project_registry
 
     schema = f"preflight_upgrade_{uuid4().hex}"
     migrations = tmp_path / "postgres_migrations"

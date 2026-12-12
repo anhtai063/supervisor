@@ -20,7 +20,7 @@ def test_registry_isolates_workflows_and_rolls_back_duplicate_projects():
 
     from psycopg.errors import NotNullViolation, UniqueViolation
 
-    from project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
 
     registry = ProjectRegistry(dsn)
     registry.migrate()

@@ -4,29 +4,25 @@ ops_may_import = ["legacy", "platform", "policy"]
 
 [modules]
 platform = [
-    "backend/command_args", "backend/git_branch",
     "backend/modules/platform/command_args", "backend/modules/platform/git_branch",
 ]
 policy = [
-    "backend/rules", "backend/task_manifest", "backend/decision_context", "backend/verify_result",
+    "backend/modules/policy/domain/rules",
     "backend/modules/policy/domain/task_manifest",
     "backend/modules/policy/domain/decision_context",
     "backend/modules/policy/domain/verify_result",
 ]
 access = [
-    "backend/accounts", "backend/auth", "backend/credential_vault",
     "backend/modules/access/infrastructure/accounts",
     "backend/modules/access/infrastructure/credential_vault",
     "backend/modules/access/interface/auth",
 ]
 project = [
-    "backend/project_registry", "backend/project_budget", "backend/project_routing",
     "backend/modules/project/infrastructure/project_registry",
     "backend/modules/project/infrastructure/project_budget",
     "backend/modules/project/application/project_routing",
 ]
 verification = [
-    "backend/verifier",
     "backend/modules/verification/application/verifier",
     "backend/modules/verification/application/preflight",
     "backend/modules/verification/infrastructure/isolated_executor",

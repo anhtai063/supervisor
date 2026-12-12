@@ -12,14 +12,14 @@ from http.client import HTTPException
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
-import rules
+from modules.policy.domain import rules
 from modules.legacy import llm
 from modules.legacy.config import Config
-from decision_context import DecisionContext
+from modules.policy.domain.decision_context import DecisionContext
 from modules.legacy.decision_provider import DecisionProvider, select_provider
 from modules.legacy.storage import ExecutionClaim, Storage, StorageError, utc_now
-from task_manifest import FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection
-from verifier import COMMIT_RE, VerifyResult, Verifier
+from modules.policy.domain.task_manifest import FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection
+from modules.verification.application.verifier import COMMIT_RE, VerifyResult, Verifier
 
 log = logging.getLogger("supervisor.engine")
 _BLOCKED_PREFIX = "BLOCKED:"

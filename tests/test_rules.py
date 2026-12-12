@@ -1,6 +1,6 @@
 import pytest
 
-import rules
+from modules.policy.domain import rules
 from modules.verification.application.verifier import VerifyResult
 
 

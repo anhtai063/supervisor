@@ -136,7 +136,7 @@ def test_managed_profiles_accept_only_known_isolation_settings(tmp_path):
         pytest.skip("A disposable PostgreSQL database is required")
     from uuid import uuid4
     from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
-    from project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
 
     registry = ProjectRegistry(dsn)
     registry.migrate()

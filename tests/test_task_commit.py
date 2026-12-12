@@ -5,7 +5,7 @@ from contextlib import closing
 import pytest
 
 from modules.legacy.storage import Storage, StorageError, connect
-from task_manifest import ManifestError, TaskSelection, parse_manifest
+from modules.policy.domain.task_manifest import ManifestError, TaskSelection, parse_manifest
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, git
 from tests.support.mcp import mcp_session

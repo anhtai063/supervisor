@@ -21,7 +21,7 @@ from starlette.routing import Mount
 from modules.access.interface.auth import BearerAuthMiddleware, ManagedPrincipal
 from modules.legacy.config import Config
 from modules.legacy.engine import Engine
-from rules import DELEGATE_ACTIONS
+from modules.policy.domain.rules import DELEGATE_ACTIONS
 from modules.legacy.runtime_owner import runtime_owner
 
 # Direct script entry points start with src/backend on the import path.

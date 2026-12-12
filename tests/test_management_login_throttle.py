@@ -24,7 +24,7 @@ def test_repeated_failures_lock_a_source_then_expire():
 
     import psycopg
 
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     ProjectRegistry(dsn).migrate()
     ProjectRegistry(dsn).migrate()
@@ -60,7 +60,7 @@ def test_success_resets_counter_below_limit():
     if not dsn:
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required for real PostgreSQL verification")
 
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     ProjectRegistry(dsn).migrate()
     client = _client(dsn, "198.51.100.9")
@@ -81,7 +81,7 @@ def test_concurrent_guesses_cannot_exceed_the_limit():
 
     import psycopg
 
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     ProjectRegistry(dsn).migrate()
     with psycopg.connect(dsn) as db:

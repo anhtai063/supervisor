@@ -46,7 +46,7 @@ class Flow:
 
 def make_flow(tmp_path, label, registry, *, tasks=("TASK-1",), budget=1, test_script=PASS_SCRIPT,
               project=None, review_timeout=1, done=True):
-    from project_registry import ProjectRegistration
+    from modules.project.infrastructure.project_registry import ProjectRegistration
 
     project, workflow = project or uuid4(), uuid4()
     sandbox = Sandbox(tmp_path / label)
@@ -94,7 +94,7 @@ def build_operations(flows, **kw):
 
 
 def agent_call(router, flow, request_id="r1", *, commit=None, summary="done", task="TASK-1", rev=1):
-    from auth import ManagedPrincipal  # noqa: F401  (principal is resolved by the router)
+    from modules.access.interface.auth import ManagedPrincipal  # noqa: F401  (principal is resolved by the router)
 
     principal = router.authenticate(flow.agent.encode())
     assert principal is not None
@@ -112,7 +112,7 @@ def used(project):
 
 @pytest.fixture
 def registry():
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
     reg = ProjectRegistry(DSN)
     reg.migrate()
     return reg
@@ -537,7 +537,7 @@ async def test_budget_is_shared_per_project_and_independent_across_projects(tmp_
 
 async def test_budget_reservation_is_atomic_across_workflows_of_one_project(tmp_path, registry):
     import psycopg
-    from project_budget import ProjectBudget
+    from modules.project.infrastructure.project_budget import ProjectBudget
 
     flow = make_flow(tmp_path, "atomic", registry)
     sibling = uuid4()

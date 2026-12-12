@@ -35,7 +35,7 @@ def main(argv=None):
         raise SystemExit('SUPERVISOR_POSTGRES_DSN is not set.')
     password = read_password(args.password_stdin)
     import psycopg
-    import accounts
+    from modules.access.infrastructure import accounts
     try:
         with psycopg.connect(dsn) as db:  # commits on success, rolls back on error
             accounts.create_account(db, args.username, password, 'admin')

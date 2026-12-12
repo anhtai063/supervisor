@@ -15,7 +15,7 @@ from modules.policy.domain.decision_context import DecisionContext
 from modules.onboarding.infrastructure.environment_catalog import TOOLS, version_tuple
 from modules.verification.infrastructure.isolated_executor import ExecutionPolicy
 from modules.project.infrastructure.project_budget import ProjectBudget
-from rules import DELEGATE_ACTIONS
+from modules.policy.domain.rules import DELEGATE_ACTIONS
 from modules.onboarding.infrastructure.setup_state import cancel_queued, invalidate
 from modules.policy.domain.task_manifest import FULL_OID, ManifestError, parse_manifest
 from modules.verification.application.verifier import Verifier

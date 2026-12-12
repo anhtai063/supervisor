@@ -4,8 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-import accounts
-from accounts import AccountError
+from modules.access.infrastructure import accounts
+from modules.access.infrastructure.accounts import AccountError
 
 GOOD = "correct horse battery staple"
 
@@ -42,7 +42,7 @@ def db():
     if not dsn:
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required")
     import psycopg
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
     ProjectRegistry(dsn).migrate()
     with psycopg.connect(dsn) as conn:
         conn.execute("DELETE FROM management_sessions")

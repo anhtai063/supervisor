@@ -88,7 +88,7 @@ def test_migration_010_invalidates_old_sessions_and_adds_columns(schema_dsn):
 
 
 def test_viewer_is_read_only_and_cannot_reach_credentials(schema_dsn):
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     ProjectRegistry(schema_dsn).migrate()
     admin = _login(schema_dsn, ADMIN)
@@ -115,7 +115,7 @@ def test_viewer_is_read_only_and_cannot_reach_credentials(schema_dsn):
 def test_registration_rejects_invalid_git_settings_before_writing(schema_dsn):
     import psycopg
 
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     ProjectRegistry(schema_dsn).migrate()
     admin = _login(schema_dsn, ADMIN)
@@ -140,7 +140,7 @@ def test_registration_rejects_invalid_git_settings_before_writing(schema_dsn):
 
 
 def test_registration_and_release_branch_length_limits():
-    from git_branch import valid_branch
+    from modules.platform.git_branch import valid_branch
     from modules.bootstrap.interface.management import validate_project, validate_release_branches
 
     fields = {"key": "valid", "name": "Valid", "git_remote": "https://example.test:443/repo.git"}
@@ -155,7 +155,7 @@ def test_registration_and_release_branch_length_limits():
 
 
 def test_unauthenticated_and_cross_origin_requests_are_rejected(schema_dsn):
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     ProjectRegistry(schema_dsn).migrate()
     anonymous = _client(schema_dsn)
@@ -173,7 +173,7 @@ def test_unauthenticated_and_cross_origin_requests_are_rejected(schema_dsn):
 def test_expired_session_is_rejected(schema_dsn):
     import psycopg
 
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     ProjectRegistry(schema_dsn).migrate()
     admin = _login(schema_dsn, ADMIN)
@@ -186,7 +186,7 @@ def test_expired_session_is_rejected(schema_dsn):
 def test_credentials_issue_list_revoke_and_project_isolation(schema_dsn):
     import psycopg
 
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     registry = ProjectRegistry(schema_dsn)
     registry.migrate()
@@ -233,7 +233,7 @@ def test_credentials_issue_list_revoke_and_project_isolation(schema_dsn):
 
 
 def test_release_branches_are_project_scoped_and_audited(schema_dsn):
-    from project_registry import ProjectRegistry, ReviewBranch
+    from modules.project.infrastructure.project_registry import ProjectRegistry, ReviewBranch
 
     registry = ProjectRegistry(schema_dsn)
     registry.migrate()
@@ -279,7 +279,7 @@ def test_migration_021_preserves_configured_branches(schema_dsn, tmp_path, monke
     import psycopg
     from pathlib import Path
 
-    import project_registry
+    from modules.project.infrastructure import project_registry
 
     migrations = tmp_path / "postgres_migrations"
     migrations.mkdir()
@@ -316,8 +316,8 @@ def test_review_lookup_rejects_portal_branch_aba(schema_dsn):
     import asyncio
     from types import SimpleNamespace
 
-    from project_registry import ProjectRegistration, ProjectRegistry, ReviewBranch
-    from project_routing import ProjectRouter
+    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry, ReviewBranch
+    from modules.project.application.project_routing import ProjectRouter
 
     registry = ProjectRegistry(schema_dsn)
     registry.migrate()

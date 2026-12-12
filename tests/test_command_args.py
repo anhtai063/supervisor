@@ -2,7 +2,7 @@ import subprocess
 
 import pytest
 
-from command_args import split_command
+from modules.platform.command_args import split_command
 
 
 def test_windows_unquoted_executable_preserves_backslashes():

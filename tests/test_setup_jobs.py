@@ -17,7 +17,7 @@ HOSTS = {"example.test"}
 def _setup(dsn):
     import psycopg
 
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     ProjectRegistry(dsn).migrate()
     ProjectRegistry(dsn).migrate()

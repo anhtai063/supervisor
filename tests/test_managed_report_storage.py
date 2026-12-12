@@ -19,8 +19,8 @@ def test_managed_report_registry_isolation_replay_and_fencing():
         ManagedReportRecord,
         ManagedReportStorage,
     )
-    from project_budget import ProjectBudget
-    from project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.infrastructure.project_budget import ProjectBudget
+    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
 
     registry = ProjectRegistry(dsn)
     registry.migrate()

@@ -5,7 +5,7 @@ import pytest
 
 from modules.legacy.storage import Storage
 from modules.ops.interface.storage_admin import main
-from task_manifest import ManifestError, parse_manifest
+from modules.policy.domain.task_manifest import ManifestError, parse_manifest
 
 
 BASE = "a" * 40

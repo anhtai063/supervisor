@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
-from command_args import split_command
+from modules.platform.command_args import split_command
 
 DECISION_MODES = frozenset({"internal_llm", "external_api", "external_mcp"})
 

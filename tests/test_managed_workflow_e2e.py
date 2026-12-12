@@ -40,7 +40,7 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
 
     from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
     from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-    from project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
 
     src = Path(__file__).resolve().parents[1] / "src"
     registry = ProjectRegistry(dsn)

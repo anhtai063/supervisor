@@ -9,8 +9,8 @@ import pytest
 if not os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN"):
     pytest.importorskip("cryptography")
 
-import credential_vault as vault
-from credential_vault import Keyring, VaultError
+from modules.access.infrastructure import credential_vault as vault
+from modules.access.infrastructure.credential_vault import Keyring, VaultError
 
 TOKEN = "ghp_exampleTokenValue1234567890"
 
@@ -90,7 +90,7 @@ def db():
     if not dsn:
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required")
     import psycopg
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
     ProjectRegistry(dsn).migrate()
     with psycopg.connect(dsn) as conn:
         yield conn

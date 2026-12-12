@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 
 from modules.legacy import storage
-from decision_context import DecisionContext
+from modules.policy.domain.decision_context import DecisionContext
 from modules.legacy.storage import Storage, StorageError
 
 

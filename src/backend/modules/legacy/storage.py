@@ -17,8 +17,8 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from modules.legacy.history import safe_history, signature as safe_signature
-from decision_context import DecisionContext
-from task_manifest import ManifestError, TaskEvidence, TaskManifest, WorkflowTask, parse_manifest
+from modules.policy.domain.decision_context import DecisionContext
+from modules.policy.domain.task_manifest import ManifestError, TaskEvidence, TaskManifest, WorkflowTask, parse_manifest
 
 DB_NAME = "supervisor.sqlite3"
 LEGACY_NAMES = ("state.json", "history.jsonl")

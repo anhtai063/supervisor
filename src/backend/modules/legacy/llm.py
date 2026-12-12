@@ -9,9 +9,9 @@ from pathlib import Path
 import httpx
 
 from modules.legacy.config import Config
-from decision_context import DecisionContext
-from rules import DELEGATE_ACTIONS, parse_tasks
-from verify_result import VerifyResult
+from modules.policy.domain.decision_context import DecisionContext
+from modules.policy.domain.rules import DELEGATE_ACTIONS, parse_tasks
+from modules.policy.domain.verify_result import VerifyResult
 
 TIMEOUT = 120
 PROMPT_VERSION = "2"

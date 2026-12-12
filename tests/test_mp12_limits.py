@@ -21,7 +21,7 @@ TASKS_OPEN = "# Tasks\n- [ ] TASK-1\n"
 
 @pytest.fixture
 def registry():
-    from project_registry import ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistry
     reg = ProjectRegistry(DSN)
     reg.migrate()
     return reg

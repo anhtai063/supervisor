@@ -99,7 +99,7 @@ async def test_managed_pytest_diagnostics_are_persisted(tmp_path):
         pytest.skip("A disposable PostgreSQL database is required")
 
     from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
-    from project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
 
     repo = Sandbox(tmp_path)
     sha = repo.commit({"test_project.py": 'def test_project():\n    assert False, "PRIVATE_TEST_OUTPUT"\n'})
