@@ -88,7 +88,7 @@
 | 05 | Attempt ledger và prompt alignment theo Safety Validation hiện tại. Chỉ lưu dữ liệu allowlist. R1 giữ budget counter UTC và dùng mẫu cố định trong history. | R1 và R4 |
 
 Chi tiết phê duyệt, điều kiện theo Wave và rủi ro chuyển tiếp nằm trong
-[Architecture Baseline](../ARCHITECTURE_BASELINE.md).
+[Architecture Baseline](../../ARCHITECTURE_BASELINE.md).
 
 ### R1.1 — DEC-R1-001 và DEC-R1-002
 
@@ -156,7 +156,7 @@ PO phê duyệt một lần toàn bộ R4–R6 từ baseline `20bbc4519f02151f16
 | DEC-008–009 | PostgreSQL is the target database. Existing SQLite data moves in a later phase. |
 | DEC-010–012 | Register projects through the portal, enforce sequential setup and support shared environment installation and reuse. |
 
-The implementation uses a modular monolith. The SQLite R7 workflow remains its own authority during the transition. PostgreSQL owns managed projects and their execution state. Starlette serves the Next.js static export from the same release and listener. See [Architecture Baseline](../ARCHITECTURE_BASELINE.md).
+The implementation uses a modular monolith. The SQLite R7 workflow remains its own authority during the transition. PostgreSQL owns managed projects and their execution state. Starlette serves the Next.js static export from the same release and listener. See [Architecture Baseline](../../ARCHITECTURE_BASELINE.md).
 
 ## Pilot review mã nguồn PR
 

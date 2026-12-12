@@ -40,7 +40,7 @@ R1 bắt đầu từ commit R0.1 `22412a9ce94ba53752bab913985efe8134f919c9`. Sui
 
 Sau R6, triển khai theo thứ tự abstraction → routing → queue → API provider → MCP provider → project context → delegation policy → acceptance. DEC-R7-001–008 xác định quyền của Supervisor và Human PO. Kiểm chứng trong môi trường cô lập, giữ runtime điều phối hiện tại.
 
-[ADR](src/DECISIONS.md) · [Runbook R1](src/deploy/R1_STORAGE_RUNBOOK.md)
+[ADR](src/backend/DECISIONS.md) · [Runbook R1](src/backend/deploy/R1_STORAGE_RUNBOOK.md)
 # Multi-project platform
 
 ## Product requirements
@@ -72,4 +72,4 @@ Mount the same-origin Management API and portal before the legacy root mount. St
 
 PostgreSQL owns setup state and jobs. Advance only from persisted acceptance evidence. Enforce one runnable attempt per step and configuration revision, fence retried work, invalidate dependent evidence after changes, and reconcile interrupted jobs on startup. Distinguish observed discovery from suggestions. Use a versioned installer catalog, prefer existing compatible versions, limit privilege and resources, and keep per-project service configuration separate. Return structured diagnostics and redact sensitive output before persisting it.
 
-See [TASKS.md](TASKS.md) for delivery dependencies and [Decisions](src/DECISIONS.md) for approved constraints.
+See [TASKS.md](TASKS.md) for delivery dependencies and [Decisions](src/backend/DECISIONS.md) for approved constraints.

@@ -28,7 +28,7 @@ def worker(dsn, workspace, host, log_path, key_entry):
         "SUPERVISOR_VAULT_KEYS": key_entry,
     }
     with log_path.open("ab") as log, subprocess.Popen(
-        [sys.executable, str(source / "setup_worker.py")], cwd=source, env=env,
+        [sys.executable, str(source / "backend" / "setup_worker.py")], cwd=source, env=env,
         stdout=subprocess.DEVNULL, stderr=log,
     ) as process:
         try:

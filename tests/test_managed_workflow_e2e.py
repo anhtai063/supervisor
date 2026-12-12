@@ -45,7 +45,7 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
     src = Path(__file__).resolve().parents[1] / "src"
     registry = ProjectRegistry(dsn)
     registry.migrate()
-    env = {**os.environ, "PYTHONPATH": str(src)}
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(src / "backend"), str(src)))}
     env.pop("TEST_PROJECT_REGISTRY_POSTGRES_DSN", None)
     monkeypatch.setenv("MP12_FIRST_ENV", "first")
     monkeypatch.setenv("MP12_SECOND_ENV", "second")
@@ -124,8 +124,8 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
         env[key] = registry.issue_reviewer_token(project)
         bindings.append({
             "project_id": str(project), "workflow_id": str(workflow), "token_env": key,
-            "repo_path": sandbox.repo, "model": label, "schema": str(src / "reviewer" / "reviewer_schema.json"),
-            "instructions": str(src / "reviewer" / "REVIEWER_INSTRUCTIONS.md"),
+            "repo_path": sandbox.repo, "model": label, "schema": str(src / "mcp_tool" / "reviewer" / "reviewer_schema.json"),
+            "instructions": str(src / "mcp_tool" / "reviewer" / "REVIEWER_INSTRUCTIONS.md"),
         })
         inputs.append((registry.issue_agent_token(project), {
             "request_id": "same-report", "workflow_id": str(workflow), "commit": sha, "summary": label, "task_id": "TASK-1", "manifest_revision": 1,
@@ -152,7 +152,7 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
         )
     entry.write_text(
         "import asyncio\nfrom pathlib import Path\n"
-        "from reviewer import reviewer_worker as worker\n"
+        "from mcp_tool.reviewer import reviewer_worker as worker\n"
         "seen = set()\n"
         "async def inference(*, snapshot_dir, model, **kwargs):\n"
         "    assert (snapshot_dir / 'identity').read_text() == model\n"

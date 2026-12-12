@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
-from reviewer import reviewer_worker as worker
+from mcp_tool.reviewer import reviewer_worker as worker
 from tests.gitrepo import Sandbox
 
 

@@ -4,37 +4,37 @@ ops_may_import = ["legacy", "platform", "policy"]
 
 [modules]
 platform = [
-    "command_args", "git_branch",
-    "supervisor_backend/platform/command_args", "supervisor_backend/platform/git_branch",
+    "backend/command_args", "backend/git_branch",
+    "backend/supervisor_backend/platform/command_args", "backend/supervisor_backend/platform/git_branch",
 ]
 policy = [
-    "rules", "task_manifest", "decision_context", "verify_result",
-    "supervisor_backend/policy/domain/task_manifest",
-    "supervisor_backend/policy/domain/decision_context",
-    "supervisor_backend/policy/domain/verify_result",
+    "backend/rules", "backend/task_manifest", "backend/decision_context", "backend/verify_result",
+    "backend/supervisor_backend/policy/domain/task_manifest",
+    "backend/supervisor_backend/policy/domain/decision_context",
+    "backend/supervisor_backend/policy/domain/verify_result",
 ]
 access = [
-    "accounts", "auth", "credential_vault",
-    "supervisor_backend/access/infrastructure/accounts",
-    "supervisor_backend/access/infrastructure/credential_vault",
-    "supervisor_backend/access/interface/auth",
+    "backend/accounts", "backend/auth", "backend/credential_vault",
+    "backend/supervisor_backend/access/infrastructure/accounts",
+    "backend/supervisor_backend/access/infrastructure/credential_vault",
+    "backend/supervisor_backend/access/interface/auth",
 ]
 project = [
-    "project_registry", "project_budget", "project_routing",
-    "supervisor_backend/project/infrastructure/project_registry",
-    "supervisor_backend/project/infrastructure/project_budget",
-    "supervisor_backend/project/application/project_routing",
+    "backend/project_registry", "backend/project_budget", "backend/project_routing",
+    "backend/supervisor_backend/project/infrastructure/project_registry",
+    "backend/supervisor_backend/project/infrastructure/project_budget",
+    "backend/supervisor_backend/project/application/project_routing",
 ]
 verification = [
-    "verifier", "isolated_executor", "pytest_diagnostics", "pytest_report_plugin",
-    "windows_job", "preflight", "preflight_queue", "github_review",
+    "backend/verifier", "backend/isolated_executor", "backend/pytest_diagnostics", "backend/pytest_report_plugin",
+    "backend/windows_job", "backend/preflight", "backend/preflight_queue", "backend/github_review",
 ]
-workflow = ["managed_workflow", "managed_report_storage"]
+workflow = ["backend/managed_workflow", "backend/managed_report_storage"]
 onboarding = [
-    "portal_activation", "setup_state", "setup_jobs", "setup_worker", "environment_catalog",
-    "supervisor_backend/onboarding/infrastructure/setup_jobs",
+    "backend/portal_activation", "backend/setup_state", "backend/setup_jobs", "backend/setup_worker", "backend/environment_catalog",
+    "backend/supervisor_backend/onboarding/infrastructure/setup_jobs",
 ]
-legacy = ["engine", "storage", "config", "llm", "decision_provider", "history", "llm_metrics", "runtime_owner"]
-ops = ["storage_admin", "legacy_migration", "publication", "sqlite_pg_rehearsal"]
-bootstrap = ["server", "managed_runtime", "management", "supervisor_backend/__init__"]
-reviewer = ["reviewer/reviewer_worker"]
+legacy = ["backend/engine", "backend/storage", "backend/config", "backend/llm", "backend/decision_provider", "backend/history", "backend/llm_metrics", "backend/runtime_owner"]
+ops = ["backend/storage_admin", "backend/legacy_migration", "backend/publication", "backend/sqlite_pg_rehearsal"]
+bootstrap = ["backend/server", "backend/managed_runtime", "backend/management", "backend/supervisor_backend/__init__", "mcp_tool/tools"]
+reviewer = ["mcp_tool/reviewer/reviewer_worker"]

@@ -85,7 +85,7 @@ def test_windows_descendants_stop_after_timeout_or_supervisor_exit(tmp_path, cra
     )
     command = [sys.executable, "-c", code]
     if crash:
-        source = str(Path(__file__).resolve().parents[1] / "src")
+        source = str(Path(__file__).resolve().parents[1] / "src" / "backend")
         driver = (
             "import os, sys, tempfile, time; from pathlib import Path;"
             f"sys.path.insert(0, {source!r}); from windows_job import launch\n"

@@ -43,7 +43,7 @@ def test_architecture():
         path.relative_to(SRC).with_suffix("").as_posix(): path
         for path in SRC.rglob("*.py")
         if not any(
-            name.startswith(".") or name == "__pycache__"
+            name.startswith(".") or name in {"__pycache__", "node_modules"}
             for name in path.relative_to(SRC).parts
         )
     }
@@ -51,12 +51,17 @@ def test_architecture():
         f"Unmapped files: {sorted(files.keys() - owners.keys())}; "
         f"Missing files: {sorted(owners.keys() - files.keys())}"
     )
-    import_owners = {module.replace("/", "."): layer for module, layer in owners.items()}
+    import_names = {module: module.removeprefix("backend/").replace("/", ".") for module in owners}
+    assert len(set(import_names.values())) == len(import_names), "Duplicate Python import names"
+    import_owners = {name: owners[module] for module, name in import_names.items()}
+    import_owners.update(
+        (module.replace("/", "."), layer) for module, layer in owners.items() if module.startswith("backend/")
+    )
 
     violations = set()
     for module, path in files.items():
         layer = owners[module]
-        package = module.replace("/", ".").rpartition(".")[0]
+        package = import_names[module].rpartition(".")[0]
         tree = ast.parse(path.read_bytes(), filename=str(path))
         for name, line in imported_names(tree, package):
             target = name

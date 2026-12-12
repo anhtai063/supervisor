@@ -23,7 +23,7 @@ from tests.support.mcp import mcp_session
 DSN = os.environ.get("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
 pytestmark = pytest.mark.skipif(not DSN, reason="A disposable PostgreSQL database is required")
 
-SRC = Path(__file__).resolve().parents[1] / "src"
+SRC = Path(__file__).resolve().parents[1] / "src" / "backend"
 PASS_SCRIPT = "print('ok')\n"
 
 

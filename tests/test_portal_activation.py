@@ -1,8 +1,24 @@
 """MP-50 authorization and revision-fencing regression on a disposable PostgreSQL schema."""
 import json
+from pathlib import Path
+from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 from tests.test_management_api import ADMIN, ORIGIN, _register, schema_dsn  # noqa: F401
+
+
+def test_activation_reviewer_binding_resolves_packaged_files(tmp_path, monkeypatch):
+    from portal_activation import PortalActivation
+
+    portal = PortalActivation("", tmp_path, None, ("fixture",))
+    agent = dict.fromkeys(("credential_id", "commit", "manifest", "build_cmd", "test_cmd", "timeout"))
+    monkeypatch.setattr(portal, "row", lambda db, project: (uuid4(), agent, {"model": "fixture"}, None, None))
+    db = Mock()
+    db.execute.return_value.fetchone.return_value = (False, 0)
+
+    binding, = portal.status(db, uuid4(), ORIGIN)["reviewer_binding"]
+    assert Path(binding["schema"]).is_file()
+    assert Path(binding["instructions"]).is_file()
 
 
 def test_activation_requires_current_project_credentials_and_stop_generation(schema_dsn, tmp_path):

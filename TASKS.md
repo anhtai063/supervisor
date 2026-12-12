@@ -28,7 +28,7 @@ Owners below are implementation roles. The Main Agent coordinates delivery and Q
 
 ## R2 — Idempotency & Cancellation Recovery
 
-The PO approved R2.1–R2.6 on `agent/supervisor` under the exception recorded in `src/DECISIONS.md`.
+The PO approved R2.1–R2.6 on `agent/supervisor` under the exception recorded in `src/backend/DECISIONS.md`.
 
 - [x] R2.1 — Add the persistent request registry and SQLite migration. Upgrade a valid R1 database without changing existing rounds. Enforce unique request identity, legal state transitions, and atomic linkage to at most one finalized round. Test fresh initialization, migration, and rollback on interruption.
 - [x] R2.2 — Add the authenticated MCP v2 endpoint while preserving the MCP v1 contract. Matching request IDs and payload fingerprints replay the stored verdict. Reusing an ID with a different fingerprint returns a conflict. Retain replay results for at least 90 days and tombstones for the workflow lifetime.

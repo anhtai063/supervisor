@@ -1,6 +1,6 @@
 # Supervisor R1 — Migration, monitoring, backup và rollback
 
-Áp dụng khi PO nghiệm thu và **Linux full regression đã PASS**. Các lệnh dưới đây chạy từ thư mục `src` bằng Python của service owner. Diễn tập dùng bản sao hoặc fixture. Thư mục dữ liệu và backup cần ACL riêng cho service owner. Dùng filesystem cục bộ hỗ trợ khóa SQLite và atomic publication cùng filesystem.
+Áp dụng khi PO nghiệm thu và **Linux full regression đã PASS**. Các lệnh dưới đây chạy từ thư mục `src/backend` bằng Python của service owner. Diễn tập dùng bản sao hoặc fixture. Thư mục dữ liệu và backup cần ACL riêng cho service owner. Dùng filesystem cục bộ hỗ trợ khóa SQLite và atomic publication cùng filesystem.
 
 ## Cutover
 
@@ -18,7 +18,7 @@
    python storage_admin.py migrate "$DATA_DIR" --legacy-cutoff "$LEGACY_CUTOFF"
    python storage_admin.py migrate "$DATA_DIR" --legacy-cutoff "$LEGACY_CUTOFF" --apply
    python storage_admin.py export "$DATA_DIR" "$DATA_DIR/history.export.jsonl"
-   python ../tools/show_history.py "$DATA_DIR/history.export.jsonl"
+   python ../../tools/show_history.py "$DATA_DIR/history.export.jsonl"
    ```
 
 5. Tạo backup sau cutover và xác minh restore trước khi mở intake. Khởi động đúng một service owner khi deployment được duyệt. Smoke test qua MCP `ping`, sau đó chỉ gửi report từ workflow đã được phép. Kiểm round trong export và trạng thái lỗi qua MCP nếu storage không sẵn sàng.

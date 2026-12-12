@@ -231,7 +231,7 @@ def child_env(tmp_path, flow, profiles, port):
 def start_process(tmp_path, flow, profiles, label):
     port = _free_port()
     log = open(tmp_path / f"{label}.log", "wb")
-    proc = subprocess.Popen([sys.executable, str(SRC / "server.py")], cwd=str(SRC), stdout=log, stderr=log,
+    proc = subprocess.Popen([sys.executable, str(SRC / "backend" / "server.py")], cwd=str(SRC), stdout=log, stderr=log,
                             env=child_env(tmp_path, flow, profiles, port))
     base = f"http://127.0.0.1:{port}"
     for _ in range(150):
@@ -326,7 +326,7 @@ def test_watchdog_ends_the_process_even_when_shutdown_hangs(tmp_path):
     script = tmp_path / "hang.py"
     script.write_text(textwrap.dedent(f"""
         import asyncio, sys
-        sys.path.insert(0, {str(SRC)!r})
+        sys.path.insert(0, {str(SRC / "backend")!r})
         import server
         from config import Config
         server.EXIT_DEADLINE_SEC = 1.5

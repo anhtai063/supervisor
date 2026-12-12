@@ -246,7 +246,7 @@ class PortalActivation:
             + '\nbearer_token_env_var = "SUPERVISOR_AGENT_TOKEN"\n'
         )
         if reviewer:
-            directory = Path(__file__).resolve().parent / "reviewer"
+            directory = Path(__file__).resolve().parents[1] / "mcp_tool" / "reviewer"
             result["reviewer_binding"] = [{
                 "project_id": str(project), "workflow_id": str(workflow),
                 "token_env": "SUPERVISOR_REVIEWER_TOKEN_" + project.hex.upper(),

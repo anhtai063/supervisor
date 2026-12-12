@@ -14,7 +14,7 @@ $root = (Resolve-Path -LiteralPath $gitRoot).ProviderPath
 $pathComparison = if ([IO.Path]::DirectorySeparatorChar -eq '\') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
 if (-not $root.Equals($scriptRoot, $pathComparison)) { throw 'Run the cleanup script from the Supervisor repository root.' }
 $rootPrefix = $root.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-if (-not (Test-Path -LiteralPath (Join-Path $root 'src') -PathType Container) -or -not (Test-Path -LiteralPath (Join-Path $root 'src/frontend') -PathType Container)) { throw 'Supervisor repository required.' }
+if (-not (Test-Path -LiteralPath (Join-Path $root 'src/backend') -PathType Container) -or -not (Test-Path -LiteralPath (Join-Path $root 'src/frontend') -PathType Container)) { throw 'Supervisor repository required.' }
 # Protect tracked files, including tracked files inside candidate directories.
 $tracked = @(& git -C $root -c core.quotepath=false ls-files)
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read Git index.' }
@@ -32,7 +32,7 @@ foreach ($path in $tracked) {
 $cacheDirs = @('__pycache__','.pytest_cache','.mypy_cache','.ruff_cache','.hypothesis','htmlcov','.tox','.nox','.eggs','pip-wheel-metadata')
 $skipDirs = @('.git','data','live-data','logs','backups','credentials','secrets','worktrees','.pnpm-store','node_modules','.next','.turbo')
 $envDirs = @('.venv','venv')
-$buildDirs = @('build','dist','src/build','src/dist')
+$buildDirs = @('build','dist','src/build','src/dist','src/backend/build','src/backend/dist')
 $removed = 0
 $failed = 0
 

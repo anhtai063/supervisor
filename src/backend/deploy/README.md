@@ -5,11 +5,11 @@ Từ gốc checkout trên Linux:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r src/requirements-dev.txt
+pip install -r src/backend/requirements-dev.txt
 python -m pytest -q
 cd src
-cp .env.example .env && sed -i "s/^SUPERVISOR_TOKEN=.*/SUPERVISOR_TOKEN=$(openssl rand -hex 32)/" .env
-python server.py          # nghe 0.0.0.0:8765, endpoint /mcp
+cp backend/.env.example .env && sed -i "s/^SUPERVISOR_TOKEN=.*/SUPERVISOR_TOKEN=$(openssl rand -hex 32)/" .env
+python backend/server.py          # nghe 0.0.0.0:8765, endpoint /mcp
 ```
 
 ## Cài candidate trên Linux từ checkout sạch
@@ -27,14 +27,15 @@ git checkout --detach "$CANDIDATE_SHA"
 test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
 test -z "$(git status --porcelain)"
 python3 -m venv .venv
-.venv/bin/python -m pip install -r src/requirements.txt
+.venv/bin/python -m pip install -r src/backend/requirements.txt
 pnpm install --frozen-lockfile
 pnpm run build
 test -s src/frontend/out/index.html
 test -d src/frontend/out/_next/static
-install -m 600 src/.env.example src/.env
+install -m 600 src/backend/.env.example src/.env
 ```
 
+Hai unit giữ thư mục làm việc `src/` và đọc cấu hình từ `src/.env`.
 Trong `src/.env`, đặt token và mật khẩu thử nghiệm. Đặt `REPO_PATH`,
 `TEST_CMD` và `DATA_DIR` cho repo mẫu và dữ liệu riêng. Đặt
 `SUPERVISOR_POSTGRES_DSN` cho database fixture, `SUPERVISOR_SETUP_ROOT` cho
@@ -53,7 +54,7 @@ trường.
 
 ```bash
 tmux new -s supervisor
-cd /home/agent/supervisor/src && ../.venv/bin/python server.py
+cd /home/agent/supervisor/src && ../.venv/bin/python backend/server.py
 # thoát tmux: Ctrl+b rồi d
 ```
 
@@ -61,7 +62,7 @@ cd /home/agent/supervisor/src && ../.venv/bin/python server.py
 listener trước và chờ nó sẵn sàng để migration PostgreSQL hoàn tất.
 
 ```bash
-sudo install -m 644 src/deploy/supervisor{,-setup-worker}.service /etc/systemd/system/
+sudo install -m 644 src/backend/deploy/supervisor{,-setup-worker}.service /etc/systemd/system/
 sudo systemd-analyze verify /etc/systemd/system/supervisor{,-setup-worker}.service
 sudo systemctl daemon-reload
 sudo systemctl start supervisor
@@ -182,7 +183,7 @@ trong `final_instruction` và bỏ preview tự do của gateway khỏi history.
 Từ thư mục `src`, xem 5 vòng gần nhất hoặc chọn số vòng bằng `--last`.
 
 ```bash
-python storage_admin.py export "$DATA_DIR" "$DATA_DIR/history.export.jsonl"
+python backend/storage_admin.py export "$DATA_DIR" "$DATA_DIR/history.export.jsonl"
 python ../tools/show_history.py "$DATA_DIR/history.export.jsonl"
 python ../tools/show_history.py "$DATA_DIR/history.export.jsonl" --last 10
 ```
@@ -194,7 +195,7 @@ hợp lệ. Kết quả `self_reported` có thêm rule và source. Lỗi webhook
 ### Thử từ Codex bằng repo mẫu
 ```bash
 # 1) Trên Linux (user agent): tạo repo mẫu
-bash src/deploy/make_sample_repo.sh ~/sample
+bash src/backend/deploy/make_sample_repo.sh ~/sample
 #    -> ~/sample/origin.git (remote cho Codex), ~/sample/repo (REPO_PATH của Verifier)
 
 # 2) Trong .env: REPO_PATH=/home/agent/sample/repo
@@ -223,8 +224,8 @@ Trong Codex: "gọi tool ping" -> `pong`; rồi "gọi ping với sleep_seconds=
 `sleep_seconds` hợp lệ trong [0, 300]; ngoài khoảng tool trả lỗi.
 # Reviewer Worker
 
-The source imported from the R7 Linux handoff lives under `src/reviewer`.
-Run `python src/reviewer/reviewer_worker.py --mcp-url URL --bindings FILE`
+The source imported from the R7 Linux handoff lives under `src/mcp_tool/reviewer`.
+Run `python src/mcp_tool/reviewer/reviewer_worker.py --mcp-url URL --bindings FILE`
 from the repository root. The endpoint is shared by every binding. Supply a
 JSON list with `project_id`, `workflow_id`, `repo_path`, `model`, `schema`,
 `instructions` and `token_env` in each entry. The IDs are UUIDs. Use

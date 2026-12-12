@@ -15,6 +15,8 @@ htmlcov/
 /dist/
 /src/build/
 /src/dist/
+/src/backend/build/
+/src/backend/dist/
 *.egg-info/
 
 
@@ -27,3 +29,14 @@ node_modules/
 # Retain ignores for build output from pre-migration checkouts.
 /web-admin/.next/
 /web-admin/out/
+
+# Supervisor runtime data under the service working directory
+/src/**/.supervisor-runtime.lock
+/src/**/history.jsonl
+/src/**/state.json
+/src/**/state.json.tmp
+/src/**/supervisor.sqlite3
+/src/**/supervisor.sqlite3-journal
+/src/**/supervisor.sqlite3-wal
+/src/**/supervisor.sqlite3-shm
+/src/**/history.export.jsonl
