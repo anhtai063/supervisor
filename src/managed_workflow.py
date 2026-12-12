@@ -12,10 +12,12 @@ from types import MappingProxyType
 from uuid import UUID, uuid4
 
 import rules
-from decision_context import DecisionContext
+from supervisor_backend.policy.domain.decision_context import DecisionContext
 from managed_report_storage import ManagedReportClaim, ManagedReportStorage
 from project_routing import ProjectWorkflow
-from task_manifest import FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection
+from supervisor_backend.policy.domain.task_manifest import (
+    FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection,
+)
 from verifier import Verifier
 
 log = logging.getLogger("supervisor.managed")

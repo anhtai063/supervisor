@@ -11,13 +11,13 @@ from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from supervisor_backend.platform.command_args import split_command
-from decision_context import DecisionContext
+from supervisor_backend.policy.domain.decision_context import DecisionContext
 from environment_catalog import TOOLS, version_tuple
 from isolated_executor import ExecutionPolicy
 from project_budget import ProjectBudget
 from rules import DELEGATE_ACTIONS
 from setup_state import cancel_queued, invalidate
-from task_manifest import FULL_OID, ManifestError, parse_manifest
+from supervisor_backend.policy.domain.task_manifest import FULL_OID, ManifestError, parse_manifest
 from verifier import Verifier
 
 

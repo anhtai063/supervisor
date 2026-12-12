@@ -7,7 +7,12 @@ platform = [
     "command_args", "git_branch",
     "supervisor_backend/platform/command_args", "supervisor_backend/platform/git_branch",
 ]
-policy = ["rules", "task_manifest", "decision_context", "verify_result"]
+policy = [
+    "rules", "task_manifest", "decision_context", "verify_result",
+    "supervisor_backend/policy/domain/task_manifest",
+    "supervisor_backend/policy/domain/decision_context",
+    "supervisor_backend/policy/domain/verify_result",
+]
 access = ["accounts", "auth", "credential_vault"]
 project = ["project_registry", "project_budget", "project_routing"]
 verification = [

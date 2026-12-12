@@ -24,8 +24,10 @@ from supervisor_backend.platform.command_args import split_command
 from isolated_executor import (CgroupRun, ExecutionPolicy, FetchIdentity, Scope, explicit_environment, fetch_environment,
                                posix_limits, wrap_command)
 from pytest_diagnostics import failure_details, prepare as prepare_pytest_report
-from task_manifest import FULL_OID, ManifestError, TaskManifest, TaskSelection, WorkflowTask, parse_manifest, parse_markers
-from verify_result import VerifyResult
+from supervisor_backend.policy.domain.task_manifest import (
+    FULL_OID, ManifestError, TaskManifest, TaskSelection, WorkflowTask, parse_manifest, parse_markers,
+)
+from supervisor_backend.policy.domain.verify_result import VerifyResult
 
 if os.name == "nt":
     from windows_job import launch as launch_windows

@@ -15,7 +15,7 @@ from managed_report_storage import ManagedReportStorage
 from managed_workflow import ManagedWorkflowOperations, WorkflowExecution
 from project_registry import ProjectRegistry
 from project_routing import ProjectRouter
-from task_manifest import parse_manifest
+from supervisor_backend.policy.domain.task_manifest import parse_manifest
 from verifier import Verifier
 
 
