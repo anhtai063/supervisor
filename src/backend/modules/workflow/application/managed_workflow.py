@@ -253,7 +253,7 @@ class ManagedWorkflowOperations:
             except ManifestError:
                 decision = replace(decision, verdict="blocked", rule="coverage_invalid",
                                    assessment="Managed manifest coverage is not established.",
-                                   next_instruction=rules._HALT)
+                                   next_instruction=rules.HALT_INSTRUCTION)
         if self._lost:
             raise RuntimeError(_LOST)
         if result is not None:

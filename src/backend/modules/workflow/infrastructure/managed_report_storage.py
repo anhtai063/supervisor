@@ -18,7 +18,7 @@ _FINGERPRINT = re.compile(r"[a-f0-9]{64}")
 _STOP_RESPONSE = {
     "verdict": "blocked",
     "assessment": "Workflow STOP was activated during the report.",
-    "next_instruction": rules._HALT,
+    "next_instruction": rules.HALT_INSTRUCTION,
 }
 
 

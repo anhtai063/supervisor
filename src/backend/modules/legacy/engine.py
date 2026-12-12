@@ -47,7 +47,7 @@ class Engine:
         self._lock = asyncio.Lock()  # tuần tự hóa cả vòng (state + verify)
         self._executions: set[asyncio.Task[str]] = set()
 
-    def _stop_exists(self) -> bool:
+    def stop_exists(self) -> bool:
         return bool(self.cfg.repo_path) and os.path.exists(os.path.join(self.cfg.repo_path, "STOP"))
 
     async def report_and_wait(self, summary: str, commit: str, test_output: str = "") -> str:
@@ -85,7 +85,7 @@ class Engine:
         if workflow_id != 1:
             return json.dumps({"request_id": request_id, "status": "unknown_request", "stop_active": False})
         state = await asyncio.to_thread(self.storage.request_status, workflow_id, request_id)
-        return json.dumps({"request_id": request_id, **state, "stop_active": self._stop_exists()},
+        return json.dumps({"request_id": request_id, **state, "stop_active": self.stop_exists()},
                           ensure_ascii=False)
 
     def _execution_finished(self, execution: asyncio.Task[str]) -> None:
@@ -155,7 +155,7 @@ class Engine:
                      selection: TaskSelection | None = None):
         cfg = self.cfg
         ctx = await asyncio.to_thread(self.storage.next_round)
-        stop = self._stop_exists()
+        stop = self.stop_exists()
 
         result: VerifyResult | None = None
         evidence = None
@@ -209,7 +209,7 @@ class Engine:
                 elif coverage_status != "complete":
                     d = replace(d, verdict="blocked", rule="coverage_invalid",
                                 assessment="Cannot establish coverage for the approved manifest and commit.",
-                                next_instruction=rules._HALT)
+                                next_instruction=rules.HALT_INSTRUCTION)
         hard_decision = d
         metadata = {"source": "hard_rule"}
         round_token = None
@@ -231,7 +231,7 @@ class Engine:
                 )
             if context is not None and context.manifest_revision is not None and context.manifest_digest is not None:
                 coverage_scope = (context.manifest_revision, context.manifest_digest)
-        if not stop and self._stop_exists():
+        if not stop and self.stop_exists():
             d = rules.decide(
                 stop=True, blocked_reason=None, round_no=ctx.round_no, max_rounds=cfg.max_rounds,
                 max_same_error=cfg.max_same_error, result=None,
@@ -261,7 +261,7 @@ class Engine:
             elif metadata["source"] == "llm":
                 if d.verdict == "blocked":
                     response["assessment"] = "Review blocked the request."
-                    response["next_instruction"] = rules._HALT
+                    response["next_instruction"] = rules.HALT_INSTRUCTION
                 else:
                     response["assessment"] = hard_decision.assessment
                     response["next_instruction"] = hard_decision.next_instruction
@@ -358,7 +358,7 @@ class Engine:
             self.storage.enqueue_decision, 1, claim.request_id, "external_mcp",
             self.cfg.decision_wait_sec * 1000, request_id=claim.request_id, context=context,
         )
-        while loop.time() < deadline and not self._stop_exists():
+        while loop.time() < deadline and not self.stop_exists():
             pending = await asyncio.to_thread(self.storage.decision_status, 1, decision_id)
             if pending is None or pending["state"] in {"expired", "ambiguous"}:
                 break
@@ -468,7 +468,7 @@ class Engine:
                                     latency, reply.usage, category)
             return decision, metadata
         if verdict == "blocked":
-            instruction = rules._HALT
+            instruction = rules.HALT_INSTRUCTION
         elif not instruction or (result.status != "pass" and not rules.addresses_failure(instruction, result)):
             instruction = decision.next_instruction
             metadata["fallback_reason"] = "irrelevant_or_empty_instruction"

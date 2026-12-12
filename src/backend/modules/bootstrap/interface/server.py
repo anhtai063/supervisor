@@ -106,7 +106,7 @@ def build_app(config: Config, *, managed_router: ManagedRouter | None = None):
         review_enabled=review_enabled,
         decision_scope=config.decision_scope,
         delegate_actions=DELEGATE_ACTIONS,
-        stop_exists=lambda: engine._stop_exists(),
+        stop_exists=lambda: engine.stop_exists(),
     )
 
     v2 = v2_mcp.streamable_http_app()

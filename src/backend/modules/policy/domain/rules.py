@@ -71,9 +71,9 @@ def apply_delegation(decision: Decision, action: str, *, phase_ready: bool = Fal
         return None
     if action in _HUMAN_PO:
         return replace(decision, verdict="blocked", rule="human_po_required",
-                       assessment=f"Human PO decision required for {_HUMAN_PO[action]}.", next_instruction=_HALT)
+                       assessment=f"Human PO decision required for {_HUMAN_PO[action]}.", next_instruction=HALT_INSTRUCTION)
     if action == "blocked":
-        return replace(decision, verdict="blocked", assessment="Delegate requested a stop.", next_instruction=_HALT)
+        return replace(decision, verdict="blocked", assessment="Delegate requested a stop.", next_instruction=HALT_INSTRUCTION)
     if action == "continue" or (action == "request_fix" and decision.rule == "fix_failure"):
         return decision
     if decision.rule != "next_task":
@@ -137,7 +137,7 @@ class Decision:
     same_count: int
 
 
-_HALT = (
+HALT_INSTRUCTION = (
     "Dừng làm việc ngay: không bắt đầu task mới và không gọi lại report_and_wait. "
     "Kết thúc lượt và báo người dùng lý do ở trên."
 )
@@ -167,18 +167,18 @@ def decide(
         return Decision(
             "blocked",
             "Tìm thấy file STOP trong repo: người dùng yêu cầu dừng.",
-            _HALT, "stop", *keep,
+            HALT_INSTRUCTION, "stop", *keep,
         )
     # 2. Codex tự báo bị kẹt
     if blocked_reason is not None:
-        return Decision("blocked", blocked_reason, _HALT, "self_reported", *keep)
+        return Decision("blocked", blocked_reason, HALT_INSTRUCTION, "self_reported", *keep)
 
     # 3. vượt số vòng
     if round_no > max_rounds:
         return Decision(
             "blocked",
             f"Phiên đã vượt giới hạn {max_rounds} vòng (đang ở vòng {round_no}).",
-            _HALT, "max_rounds", *keep,
+            HALT_INSTRUCTION, "max_rounds", *keep,
         )
     if result is None:
         raise ValueError("thiếu kết quả Verifier cho vòng cần kiểm chứng")
@@ -192,7 +192,7 @@ def decide(
             return Decision(
                 "blocked",
                 f"Cùng một lỗi lặp {count} vòng liên tiếp (giới hạn {max_same_error}): {what}.",
-                f"{_HALT}\n\n{_diagnostic_summary(result)}",
+                f"{HALT_INSTRUCTION}\n\n{_diagnostic_summary(result)}",
                 "repeat_error", sig, count,
             )
         return Decision(
