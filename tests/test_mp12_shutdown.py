@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from config import Config
+from modules.legacy.config import Config
 from tests.conftest import _free_port
 from tests.gitrepo import command
 from tests.test_mp12_acceptance import (DSN, agent_call, build_operations, kill_lock_session, make_flow, tempfile_dir,
@@ -328,7 +328,7 @@ def test_watchdog_ends_the_process_even_when_shutdown_hangs(tmp_path):
         import asyncio, sys
         sys.path.insert(0, {str(SRC / "backend")!r})
         import server
-        from config import Config
+        from modules.legacy.config import Config
         server.EXIT_DEADLINE_SEC = 1.5
 
         class Router:

@@ -5,9 +5,9 @@ from unittest.mock import patch
 
 import pytest
 
-from config import Config
-from engine import Engine
-from storage import Storage, StorageError, connect
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
+from modules.legacy.storage import Storage, StorageError, connect
 from tests.test_storage import record
 
 
@@ -45,7 +45,7 @@ def test_notice_and_round_commit_together(tmp_path, monkeypatch):
 def test_concurrent_dispatch_uses_stable_id_and_sends_once(tmp_path):
     engine = Engine(Config(token="token", data_dir=str(tmp_path), notify_url=URL))
     delivery_id = finalize_notice(engine.storage)
-    with patch("engine.urlopen") as send, ThreadPoolExecutor(max_workers=4) as pool:
+    with patch("modules.legacy.engine.urlopen") as send, ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda _: engine.flush_notifications(), range(4)))
     send.assert_called_once()
     assert send.call_args.args[0].get_header("Idempotency-key") == delivery_id
@@ -63,7 +63,7 @@ def test_ambiguous_delivery_is_not_retried_after_restart(tmp_path):
 
     restarted = Engine(engine.cfg)
     restarted.storage.reconcile_startup()
-    with patch("engine.urlopen", side_effect=OSError("synthetic timeout")) as send:
+    with patch("modules.legacy.engine.urlopen", side_effect=OSError("synthetic timeout")) as send:
         restarted.flush_notifications()
         restarted.flush_notifications()
     send.assert_called_once()

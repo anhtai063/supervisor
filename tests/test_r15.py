@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-import storage
-from config import Config
-from engine import Engine
-from storage import DB_NAME, Storage, StorageError, connect
+from modules.legacy import storage
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
+from modules.legacy.storage import DB_NAME, Storage, StorageError, connect
 from modules.verification.application.verifier import _Run, Verifier
 
 
@@ -19,7 +19,7 @@ def _nonhot_crash(path):
 import os
 import sys
 from pathlib import Path
-from storage import connect
+from modules.legacy.storage import connect
 
 db = connect(Path(sys.argv[1]))
 db.execute("PRAGMA cache_spill=OFF")

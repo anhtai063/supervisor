@@ -13,11 +13,11 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
 import rules
-import llm
-from config import Config
+from modules.legacy import llm
+from modules.legacy.config import Config
 from decision_context import DecisionContext
-from decision_provider import DecisionProvider, select_provider
-from storage import ExecutionClaim, Storage, StorageError, utc_now
+from modules.legacy.decision_provider import DecisionProvider, select_provider
+from modules.legacy.storage import ExecutionClaim, Storage, StorageError, utc_now
 from task_manifest import FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection
 from verifier import COMMIT_RE, VerifyResult, Verifier
 

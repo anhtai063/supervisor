@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from storage import Storage
+from modules.legacy.storage import Storage
 from storage_admin import main
 from task_manifest import ManifestError, parse_manifest
 

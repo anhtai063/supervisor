@@ -14,8 +14,8 @@ from uuid import uuid4
 
 import pytest
 
-from config import Config
-from engine import Engine
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command
 from tests.support.mcp import mcp_session

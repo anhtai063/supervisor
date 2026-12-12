@@ -5,8 +5,8 @@ from contextlib import closing
 
 import pytest
 
-import storage
-from storage import DB_NAME, RequestConflict, Storage, StorageError, connect
+from modules.legacy import storage
+from modules.legacy.storage import DB_NAME, RequestConflict, Storage, StorageError, connect
 from tests.test_storage import record
 
 

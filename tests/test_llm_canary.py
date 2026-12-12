@@ -4,11 +4,11 @@ from unittest.mock import Mock
 
 import httpx
 
-import llm
-import storage
-from config import Config
-from engine import Engine
-from llm_metrics import metrics
+from modules.legacy import llm
+from modules.legacy import storage
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
+from modules.legacy.llm_metrics import metrics
 from storage_admin import export_history
 from tests.test_llm import gateway, proposal
 from modules.verification.application.verifier import VerifyResult

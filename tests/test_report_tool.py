@@ -4,8 +4,8 @@ import sqlite3
 
 import pytest
 
-from config import Config  # noqa: F401
-from storage import Storage
+from modules.legacy.config import Config  # noqa: F401
+from modules.legacy.storage import Storage
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox
 from tests.support.mcp import mcp_session

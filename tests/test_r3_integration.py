@@ -2,8 +2,8 @@ import json
 from contextlib import closing
 from dataclasses import replace
 
-from engine import Engine
-from storage import Storage, connect
+from modules.legacy.engine import Engine
+from modules.legacy.storage import Storage, connect
 from tests.conftest import start_server
 from tests.support.mcp import mcp_session
 from tests.test_task_commit import MARKERS, SPEC, pilot

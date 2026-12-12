@@ -3,7 +3,7 @@ khi bind 0.0.0.0 (cấu hình triển khai). Khi bind loopback, SDK bật chặn
 import httpx
 import pytest
 
-from config import Config
+from modules.legacy.config import Config
 from tests.conftest import TOKEN, start_server
 
 INIT = {

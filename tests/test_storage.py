@@ -14,14 +14,14 @@ from unittest.mock import Mock
 
 import pytest
 
-import llm
+from modules.legacy import llm
 import legacy_migration
-import storage
+from modules.legacy import storage
 import storage_admin
-from config import Config
-from engine import Engine
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
 from legacy_migration import import_legacy
-from storage import DB_NAME, Storage, StorageError, connect
+from modules.legacy.storage import DB_NAME, Storage, StorageError, connect
 from storage_admin import backup, export_history, prune, restore, validate_database
 from modules.verification.application.verifier import Verifier, VerifyResult, _Run
 
@@ -59,7 +59,7 @@ def test_restart_after_process_exit_preserves_committed_verdict(tmp_path):
 import os
 import sys
 from pathlib import Path
-from storage import connect
+from modules.legacy.storage import connect
 
 db = connect(Path(sys.argv[1]))
 db.execute("PRAGMA cache_size=1")
@@ -81,7 +81,7 @@ def test_initialization_survives_process_exit(tmp_path, checkpoint):
 import os
 import sys
 from pathlib import Path
-import storage
+from modules.legacy import storage
 
 root, checkpoint = Path(sys.argv[1]), sys.argv[2]
 initialize, publish = storage.initialize, storage.publish_new

@@ -15,8 +15,8 @@ from threading import Thread
 
 import pytest
 
-from llm_metrics import metrics
-from storage import Storage
+from modules.legacy.llm_metrics import metrics
+from modules.legacy.storage import Storage
 from storage_admin import backup, export_history, restore
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git

@@ -4,9 +4,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from config import Config
-from engine import Engine
-from storage import StorageError
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
+from modules.legacy.storage import StorageError
 from tests.gitrepo import Sandbox
 from modules.verification.application.verifier import Verifier, VerifyResult
 
@@ -163,7 +163,7 @@ async def test_self_report_requires_exact_prefix(tmp_path, summary):
 async def test_stop_beats_self_report(tmp_path):
     (tmp_path / "STOP").touch()
     eng = self_report_engine(tmp_path, notify_url="https://example.invalid/webhook")
-    with patch("engine.urlopen") as send:
+    with patch("modules.legacy.engine.urlopen") as send:
         out = json.loads(await eng.report_and_wait("BLOCKED: lý do", "a" * 40))
     assert "STOP" in json.loads(send.call_args.args[0].data)["assessment"]
     eng.verifier.verify.assert_not_called()
@@ -175,7 +175,7 @@ async def test_stop_beats_self_report(tmp_path):
 async def test_self_report_notification(tmp_path, send_error):
     url = "https://example.invalid/webhook"
     eng = self_report_engine(tmp_path, notify_url=url)
-    with patch("engine.urlopen", side_effect=send_error) as send:
+    with patch("modules.legacy.engine.urlopen", side_effect=send_error) as send:
         out = json.loads(await eng.report_and_wait("BLOCKED: lý do", "a" * 40))
     send.assert_called_once()
     request, = send.call_args.args

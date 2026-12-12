@@ -9,7 +9,7 @@ import httpx
 import pytest
 import uvicorn
 
-from config import Config
+from modules.legacy.config import Config
 from server import build_app
 
 TOKEN = "test-token-123"

@@ -1,5 +1,5 @@
-import llm
-import storage
+from modules.legacy import llm
+from modules.legacy import storage
 
 
 def test_legacy_resources_resolve():

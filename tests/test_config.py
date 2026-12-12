@@ -1,6 +1,6 @@
 import pytest
 
-from config import Config
+from modules.legacy.config import Config
 
 
 def test_missing_token_raises(monkeypatch, tmp_path):

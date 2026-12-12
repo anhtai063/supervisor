@@ -5,7 +5,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-from storage import Storage
+from modules.legacy.storage import Storage
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox
 from tests.test_external_review import REVIEW_TOKEN

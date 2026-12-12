@@ -4,7 +4,7 @@ import json
 from collections import Counter, defaultdict
 from contextlib import closing
 
-from storage import DB_NAME, connect, validate_schema
+from modules.legacy.storage import DB_NAME, connect, validate_schema
 
 
 def metrics(data_dir) -> dict:

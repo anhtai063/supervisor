@@ -8,7 +8,7 @@ from pathlib import Path
 
 import httpx
 
-from config import Config
+from modules.legacy.config import Config
 from decision_context import DecisionContext
 from rules import DELEGATE_ACTIONS, parse_tasks
 from verify_result import VerifyResult

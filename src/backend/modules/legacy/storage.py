@@ -16,7 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from history import safe_history, signature as safe_signature
+from modules.legacy.history import safe_history, signature as safe_signature
 from decision_context import DecisionContext
 from task_manifest import ManifestError, TaskEvidence, TaskManifest, WorkflowTask, parse_manifest
 

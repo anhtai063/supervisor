@@ -48,7 +48,7 @@ onboarding = [
     "backend/modules/onboarding/infrastructure/portal_activation",
     "backend/modules/onboarding/interface/setup_worker",
 ]
-legacy = ["backend/engine", "backend/storage", "backend/config", "backend/llm", "backend/decision_provider", "backend/history", "backend/llm_metrics", "backend/runtime_owner"]
+legacy = ["backend/modules/legacy/engine", "backend/modules/legacy/storage", "backend/modules/legacy/config", "backend/modules/legacy/llm", "backend/modules/legacy/decision_provider", "backend/modules/legacy/history", "backend/modules/legacy/llm_metrics", "backend/modules/legacy/runtime_owner"]
 ops = ["backend/storage_admin", "backend/legacy_migration", "backend/publication", "backend/sqlite_pg_rehearsal"]
 bootstrap = [
     "backend/server",

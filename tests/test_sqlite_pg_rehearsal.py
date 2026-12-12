@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 
 import sqlite_pg_rehearsal as rehearsal
-from storage import StorageError, connect, initialize, validate_contents
+from modules.legacy.storage import StorageError, connect, initialize, validate_contents
 
 
 def test_sqlite_postgres_rehearsal(tmp_path, monkeypatch):

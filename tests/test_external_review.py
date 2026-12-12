@@ -3,8 +3,8 @@ import json
 
 import httpx
 
-from config import Config
-from storage import Storage
+from modules.legacy.config import Config
+from modules.legacy.storage import Storage
 from tests.conftest import TOKEN, start_server
 from tests.support.mcp import mcp_session
 from modules.verification.application.verifier import Verifier, VerifyResult

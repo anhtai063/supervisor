@@ -8,8 +8,8 @@ from typing import Protocol
 
 import httpx
 
-import llm
-from config import Config
+from modules.legacy import llm
+from modules.legacy.config import Config
 
 
 class DecisionProvider(Protocol):

@@ -6,8 +6,8 @@ import shlex
 import subprocess
 import sys
 
-from config import Config
-from storage import DB_NAME, Storage
+from modules.legacy.config import Config
+from modules.legacy.storage import DB_NAME, Storage
 
 CHECK_PY = '''\
 import os, sys, time

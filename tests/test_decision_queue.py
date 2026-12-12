@@ -3,9 +3,9 @@ from dataclasses import replace
 
 import pytest
 
-import storage
+from modules.legacy import storage
 from decision_context import DecisionContext
-from storage import Storage, StorageError
+from modules.legacy.storage import Storage, StorageError
 
 
 def test_queue_enqueue_and_result_are_idempotent(tmp_path):

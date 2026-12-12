@@ -9,8 +9,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from config import Config
-from storage import Storage, StorageError, connect
+from modules.legacy.config import Config
+from modules.legacy.storage import Storage, StorageError, connect
 from tests.conftest import TOKEN, start_server
 from tests.support.mcp import mcp_session
 from modules.verification.application.verifier import Verifier, VerifyResult
@@ -34,7 +34,7 @@ async def test_disconnect_restart_replay_and_webhook_ambiguity(tmp_path, monkeyp
     verify_mock = Mock(side_effect=verify)
     monkeypatch.setattr(Verifier, "verify", lambda self, commit: verify_mock(self, commit))
     send = Mock(side_effect=OSError("webhook acknowledgement lost"))
-    monkeypatch.setattr("engine.urlopen", send)
+    monkeypatch.setattr("modules.legacy.engine.urlopen", send)
 
     with start_server(cfg) as (base, _):
         async with mcp_session(base + "/v2") as session:

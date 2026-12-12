@@ -4,7 +4,7 @@ from contextlib import closing
 
 import pytest
 
-from storage import Storage, StorageError, connect
+from modules.legacy.storage import Storage, StorageError, connect
 from task_manifest import ManifestError, TaskSelection, parse_manifest
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, git
@@ -56,7 +56,7 @@ async def test_scoped_mcp_report_validates_direct_marker_and_fingerprints_task(p
 
 @pytest.mark.parametrize("failure", ["test", "transaction"])
 async def test_failed_verification_or_transaction_never_creates_evidence(pilot, monkeypatch, failure):
-    from engine import Engine
+    from modules.legacy.engine import Engine
 
     sb, cfg, verifier, _, spec = pilot
     engine = Engine(cfg, verifier)

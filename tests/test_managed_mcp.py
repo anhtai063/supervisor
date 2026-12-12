@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from starlette.testclient import TestClient
 
-from config import Config
+from modules.legacy.config import Config
 from server import build_app
 from tests.test_auth import INIT
 

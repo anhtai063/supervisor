@@ -1,7 +1,7 @@
 from contextlib import closing
 
-import storage
-from storage import Storage, connect
+from modules.legacy import storage
+from modules.legacy.storage import Storage, connect
 
 
 def reserve(store, index=1, parent=None, token="round"):

@@ -3,8 +3,8 @@ from contextlib import closing
 
 import httpx
 
-from config import Config
-from storage import Storage, connect
+from modules.legacy.config import Config
+from modules.legacy.storage import Storage, connect
 from tests.conftest import TOKEN, start_server
 from tests.support.mcp import mcp_session
 

@@ -10,8 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from history import RULES, SOURCES, STATUSES, VERDICTS, code, count, safe_history, signature
-from storage import (
+from modules.legacy.history import RULES, SOURCES, STATUSES, VERDICTS, code, count, safe_history, signature
+from modules.legacy.storage import (
     DB_NAME, LEGACY_NAMES, StorageError, connect, initialize, publish_new, utc_now,
     validate_contents, validate_schema,
 )

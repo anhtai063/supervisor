@@ -4,7 +4,7 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 
-from storage import StorageError
+from modules.legacy.storage import StorageError
 
 
 @contextmanager

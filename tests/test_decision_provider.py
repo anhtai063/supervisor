@@ -3,10 +3,10 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from config import Config
-from engine import Engine
-from llm import Reply
-from llm_metrics import metrics
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
+from modules.legacy.llm import Reply
+from modules.legacy.llm_metrics import metrics
 from tests.test_r6_acceptance import serve_gateway
 from modules.verification.application.verifier import VerifyResult
 
@@ -46,7 +46,7 @@ def test_decision_mode_configuration(monkeypatch, mode):
 @pytest.mark.parametrize("mode", ["external_api", "external_mcp"])
 async def test_configured_mode_cannot_fall_back_to_internal(tmp_path, monkeypatch, mode):
     internal = Mock(side_effect=AssertionError("internal provider was not selected"))
-    monkeypatch.setattr("llm.complete", internal)
+    monkeypatch.setattr("modules.legacy.llm.complete", internal)
     config = Config(token="fixture", data_dir=str(tmp_path), llm_url="https://fixture.invalid",
                     llm_key="fixture-key", decision_mode=mode)
     verifier = Mock()
@@ -60,7 +60,7 @@ async def test_configured_mode_cannot_fall_back_to_internal(tmp_path, monkeypatc
 
 async def test_single_selected_provider_timeout_keeps_hard_rule(tmp_path, monkeypatch):
     internal = Mock(side_effect=AssertionError("internal provider was not selected"))
-    monkeypatch.setattr("llm.complete", internal)
+    monkeypatch.setattr("modules.legacy.llm.complete", internal)
     provider = Mock()
     provider.propose = AsyncMock(side_effect=TimeoutError)
     config = Config(token="fixture", data_dir=str(tmp_path), llm_url="https://fixture.invalid",
@@ -88,7 +88,7 @@ async def test_single_selected_provider_timeout_keeps_hard_rule(tmp_path, monkey
 
 async def test_external_api_loopback_uses_its_own_config_and_ledger(tmp_path, monkeypatch):
     internal = Mock(side_effect=AssertionError("internal provider was not selected"))
-    monkeypatch.setattr("llm.complete", internal)
+    monkeypatch.setattr("modules.legacy.llm.complete", internal)
     with serve_gateway(delegated=True) as (url, posts):
         config = Config(token="fixture", data_dir=str(tmp_path), decision_mode="external_api",
                         decision_api_url=url, decision_api_key="fixture-api-secret", decision_api_model="api-model",

@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from config import Config
+from modules.legacy.config import Config
 from modules.verification.infrastructure.isolated_executor import network_isolation_available, scoping_available
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git

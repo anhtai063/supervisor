@@ -5,9 +5,9 @@ import httpx
 import pytest
 from starlette.testclient import TestClient
 
-import storage
-from config import Config
-from engine import Engine
+from modules.legacy import storage
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
 from server import build_app
 from tests.support.mcp import mcp_session
 

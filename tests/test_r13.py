@@ -11,13 +11,13 @@ from pathlib import Path
 import pytest
 import httpx
 
-import llm
-import storage
+from modules.legacy import llm
+from modules.legacy import storage
 import storage_admin
-from config import Config
-from engine import Engine
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
 from legacy_migration import _validate_decision, import_legacy
-from storage import DB_NAME, Storage, StorageError, connect
+from modules.legacy.storage import DB_NAME, Storage, StorageError, connect
 from storage_admin import export_history, restore
 from tests.conftest import TOKEN, start_server
 from tests.support.mcp import mcp_session
@@ -153,7 +153,7 @@ def _hot_journal(path):
 import os
 import sys
 from pathlib import Path
-from storage import connect
+from modules.legacy.storage import connect
 
 db = connect(Path(sys.argv[1]))
 db.execute("PRAGMA cache_size=1")
@@ -409,7 +409,7 @@ import os
 import sys
 from pathlib import Path
 from contextlib import closing
-from storage import connect
+from modules.legacy.storage import connect
 import storage_admin as admin
 
 def stop(snapshot, values):

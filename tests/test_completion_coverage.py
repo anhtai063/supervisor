@@ -5,8 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from config import Config
-from engine import Engine
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
 from tests.test_storage import commit_round
 from tests.test_task_commit import MARKERS, SPEC, pilot
 from tests.test_task_manifest import OPTIONAL, REQUIRED, manifest

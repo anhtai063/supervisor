@@ -9,10 +9,10 @@ from threading import Event
 
 import pytest
 
-from config import Config
-from engine import Engine
-from runtime_owner import runtime_owner
-from storage import StorageError
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
+from modules.legacy.runtime_owner import runtime_owner
+from modules.legacy.storage import StorageError
 from modules.verification.application.verifier import Verifier, VerifyResult
 
 

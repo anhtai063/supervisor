@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 
-from config import Config
+from modules.legacy.config import Config
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git
 

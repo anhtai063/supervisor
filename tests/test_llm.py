@@ -6,11 +6,11 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-import llm
+from modules.legacy import llm
 import rules
-import storage
-from config import Config
-from engine import Engine
+from modules.legacy import storage
+from modules.legacy.config import Config
+from modules.legacy.engine import Engine
 from modules.verification.application.verifier import VerifyResult
 
 
@@ -290,7 +290,7 @@ async def test_done_notification_includes_commit_and_ignores_webhook_error(super
     engine, post = supervisor
     engine.cfg = replace(engine.cfg, notify_url="https://example.invalid/webhook")
     send = Mock(side_effect=OSError("offline"))
-    monkeypatch.setattr("engine.urlopen", send)
+    monkeypatch.setattr("modules.legacy.engine.urlopen", send)
     engine.verifier.verify.return_value.tasks_md = "- [x] A"
     answer, row = await report(engine)
     post.assert_not_called()

@@ -16,9 +16,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from legacy_migration import import_legacy
-from llm_metrics import metrics
+from modules.legacy.llm_metrics import metrics
 from publication import rename_snapshot, sync_directory
-from storage import (
+from modules.legacy.storage import (
     DB_NAME, LEGACY_NAMES, VERSION, Storage, StorageError, connect, publish_new, validate_database, validate_schema,
 )
 from modules.policy.domain.task_manifest import ManifestError
