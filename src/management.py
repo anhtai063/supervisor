@@ -10,8 +10,7 @@ import credential_vault as vault
 from git_branch import valid_branch
 from environment_catalog import Catalog, EnvironmentError, inventory
 from setup_state import initialize, snapshot, invalidate
-from setup_jobs import enqueue, jobs, cancel, cancel_queued, QueueFull
-from urllib.parse import urlsplit
+from setup_jobs import enqueue, jobs, cancel, cancel_queued, https_git_host, QueueFull
 import re
 import json
 import math
@@ -45,11 +44,10 @@ def validate_project(data):
         raise ValueError('invalid project fields')
     if not re.fullmatch(r'[a-z][a-z0-9-]{0,62}', key) or not name.strip() or len(name) > 200:
         raise ValueError('invalid project identity')
-    url = urlsplit(remote)
-    if (len(remote) > 2048 or url.scheme != 'https' or not url.hostname or url.username
-            or url.password or url.query or url.fragment or any(c.isspace() for c in remote)):
+    if len(remote) > 2048 or any(c.isspace() for c in remote):
         raise ValueError('use an HTTPS Git URL without credentials')
-    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}', branch) or '..' in branch or '//' in branch or branch.endswith(('/', '.lock', '.')):
+    https_git_host(remote)
+    if not valid_branch(branch, max_length=255):
         raise ValueError('invalid branch')
     return key, name.strip(), remote, branch
 
@@ -58,7 +56,7 @@ def validate_release_branches(data):
     if not isinstance(data, dict) or set(data) != {'review_branch', 'main_branch'}:
         raise ValueError('provide a review branch and a main branch')
     review, main = data['review_branch'], data['main_branch']
-    if any(not isinstance(branch, str) or branch == 'HEAD' or not valid_branch(branch)
+    if any(not isinstance(branch, str) or not valid_branch(branch)
            for branch in (review, main)):
         raise ValueError('enter valid Git branch names')
     if review == main:

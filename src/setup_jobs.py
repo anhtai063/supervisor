@@ -303,9 +303,18 @@ def _discard_partial_clone(repo):
         pass  # best effort; the original failure is what the caller must see
 
 
-def execute(root, project, step, remote, branch, allowed_hosts):
+def https_git_host(remote: str) -> str:
+    """Check the static HTTPS clone requirements and return the host for the worker allowlist."""
     url = urlsplit(remote)
-    if url.scheme!='https' or url.hostname not in allowed_hosts or url.username or url.password or url.query or url.fragment or url.port not in (None,443):
+    host = url.hostname
+    if (url.scheme != "https" or not host or url.username or url.password
+            or url.query or url.fragment or url.port not in (None, 443)):
+        raise ValueError('remote not allowed')
+    return host
+
+
+def execute(root, project, step, remote, branch, allowed_hosts):
+    if https_git_host(remote) not in allowed_hosts:
         raise ValueError('remote not allowed')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}',branch) or '..' in branch:
         raise ValueError('invalid branch')

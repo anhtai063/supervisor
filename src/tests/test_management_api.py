@@ -112,6 +112,48 @@ def test_viewer_is_read_only_and_cannot_reach_credentials(schema_dsn):
     assert viewer.get("/api/admin/projects").status_code == 401
 
 
+def test_registration_rejects_invalid_git_settings_before_writing(schema_dsn):
+    import psycopg
+
+    from project_registry import ProjectRegistry
+
+    ProjectRegistry(schema_dsn).migrate()
+    admin = _login(schema_dsn, ADMIN)
+    fields = {"key": "invalid", "name": "Invalid", "git_remote": REMOTE, "git_branch": "main"}
+    invalid = (
+        {"git_branch": "HEAD"},
+        {"git_branch": "feature/.hidden"},
+        {"git_branch": "feature/topic.lock/more"},
+        {"git_branch": "x" * 256},
+        {"git_remote": "https://example.test:444/repo.git"},
+        {"git_remote": "https://example.test:bad/repo.git"},
+    )
+    statuses = [
+        admin.post("/api/admin/projects", json={**fields, **override, "key": f"invalid-{index}"}).status_code
+        for index, override in enumerate(invalid)
+    ]
+    assert statuses == [400] * len(invalid)
+    with psycopg.connect(schema_dsn) as db:
+        for table in ("projects", "project_workflows", "project_setup_steps", "setup_jobs"):
+            assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+        assert db.execute("SELECT count(*) FROM management_audit WHERE action = 'register'").fetchone() == (0,)
+
+
+def test_registration_and_release_branch_length_limits():
+    from git_branch import valid_branch
+    from management import validate_project, validate_release_branches
+
+    fields = {"key": "valid", "name": "Valid", "git_remote": "https://example.test:443/repo.git"}
+    assert validate_project({**fields, "git_branch": "a" * 255})[3] == "a" * 255
+    with pytest.raises(ValueError, match="branch"):
+        validate_project({**fields, "git_branch": "a" * 256})
+    assert validate_release_branches({"review_branch": "a" * 200, "main_branch": "main"}) == ("a" * 200, "main")
+    with pytest.raises(ValueError, match="branch"):
+        validate_release_branches({"review_branch": "a" * 201, "main_branch": "main"})
+    assert valid_branch("a" * 200)
+    assert not valid_branch("a" * 201)
+
+
 def test_unauthenticated_and_cross_origin_requests_are_rejected(schema_dsn):
     from project_registry import ProjectRegistry
 

@@ -133,6 +133,19 @@ def test_failure_is_recorded_without_detail_and_retry_succeeds(schema_dsn, monke
     assert _steps(db, project)[3] == "pending"
 
 
+def test_saved_project_can_still_be_read_and_retried(schema_dsn, tmp_path):
+    admin, project, db = _setup(schema_dsn)
+    # Emulate a remote committed by the old registration validator.
+    old_remote = "https://example.test:444/repo.git"
+    with db:
+        db.execute("UPDATE projects SET git_remote=%s WHERE id=%s", (old_remote, project))
+        assert admin.get("/api/admin/projects").json()[0]["git_remote"] == old_remote
+        for _ in range(2):
+            assert admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2}).status_code == 202
+            assert setup_jobs.run_one(schema_dsn, tmp_path, HOSTS) is True
+        assert _jobs(db, project) == [(2, "failed", {"error": "execution_failed"})] * 2
+
+
 def test_interrupted_job_is_failed_on_restart_and_never_resumed(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
     monkeypatch.setattr(setup_jobs, "execute", lambda *a: pytest.fail("an interrupted job must not be executed again"))
