@@ -24,7 +24,11 @@ async def serve(tools, call):
     async def call_tool(name, arguments):
         try:
             return await call(name, arguments)
-        except Exception:
+        except Exception as error:
+            if infrastructure.access_denied(error):
+                return CallToolResult(isError=True, content=[
+                    TextContent(type="text", text=infrastructure.ACCESS_DENIED)
+                ])
             return CallToolResult(isError=True, content=[
                 TextContent(type="text", text="Supervisor call failed. Check request status before retrying.")
             ])
@@ -53,7 +57,10 @@ def main():
         else:
             asyncio.run(application.connect(checkout, vault, infrastructure.session, serve))
         return 0
-    except Exception:
+    except Exception as error:
+        if infrastructure.access_denied(error):
+            print(infrastructure.ACCESS_DENIED, file=sys.stderr)
+            return 1
         if args.command == "link":
             print("Link failed. Check the repository root, HTTPS origin, server and write access to .codex. "
                   "If a new device appears in Web Admin, revoke it. Pair again with a fresh code.",
