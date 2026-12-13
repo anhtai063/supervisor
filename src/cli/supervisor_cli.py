@@ -83,6 +83,17 @@ async def check_tools(tools, call):
     print("Workflow reachable via MCP.")
 
 
+async def can_reuse(binding):
+    try:
+        async with asyncio.timeout(15):
+            async with infrastructure.session(binding.mcp_url, binding.token):
+                return True
+    except Exception as error:
+        if infrastructure.access_denied(error):
+            return False
+        raise
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="supervisor")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -123,11 +134,13 @@ def main(argv=None):
             else:
                 if binding.checkout != checkout or binding.mcp_url != server + "/mcp":
                     raise ValueError("Checkout binding differs")
-                with infrastructure.config(checkout.root, server) as install:
-                    install()
-                save_project(binding)
-                print(f"Already linked to workflow {binding.workflow_id}. Run supervisor doctor to verify access.")
-                return 0
+                if asyncio.run(can_reuse(binding)):
+                    with infrastructure.config(checkout.root, server) as install:
+                        install()
+                    save_project(binding)
+                    print(f"Already linked to workflow {binding.workflow_id}.")
+                    return 0
+                print("Supervisor denied access to the saved credential. Requesting device approval again.")
             with infrastructure.config(checkout.root, server) as install:
                 try:
                     binding = request_device_binding(checkout, server)
@@ -153,7 +166,10 @@ def main(argv=None):
             print(f"Project {binding.project_id}\nWorkflow {binding.workflow_id}\nMCP {binding.mcp_url}")
         else:
             asyncio.run(application.connect(checkout, vault, infrastructure.session, check_tools))
-    except Exception:
+    except Exception as error:
+        if infrastructure.access_denied(error):
+            print(infrastructure.ACCESS_DENIED, file=sys.stderr)
+            return 1
         print(f"{args.command} failed. Check the Git checkout, pairing and device access in Web Admin.",
               file=sys.stderr)
         return 1

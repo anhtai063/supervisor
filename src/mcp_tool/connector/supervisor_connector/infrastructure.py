@@ -108,6 +108,17 @@ def exchange(server, code, remote):
         return response.json()
 
 
+ACCESS_DENIED = "Supervisor denied access. Your credential may have been revoked. Run supervisor init in this repository."
+
+
+def access_denied(error):
+    from mcp.shared.exceptions import McpError
+
+    if isinstance(error, BaseExceptionGroup):
+        return all(access_denied(item) for item in error.exceptions)
+    return isinstance(error, McpError) and error.error.code == -32001 and error.error.message == ACCESS_DENIED
+
+
 class SupervisorTransport(httpx.AsyncHTTPTransport):
     async def handle_async_request(self, request):
         response = await super().handle_async_request(request)
@@ -121,7 +132,7 @@ class SupervisorTransport(httpx.AsyncHTTPTransport):
         await response.aclose()
         return httpx.Response(200, json={
             "jsonrpc": "2.0", "id": message["id"],
-            "error": {"code": -32001, "message": "Supervisor denied access"},
+            "error": {"code": -32001, "message": ACCESS_DENIED},
         })
 
 
