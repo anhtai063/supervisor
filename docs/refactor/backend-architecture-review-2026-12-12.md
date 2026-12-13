@@ -245,3 +245,11 @@ Connector chuyển HTTP 401/403 thành thông báo từ chối quyền kèm hư�
 Chạy supervisor init ở A khi credential cũ vẫn trong Windows Credential Manager. Duyệt mã sáu ký tự mới và xác nhận token thay đổi, workflow giữ nguyên. Thread mới của A và thread ban đầu của B cùng gọi get_report_status thành công. Đã thu hồi cả ba credential smoke, kiểm tra danh sách thiết bị và dọn hai mục Windows cùng checkout tạm.
 
 **Nhật ký điều phối.** Agent chính chạy kiểm thử production qua CLI và runtime, xác minh phản hồi, ghép nối lại, cleanup và cập nhật báo cáo. Lượt này dùng API duyệt mã, chưa đo trên giao diện Web Admin.
+
+### Phát hành production PR #30
+
+Supervisor xác nhận approved cho 234b303. GitHub merge a50f50d vào codex/supervisor-review. SHA main d5d98af51c8ab148a4346604da6ca119b8723439 có cùng cây nguồn. Đã xác thực checksum gói, dùng lại frontend của 4209b7f và triển khai API cùng worker khi không có job đang xử lý. Web Admin phản hồi thành công, cả hai service active và NRestarts=0. Ba file CLI và Connector đã cài trên Windows khớp bản phát hành.
+
+Supervisor MCP lưu request release-d5d98af-device-repair-v1 với status finalized, verdict done và stop_active=false. Nhật ký và PostgreSQL xác nhận thu hồi credential review. API xác nhận thu hồi credential nộp báo cáo.
+
+**Nhật ký điều phối.** Agent chính đối chiếu duyệt, merge, kiểm tra cây nguồn, triển khai, xác minh dịch vụ, nộp SHA và đọc lại kết quả. Lượt phát hành dùng kết quả smoke production của bản đã duyệt ở mục trước.

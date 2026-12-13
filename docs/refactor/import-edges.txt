@@ -1,0 +1,1268 @@
+# Import edges from repository root
+# HEAD 27052d34e58e79810eab335702d20475538f46ad; source = tracked paths, working-tree contents
+# Python: every AST import in all scopes, including functions and guarded blocks. Each 'import' alias gets a row.
+# 'from' statements record their base module plus a separate tracked-submodule row if a name maps to a tracked module.
+# Paths resolve against the src import root and tracked repository modules. 'external-or-unresolved' does not imply installation.
+# A row records a source location, so repeated imports are retained. Scope includes enclosing functions/classes and control blocks.
+# Literal __import__ calls in the Python AST are included. Runtime-computed targets, imports embedded in strings, and config/plugin loaders are not inferred as static edges.
+# Web: static ESM and CSS imports present in tracked Web Admin source. PostCSS and Next configuration dependencies are not import statements.
+# Python: 111 files, 1209 import statements, 1 literal dynamic calls, 1211 rows, 352 distinct tracked-file pairs.
+# Python row kinds: external-or-unresolved=187, stdlib=603, tracked=420, tracked-namespace=1
+# Web: 20 files, 36 rows (package=15, tracked=21).
+
+[PYTHON]
+source	line	column	scope	edge	kind	import_target	resolved_target	statement
+src/accounts.py	6	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/accounts.py	8	1	module	import	stdlib	base64	base64	base64
+src/accounts.py	9	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/accounts.py	10	1	module	import	stdlib	hmac	hmac	hmac
+src/accounts.py	11	1	module	import	stdlib	os	os	os
+src/accounts.py	12	1	module	import	stdlib	re	re	re
+src/accounts.py	13	1	module	from	stdlib	uuid	uuid	from uuid import UUID, uuid4
+src/accounts.py	116	5	fn create_account	from	external-or-unresolved	psycopg.errors	psycopg.errors	from psycopg.errors import UniqueViolation
+src/auth.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/auth.py	4	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/auth.py	5	1	module	import	stdlib	hmac	hmac	hmac
+src/auth.py	6	1	module	import	stdlib	json	json	json
+src/auth.py	7	1	module	from	stdlib	collections.abc	collections.abc	from collections.abc import Callable
+src/auth.py	8	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/auth.py	9	1	module	from	stdlib	typing	typing	from typing import Literal
+src/auth.py	10	1	module	from	stdlib	uuid	uuid	from uuid import UUID
+src/command_args.py	2	1	module	import	stdlib	os	os	os
+src/command_args.py	3	1	module	import	stdlib	re	re	re
+src/command_args.py	4	1	module	import	stdlib	shlex	shlex	shlex
+src/config.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/config.py	4	1	module	import	stdlib	os	os	os
+src/config.py	5	1	module	import	stdlib	re	re	re
+src/config.py	6	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/config.py	7	1	module	from	stdlib	urllib.parse	urllib.parse	from urllib.parse import urlsplit
+src/config.py	9	1	module	from	external-or-unresolved	dotenv	dotenv	from dotenv import load_dotenv
+src/config.py	11	1	module	from	tracked	command_args	src/command_args.py	from command_args import split_command
+src/credential_vault.py	10	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/credential_vault.py	12	1	module	import	stdlib	base64	base64	base64
+src/credential_vault.py	13	1	module	import	stdlib	binascii	binascii	binascii
+src/credential_vault.py	14	1	module	import	stdlib	os	os	os
+src/credential_vault.py	15	1	module	import	stdlib	re	re	re
+src/credential_vault.py	16	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/credential_vault.py	17	1	module	from	stdlib	urllib.parse	urllib.parse	from urllib.parse import urlsplit
+src/credential_vault.py	18	1	module	from	stdlib	uuid	uuid	from uuid import UUID, uuid4
+src/credential_vault.py	20	1	module	from	external-or-unresolved	cryptography.exceptions	cryptography.exceptions	from cryptography.exceptions import InvalidTag
+src/credential_vault.py	21	1	module	from	external-or-unresolved	cryptography.hazmat.primitives.ciphers.aead	cryptography.hazmat.primitives.ciphers.aead	from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+src/credential_vault.py	158	5	fn store	from	external-or-unresolved	psycopg.errors	psycopg.errors	from psycopg.errors import UniqueViolation
+src/decision_context.py	3	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/decision_context.py	4	1	module	import	stdlib	json	json	json
+src/decision_context.py	5	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import asdict, dataclass
+src/decision_provider.py	3	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/decision_provider.py	5	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/decision_provider.py	6	1	module	import	stdlib	json	json	json
+src/decision_provider.py	7	1	module	from	stdlib	typing	typing	from typing import Protocol
+src/decision_provider.py	9	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/decision_provider.py	11	1	module	import	tracked	llm	src/llm.py	llm
+src/decision_provider.py	12	1	module	from	tracked	config	src/config.py	from config import Config
+src/engine.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/engine.py	4	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/engine.py	5	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/engine.py	6	1	module	import	stdlib	json	json	json
+src/engine.py	7	1	module	import	stdlib	logging	logging	logging
+src/engine.py	8	1	module	import	stdlib	os	os	os
+src/engine.py	9	1	module	import	stdlib	time	time	time
+src/engine.py	10	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import replace
+src/engine.py	11	1	module	from	stdlib	http.client	http.client	from http.client import HTTPException
+src/engine.py	12	1	module	from	stdlib	urllib.request	urllib.request	from urllib.request import HTTPRedirectHandler, Request, build_opener
+src/engine.py	13	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/engine.py	15	1	module	import	tracked	rules	src/rules.py	rules
+src/engine.py	16	1	module	import	tracked	llm	src/llm.py	llm
+src/engine.py	17	1	module	from	tracked	config	src/config.py	from config import Config
+src/engine.py	18	1	module	from	tracked	decision_context	src/decision_context.py	from decision_context import DecisionContext
+src/engine.py	19	1	module	from	tracked	decision_provider	src/decision_provider.py	from decision_provider import DecisionProvider, select_provider
+src/engine.py	20	1	module	from	tracked	storage	src/storage.py	from storage import ExecutionClaim, Storage, StorageError, utc_now
+src/engine.py	21	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection
+src/engine.py	22	1	module	from	tracked	verifier	src/verifier.py	from verifier import COMMIT_RE, VerifyResult, Verifier
+src/environment_catalog.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/environment_catalog.py	4	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/environment_catalog.py	5	1	module	from	stdlib	hashlib	hashlib	from hashlib import sha256
+src/environment_catalog.py	6	1	module	import	stdlib	json	json	json
+src/environment_catalog.py	7	1	module	import	stdlib	os	os	os
+src/environment_catalog.py	8	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/environment_catalog.py	9	1	module	import	stdlib	re	re	re
+src/environment_catalog.py	10	1	module	import	stdlib	shutil	shutil	shutil
+src/environment_catalog.py	11	1	module	import	stdlib	socket	socket	socket
+src/environment_catalog.py	12	1	module	import	stdlib	struct	struct	struct
+src/environment_catalog.py	13	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/environment_catalog.py	14	1	module	import	stdlib	tempfile	tempfile	tempfile
+src/environment_catalog.py	15	1	module	import	stdlib	time	time	time
+src/git_branch.py	2	1	module	import	stdlib	re	re	re
+src/github_review.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/github_review.py	4	1	module	import	stdlib	base64	base64	base64
+src/github_review.py	5	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/github_review.py	6	1	module	import	stdlib	json	json	json
+src/github_review.py	7	1	module	import	stdlib	re	re	re
+src/github_review.py	8	1	module	import	stdlib	threading	threading	threading
+src/github_review.py	9	1	module	import	stdlib	time	time	time
+src/github_review.py	10	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/github_review.py	11	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/github_review.py	12	1	module	from	stdlib	uuid	uuid	from uuid import UUID
+src/github_review.py	14	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/github_review.py	15	1	module	from	external-or-unresolved	cryptography.hazmat.primitives	cryptography.hazmat.primitives	from cryptography.hazmat.primitives import hashes, serialization
+src/github_review.py	16	1	module	from	external-or-unresolved	cryptography.hazmat.primitives.asymmetric	cryptography.hazmat.primitives.asymmetric	from cryptography.hazmat.primitives.asymmetric import padding, rsa
+src/github_review.py	18	1	module	from	tracked	project_registry	src/project_registry.py	from project_registry import ReviewBranch
+src/github_review.py	19	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import FULL_OID
+src/history.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/history.py	4	1	module	import	stdlib	math	math	math
+src/history.py	5	1	module	import	stdlib	re	re	re
+src/isolated_executor.py	14	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/isolated_executor.py	16	1	module	import	stdlib	os	os	os
+src/isolated_executor.py	17	1	module	import	stdlib	shlex	shlex	shlex
+src/isolated_executor.py	18	1	module	import	stdlib	shutil	shutil	shutil
+src/isolated_executor.py	19	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/isolated_executor.py	20	1	module	import	stdlib	sys	sys	sys
+src/isolated_executor.py	21	1	module	import	stdlib	time	time	time
+src/isolated_executor.py	22	1	module	import	stdlib	uuid	uuid	uuid
+src/isolated_executor.py	23	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/isolated_executor.py	24	1	module	from	stdlib	functools	functools	from functools import lru_cache
+src/isolated_executor.py	25	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/isolated_executor.py	251	5	fn scoping_available	import	stdlib	tempfile	tempfile	tempfile
+src/isolated_executor.py	377	9	class CgroupRun / fn close	import	stdlib	signal	signal	signal
+src/isolated_executor.py	407	5	fn posix_limits	import	stdlib	resource	resource	resource
+src/legacy_migration.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/legacy_migration.py	4	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/legacy_migration.py	5	1	module	import	stdlib	json	json	json
+src/legacy_migration.py	6	1	module	import	stdlib	re	re	re
+src/legacy_migration.py	7	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/legacy_migration.py	8	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/legacy_migration.py	9	1	module	from	stdlib	datetime	datetime	from datetime import date, datetime, timedelta, timezone
+src/legacy_migration.py	10	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/legacy_migration.py	11	1	module	from	stdlib	tempfile	tempfile	from tempfile import TemporaryDirectory
+src/legacy_migration.py	13	1	module	from	tracked	history	src/history.py	from history import RULES, SOURCES, STATUSES, VERDICTS, code, count, safe_history, signature
+src/legacy_migration.py	14	1	module	from	tracked	storage	src/storage.py	from storage import DB_NAME, LEGACY_NAMES, StorageError, connect, initialize, publish_new, utc_now, validate_contents, validate_schema
+src/llm.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/llm.py	4	1	module	import	stdlib	json	json	json
+src/llm.py	5	1	module	import	stdlib	re	re	re
+src/llm.py	6	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/llm.py	7	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/llm.py	9	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/llm.py	11	1	module	from	tracked	config	src/config.py	from config import Config
+src/llm.py	12	1	module	from	tracked	decision_context	src/decision_context.py	from decision_context import DecisionContext
+src/llm.py	13	1	module	from	tracked	rules	src/rules.py	from rules import DELEGATE_ACTIONS, parse_tasks
+src/llm.py	14	1	module	from	tracked	verifier	src/verifier.py	from verifier import VerifyResult
+src/llm_metrics.py	3	1	module	import	stdlib	json	json	json
+src/llm_metrics.py	4	1	module	from	stdlib	collections	collections	from collections import Counter, defaultdict
+src/llm_metrics.py	5	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/llm_metrics.py	7	1	module	from	tracked	storage	src/storage.py	from storage import DB_NAME, connect, validate_schema
+src/managed_report_storage.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/managed_report_storage.py	4	1	module	import	stdlib	re	re	re
+src/managed_report_storage.py	5	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/managed_report_storage.py	6	1	module	from	stdlib	uuid	uuid	from uuid import UUID
+src/managed_report_storage.py	8	1	module	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/managed_report_storage.py	9	1	module	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/managed_report_storage.py	11	1	module	import	tracked	rules	src/rules.py	rules
+src/managed_report_storage.py	12	1	module	from	tracked	project_budget	src/project_budget.py	from project_budget import ProjectBudget
+src/managed_runtime.py	5	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/managed_runtime.py	7	1	module	import	stdlib	json	json	json
+src/managed_runtime.py	8	1	module	import	stdlib	os	os	os
+src/managed_runtime.py	9	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/managed_runtime.py	10	1	module	from	stdlib	uuid	uuid	from uuid import UUID
+src/managed_runtime.py	12	1	module	from	tracked	command_args	src/command_args.py	from command_args import split_command
+src/managed_runtime.py	13	1	module	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import ExecutionPolicy, FetchIdentity
+src/managed_runtime.py	14	1	module	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/managed_runtime.py	15	1	module	from	tracked	managed_workflow	src/managed_workflow.py	from managed_workflow import ManagedWorkflowOperations, WorkflowExecution
+src/managed_runtime.py	16	1	module	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/managed_runtime.py	17	1	module	from	tracked	project_routing	src/project_routing.py	from project_routing import ProjectRouter
+src/managed_runtime.py	18	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import parse_manifest
+src/managed_runtime.py	19	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/managed_runtime.py	77	9	fn build_managed_router / if portal_root@76	from	tracked	portal_activation	src/portal_activation.py	from portal_activation import PortalActivation
+src/managed_runtime.py	86	9	fn build_managed_router / if prefixes@85	from	tracked	preflight	src/preflight.py	from preflight import Preflight, valid_branch
+src/managed_runtime.py	87	9	fn build_managed_router / if prefixes@85	from	tracked	preflight_queue	src/preflight_queue.py	from preflight_queue import PreflightQueue
+src/managed_runtime.py	106	9	fn build_managed_router / if review_config@105	from	tracked	github_review	src/github_review.py	from github_review import load_github_reviews
+src/managed_workflow.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/managed_workflow.py	4	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/managed_workflow.py	5	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/managed_workflow.py	6	1	module	import	stdlib	json	json	json
+src/managed_workflow.py	7	1	module	import	stdlib	logging	logging	logging
+src/managed_workflow.py	8	1	module	import	stdlib	time	time	time
+src/managed_workflow.py	9	1	module	from	stdlib	collections.abc	collections.abc	from collections.abc import Callable
+src/managed_workflow.py	10	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import asdict, dataclass, replace
+src/managed_workflow.py	11	1	module	from	stdlib	types	types	from types import MappingProxyType
+src/managed_workflow.py	12	1	module	from	stdlib	uuid	uuid	from uuid import UUID, uuid4
+src/managed_workflow.py	14	1	module	import	tracked	rules	src/rules.py	rules
+src/managed_workflow.py	15	1	module	from	tracked	decision_context	src/decision_context.py	from decision_context import DecisionContext
+src/managed_workflow.py	16	1	module	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportClaim, ManagedReportStorage
+src/managed_workflow.py	17	1	module	from	tracked	project_routing	src/project_routing.py	from project_routing import ProjectWorkflow
+src/managed_workflow.py	18	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection
+src/managed_workflow.py	19	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/management.py	2	1	module	from	stdlib	hashlib	hashlib	from hashlib import sha256
+src/management.py	3	1	module	from	stdlib	hmac	hmac	from hmac import compare_digest
+src/management.py	4	1	module	from	stdlib	secrets	secrets	from secrets import token_urlsafe
+src/management.py	5	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/management.py	6	1	module	from	stdlib	uuid	uuid	from uuid import uuid4, UUID
+src/management.py	7	1	module	import	stdlib	os	os	os
+src/management.py	8	1	module	import	tracked	accounts	src/accounts.py	accounts
+src/management.py	9	1	module	import	tracked	credential_vault	src/credential_vault.py	credential_vault as vault
+src/management.py	10	1	module	from	tracked	git_branch	src/git_branch.py	from git_branch import valid_branch
+src/management.py	11	1	module	from	tracked	environment_catalog	src/environment_catalog.py	from environment_catalog import Catalog, EnvironmentError, inventory
+src/management.py	12	1	module	from	tracked	setup_state	src/setup_state.py	from setup_state import initialize, snapshot, invalidate
+src/management.py	13	1	module	from	tracked	setup_jobs	src/setup_jobs.py	from setup_jobs import enqueue, jobs, cancel, cancel_queued, https_git_host, QueueFull
+src/management.py	14	1	module	import	stdlib	re	re	re
+src/management.py	15	1	module	import	stdlib	json	json	json
+src/management.py	16	1	module	import	stdlib	math	math	math
+src/management.py	18	1	module	from	external-or-unresolved	starlette.applications	starlette.applications	from starlette.applications import Starlette
+src/management.py	19	1	module	from	external-or-unresolved	starlette.middleware	starlette.middleware	from starlette.middleware import Middleware
+src/management.py	20	1	module	from	external-or-unresolved	starlette.middleware.base	starlette.middleware.base	from starlette.middleware.base import BaseHTTPMiddleware
+src/management.py	21	1	module	from	external-or-unresolved	starlette.responses	starlette.responses	from starlette.responses import JSONResponse
+src/management.py	22	1	module	from	external-or-unresolved	starlette.routing	starlette.routing	from starlette.routing import Route, Mount
+src/management.py	23	1	module	from	external-or-unresolved	starlette.staticfiles	starlette.staticfiles	from starlette.staticfiles import StaticFiles
+src/management.py	87	5	fn build_management	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/management.py	88	5	fn build_management	from	external-or-unresolved	psycopg.errors	psycopg.errors	from psycopg.errors import UniqueViolation
+src/management.py	192	9	fn build_management / fn api	from	external-or-unresolved	starlette.concurrency	starlette.concurrency	from starlette.concurrency import run_in_threadpool
+src/management.py	341	21	fn build_management / fn handle / with@252 / if path in ('workflows', 'setup', 'stop', 'credentials', 'git-credentials', 'jobs', 'cancel', 'invalidate', 'environment-profile', 'activation', 'release-branches')@265 / if path == 'environment-profile'@320	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/portal_activation.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/portal_activation.py	4	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import asdict
+src/portal_activation.py	5	1	module	from	stdlib	hashlib	hashlib	from hashlib import sha256
+src/portal_activation.py	6	1	module	import	stdlib	json	json	json
+src/portal_activation.py	7	1	module	import	stdlib	os	os	os
+src/portal_activation.py	8	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/portal_activation.py	9	1	module	import	stdlib	time	time	time
+src/portal_activation.py	10	1	module	from	stdlib	urllib.parse	urllib.parse	from urllib.parse import urlsplit
+src/portal_activation.py	11	1	module	from	stdlib	uuid	uuid	from uuid import UUID, uuid4
+src/portal_activation.py	13	1	module	from	tracked	command_args	src/command_args.py	from command_args import split_command
+src/portal_activation.py	14	1	module	from	tracked	decision_context	src/decision_context.py	from decision_context import DecisionContext
+src/portal_activation.py	15	1	module	from	tracked	environment_catalog	src/environment_catalog.py	from environment_catalog import TOOLS, version_tuple
+src/portal_activation.py	16	1	module	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import ExecutionPolicy
+src/portal_activation.py	17	1	module	from	tracked	project_budget	src/project_budget.py	from project_budget import ProjectBudget
+src/portal_activation.py	18	1	module	from	tracked	rules	src/rules.py	from rules import DELEGATE_ACTIONS
+src/portal_activation.py	19	1	module	from	tracked	setup_state	src/setup_state.py	from setup_state import invalidate
+src/portal_activation.py	20	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import FULL_OID, ManifestError, parse_manifest
+src/portal_activation.py	21	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/portal_activation.py	163	9	class PortalActivation / fn save_agent	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/portal_activation.py	194	9	class PortalActivation / fn save_agent	from	tracked	setup_jobs	src/setup_jobs.py	from setup_jobs import cancel_queued
+src/portal_activation.py	204	9	class PortalActivation / fn save_reviewer	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/portal_activation.py	285	9	class PortalActivation / fn prove	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/portal_activation.py	286	9	class PortalActivation / fn prove	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/portal_activation.py	309	9	class PortalActivation / fn pending	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/portal_activation.py	329	9	class PortalActivation / fn submit	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/portal_activation.py	330	9	class PortalActivation / fn submit	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/portal_activation.py	369	9	class PortalActivation / fn execution	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/portal_activation.py	370	9	class PortalActivation / fn execution	from	tracked	managed_workflow	src/managed_workflow.py	from managed_workflow import WorkflowExecution
+src/portal_activation.py	384	13	class PortalActivation / fn execution / fn fetch	from	tracked	credential_vault	src/credential_vault.py	from credential_vault import resolve, git_env
+src/preflight.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/preflight.py	4	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/preflight.py	5	1	module	import	stdlib	logging	logging	logging
+src/preflight.py	6	1	module	import	stdlib	threading	threading	threading
+src/preflight.py	8	1	module	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/preflight.py	10	1	module	from	tracked	git_branch	src/git_branch.py	from git_branch import valid_branch
+src/preflight.py	11	1	module	from	tracked	project_routing	src/project_routing.py	from project_routing import ProjectWorkflow
+src/preflight.py	12	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import FULL_OID
+src/preflight_queue.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/preflight_queue.py	4	1	module	import	stdlib	re	re	re
+src/preflight_queue.py	5	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/preflight_queue.py	6	1	module	from	stdlib	uuid	uuid	from uuid import UUID
+src/preflight_queue.py	8	1	module	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/preflight_queue.py	9	1	module	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/project_budget.py	2	1	module	from	stdlib	uuid	uuid	from uuid import UUID
+src/project_budget.py	4	1	module	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/project_registry.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/project_registry.py	4	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/project_registry.py	5	1	module	from	stdlib	hashlib	hashlib	from hashlib import sha256
+src/project_registry.py	6	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/project_registry.py	7	1	module	from	stdlib	secrets	secrets	from secrets import token_urlsafe
+src/project_registry.py	8	1	module	from	stdlib	uuid	uuid	from uuid import UUID
+src/project_registry.py	10	1	module	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/project_registry.py	12	1	module	from	tracked	auth	src/auth.py	from auth import ManagedPrincipal
+src/project_routing.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/project_routing.py	4	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/project_routing.py	5	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/project_routing.py	6	1	module	import	stdlib	json	json	json
+src/project_routing.py	7	1	module	from	stdlib	typing	typing	from typing import Protocol
+src/project_routing.py	8	1	module	from	stdlib	uuid	uuid	from uuid import UUID
+src/project_routing.py	10	1	module	from	tracked	auth	src/auth.py	from auth import ManagedPrincipal
+src/project_routing.py	11	1	module	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistration, ProjectRegistry
+src/publication.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/publication.py	4	1	module	import	stdlib	ctypes	ctypes	ctypes
+src/publication.py	5	1	module	import	stdlib	os	os	os
+src/publication.py	6	1	module	import	stdlib	sys	sys	sys
+src/publication.py	7	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/publication.py	25	9	fn rename_snapshot / if os.name == 'nt'@24	from	stdlib	ctypes	ctypes	from ctypes import wintypes
+src/pytest_diagnostics.py	3	1	module	import	stdlib	json	json	json
+src/pytest_diagnostics.py	4	1	module	import	stdlib	os	os	os
+src/pytest_diagnostics.py	5	1	module	import	stdlib	re	re	re
+src/pytest_diagnostics.py	6	1	module	import	stdlib	shlex	shlex	shlex
+src/pytest_diagnostics.py	7	1	module	import	stdlib	shutil	shutil	shutil
+src/pytest_diagnostics.py	8	1	module	import	stdlib	stat	stat	stat
+src/pytest_diagnostics.py	9	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path, PurePosixPath
+src/pytest_diagnostics.py	10	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/pytest_report_plugin.py	3	1	module	import	stdlib	json	json	json
+src/pytest_report_plugin.py	4	1	module	import	stdlib	os	os	os
+src/pytest_report_plugin.py	5	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/reviewer/reviewer_worker.py	3	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/reviewer/reviewer_worker.py	5	1	module	import	stdlib	argparse	argparse	argparse
+src/reviewer/reviewer_worker.py	6	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/reviewer/reviewer_worker.py	7	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/reviewer/reviewer_worker.py	8	1	module	import	stdlib	io	io	io
+src/reviewer/reviewer_worker.py	9	1	module	import	stdlib	json	json	json
+src/reviewer/reviewer_worker.py	10	1	module	import	stdlib	logging	logging	logging
+src/reviewer/reviewer_worker.py	11	1	module	import	stdlib	os	os	os
+src/reviewer/reviewer_worker.py	12	1	module	import	stdlib	re	re	re
+src/reviewer/reviewer_worker.py	13	1	module	import	stdlib	shutil	shutil	shutil
+src/reviewer/reviewer_worker.py	14	1	module	import	stdlib	sys	sys	sys
+src/reviewer/reviewer_worker.py	15	1	module	import	stdlib	tarfile	tarfile	tarfile
+src/reviewer/reviewer_worker.py	16	1	module	import	stdlib	tempfile	tempfile	tempfile
+src/reviewer/reviewer_worker.py	17	1	module	import	stdlib	time	time	time
+src/reviewer/reviewer_worker.py	18	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/reviewer/reviewer_worker.py	19	1	module	from	stdlib	uuid	uuid	from uuid import UUID
+src/reviewer/reviewer_worker.py	21	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/reviewer/reviewer_worker.py	22	1	module	from	external-or-unresolved	mcp	mcp	from mcp import ClientSession
+src/reviewer/reviewer_worker.py	23	1	module	from	external-or-unresolved	mcp.client.streamable_http	mcp.client.streamable_http	from mcp.client.streamable_http import streamable_http_client
+src/rules.py	13	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/rules.py	15	1	module	import	stdlib	re	re	re
+src/rules.py	16	1	module	import	stdlib	unicodedata	unicodedata	unicodedata
+src/rules.py	17	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass, replace
+src/rules.py	18	1	module	from	stdlib	typing	typing	from typing import Optional
+src/rules.py	20	1	module	from	tracked	verifier	src/verifier.py	from verifier import VerifyResult
+src/runtime_owner.py	3	1	module	import	stdlib	os	os	os
+src/runtime_owner.py	4	1	module	from	stdlib	contextlib	contextlib	from contextlib import contextmanager
+src/runtime_owner.py	5	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/runtime_owner.py	7	1	module	from	tracked	storage	src/storage.py	from storage import StorageError
+src/runtime_owner.py	17	17	fn runtime_owner / with@14 / try@15 / if os.name == 'nt'@16	import	stdlib	msvcrt	msvcrt	msvcrt
+src/runtime_owner.py	21	17	fn runtime_owner / with@14 / try@15 / if os.name == 'nt'@16	import	stdlib	fcntl	fcntl	fcntl
+src/server.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/server.py	4	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/server.py	5	1	module	import	stdlib	json	json	json
+src/server.py	6	1	module	import	stdlib	logging	logging	logging
+src/server.py	7	1	module	import	stdlib	os	os	os
+src/server.py	8	1	module	import	stdlib	sys	sys	sys
+src/server.py	9	1	module	import	stdlib	threading	threading	threading
+src/server.py	10	1	module	from	stdlib	contextlib	contextlib	from contextlib import asynccontextmanager
+src/server.py	11	1	module	from	stdlib	typing	typing	from typing import Protocol
+src/server.py	12	1	module	from	stdlib	urllib.parse	urllib.parse	from urllib.parse import urlsplit
+src/server.py	13	1	module	from	stdlib	uuid	uuid	from uuid import UUID
+src/server.py	15	1	module	import	external-or-unresolved	uvicorn	uvicorn	uvicorn
+src/server.py	16	1	module	from	external-or-unresolved	mcp.server.fastmcp	mcp.server.fastmcp	from mcp.server.fastmcp import Context, FastMCP
+src/server.py	17	1	module	from	external-or-unresolved	mcp.server.transport_security	mcp.server.transport_security	from mcp.server.transport_security import TransportSecuritySettings
+src/server.py	18	1	module	from	external-or-unresolved	starlette.applications	starlette.applications	from starlette.applications import Starlette
+src/server.py	19	1	module	from	external-or-unresolved	starlette.routing	starlette.routing	from starlette.routing import Mount
+src/server.py	21	1	module	from	tracked	auth	src/auth.py	from auth import BearerAuthMiddleware, ManagedPrincipal
+src/server.py	22	1	module	from	tracked	config	src/config.py	from config import Config
+src/server.py	23	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/server.py	24	1	module	from	tracked	rules	src/rules.py	from rules import DELEGATE_ACTIONS
+src/server.py	25	1	module	from	tracked	runtime_owner	src/runtime_owner.py	from runtime_owner import runtime_owner
+src/server.py	265	9	fn build_app / if admin_secret@264	from	tracked	management	src/management.py	from management import build_management
+src/server.py	268	13	fn build_app / if admin_secret@264 / if os.environ.get('SUPERVISOR_VAULT_KEYS', '').strip()@267	from	tracked	credential_vault	src/credential_vault.py	from credential_vault import Keyring
+src/server.py	298	9	fn main / if dsn@297	from	tracked	managed_runtime	src/managed_runtime.py	from managed_runtime import build_managed_router
+src/server.py	309	17	fn main / if dsn@297 / if portal_enabled@299 / if os.environ.get('SUPERVISOR_VAULT_KEYS', '').strip()@308	from	tracked	credential_vault	src/credential_vault.py	from credential_vault import Keyring
+src/setup_jobs.py	2	1	module	import	stdlib	os	os	os
+src/setup_jobs.py	3	1	module	import	stdlib	re	re	re
+src/setup_jobs.py	4	1	module	import	stdlib	shutil	shutil	shutil
+src/setup_jobs.py	5	1	module	import	stdlib	signal	signal	signal
+src/setup_jobs.py	6	1	module	import	stdlib	stat	stat	stat
+src/setup_jobs.py	7	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/setup_jobs.py	8	1	module	import	stdlib	tempfile	tempfile	tempfile
+src/setup_jobs.py	9	1	module	import	stdlib	threading	threading	threading
+src/setup_jobs.py	10	1	module	import	stdlib	time	time	time
+src/setup_jobs.py	11	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/setup_jobs.py	12	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path, PurePosixPath
+src/setup_jobs.py	13	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/setup_jobs.py	14	1	module	from	stdlib	urllib.parse	urllib.parse	from urllib.parse import urlsplit
+src/setup_jobs.py	16	1	module	from	tracked	environment_catalog	src/environment_catalog.py	from environment_catalog import EnvironmentError, probe_env
+src/setup_jobs.py	108	5	fn cancel	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/setup_jobs.py	125	5	fn cancel_queued	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/setup_jobs.py	238	9	fn _rlimits / fn apply	import	stdlib	resource	resource	resource
+src/setup_jobs.py	388	5	fn process_next	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/setup_jobs.py	408	9	fn process_next / fn fetch_environment	from	tracked	credential_vault	src/credential_vault.py	from credential_vault import git_env, resolve
+src/setup_jobs.py	429	13	fn process_next / try@418 / if step == 4@419 / if step == 6@428	from	tracked	portal_activation	src/portal_activation.py	from portal_activation import ActivationError, verify_onboarding
+src/setup_jobs.py	486	5	fn run_one	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/setup_jobs.py	496	5	if __name__ == '__main__'@495	import	tracked	setup_worker	src/setup_worker.py	setup_worker
+src/setup_worker.py	13	1	module	import	stdlib	logging	logging	logging
+src/setup_worker.py	14	1	module	import	stdlib	os	os	os
+src/setup_worker.py	15	1	module	import	stdlib	signal	signal	signal
+src/setup_worker.py	16	1	module	import	stdlib	sys	sys	sys
+src/setup_worker.py	17	1	module	import	stdlib	threading	threading	threading
+src/setup_worker.py	19	1	module	import	tracked	setup_jobs	src/setup_jobs.py	setup_jobs
+src/setup_worker.py	52	9	class SetupWorker / fn start	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/setup_worker.py	68	9	class SetupWorker / fn run	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/setup_worker.py	132	5	fn main	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/setup_worker.py	136	9	fn main / if env.get('SUPERVISOR_VAULT_KEYS', '').strip()@135	from	tracked	credential_vault	src/credential_vault.py	from credential_vault import Keyring, VaultError
+src/setup_worker.py	147	9	fn main / if filename or cache@146	from	tracked	environment_catalog	src/environment_catalog.py	from environment_catalog import Catalog, EnvironmentInstaller
+src/sqlite_pg_rehearsal.py	3	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/sqlite_pg_rehearsal.py	4	1	module	from	stdlib	hashlib	hashlib	from hashlib import sha256
+src/sqlite_pg_rehearsal.py	5	1	module	import	stdlib	json	json	json
+src/sqlite_pg_rehearsal.py	7	1	module	from	tracked	storage	src/storage.py	from storage import VERSION, StorageError, connect, initialize, user_tables, validate_contents
+src/sqlite_pg_rehearsal.py	20	5	fn _canonical_layout	import	stdlib	sqlite3	sqlite3	sqlite3
+src/sqlite_pg_rehearsal.py	52	5	fn _read_mirror	from	external-or-unresolved	psycopg	psycopg	from psycopg import sql
+src/sqlite_pg_rehearsal.py	68	5	fn import_copy	from	external-or-unresolved	psycopg	psycopg	from psycopg import connect as pg_connect, sql
+src/sqlite_pg_rehearsal.py	117	5	fn restore_copy	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/sqlite_pg_rehearsal.py	118	5	fn restore_copy	from	stdlib	tempfile	tempfile	from tempfile import TemporaryDirectory
+src/sqlite_pg_rehearsal.py	120	5	fn restore_copy	from	external-or-unresolved	psycopg	psycopg	from psycopg import connect as pg_connect, sql
+src/sqlite_pg_rehearsal.py	121	5	fn restore_copy	from	tracked	storage	src/storage.py	from storage import publish_new
+src/storage.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/storage.py	4	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/storage.py	5	1	module	import	stdlib	json	json	json
+src/storage.py	6	1	module	import	stdlib	os	os	os
+src/storage.py	7	1	module	import	stdlib	re	re	re
+src/storage.py	8	1	module	import	stdlib	shutil	shutil	shutil
+src/storage.py	9	1	module	import	stdlib	sqlite3	sqlite3	sqlite3
+src/storage.py	10	1	module	import	stdlib	stat	stat	stat
+src/storage.py	11	1	module	import	stdlib	time	time	time
+src/storage.py	12	1	module	from	stdlib	contextlib	contextlib	from contextlib import ExitStack, closing, contextmanager
+src/storage.py	13	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/storage.py	14	1	module	from	stdlib	datetime	datetime	from datetime import datetime, timezone
+src/storage.py	15	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/storage.py	16	1	module	from	stdlib	tempfile	tempfile	from tempfile import TemporaryDirectory
+src/storage.py	17	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/storage.py	19	1	module	from	tracked	history	src/history.py	from history import safe_history, signature as safe_signature
+src/storage.py	20	1	module	from	tracked	decision_context	src/decision_context.py	from decision_context import DecisionContext
+src/storage.py	21	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import ManifestError, TaskEvidence, TaskManifest, WorkflowTask, parse_manifest
+src/storage_admin.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/storage_admin.py	4	1	module	import	stdlib	argparse	argparse	argparse
+src/storage_admin.py	5	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/storage_admin.py	6	1	module	import	stdlib	json	json	json
+src/storage_admin.py	7	1	module	import	stdlib	os	os	os
+src/storage_admin.py	8	1	module	import	stdlib	re	re	re
+src/storage_admin.py	9	1	module	import	stdlib	shutil	shutil	shutil
+src/storage_admin.py	10	1	module	import	stdlib	sqlite3	sqlite3	sqlite3
+src/storage_admin.py	11	1	module	import	stdlib	tempfile	tempfile	tempfile
+src/storage_admin.py	12	1	module	import	stdlib	time	time	time
+src/storage_admin.py	13	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/storage_admin.py	14	1	module	from	stdlib	datetime	datetime	from datetime import datetime, timedelta, timezone
+src/storage_admin.py	15	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/storage_admin.py	16	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/storage_admin.py	18	1	module	from	tracked	legacy_migration	src/legacy_migration.py	from legacy_migration import import_legacy
+src/storage_admin.py	19	1	module	from	tracked	llm_metrics	src/llm_metrics.py	from llm_metrics import metrics
+src/storage_admin.py	20	1	module	from	tracked	publication	src/publication.py	from publication import rename_snapshot, sync_directory
+src/storage_admin.py	21	1	module	from	tracked	storage	src/storage.py	from storage import DB_NAME, LEGACY_NAMES, VERSION, Storage, StorageError, connect, publish_new, validate_database, validate_schema
+src/storage_admin.py	24	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import ManifestError
+src/task_manifest.py	3	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/task_manifest.py	5	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/task_manifest.py	6	1	module	import	stdlib	json	json	json
+src/task_manifest.py	7	1	module	import	stdlib	re	re	re
+src/task_manifest.py	8	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass
+src/tests/conftest.py	1	1	module	import	stdlib	contextlib	contextlib	contextlib
+src/tests/conftest.py	2	1	module	import	stdlib	dataclasses	dataclasses	dataclasses
+src/tests/conftest.py	3	1	module	import	stdlib	os	os	os
+src/tests/conftest.py	4	1	module	import	stdlib	socket	socket	socket
+src/tests/conftest.py	5	1	module	import	stdlib	threading	threading	threading
+src/tests/conftest.py	6	1	module	import	stdlib	time	time	time
+src/tests/conftest.py	8	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/conftest.py	9	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/conftest.py	10	1	module	import	external-or-unresolved	uvicorn	uvicorn	uvicorn
+src/tests/conftest.py	12	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/conftest.py	13	1	module	from	tracked	server	src/server.py	from server import build_app
+src/tests/gitrepo.py	2	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/tests/gitrepo.py	4	1	module	import	stdlib	os	os	os
+src/tests/gitrepo.py	5	1	module	import	stdlib	shlex	shlex	shlex
+src/tests/gitrepo.py	6	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/gitrepo.py	7	1	module	import	stdlib	sys	sys	sys
+src/tests/gitrepo.py	9	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/gitrepo.py	10	1	module	from	tracked	storage	src/storage.py	from storage import DB_NAME, Storage
+src/tests/test_accounts.py	2	1	module	import	stdlib	os	os	os
+src/tests/test_accounts.py	3	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_accounts.py	5	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_accounts.py	7	1	module	import	tracked	accounts	src/accounts.py	accounts
+src/tests/test_accounts.py	8	1	module	from	tracked	accounts	src/accounts.py	from accounts import AccountError
+src/tests/test_accounts.py	44	5	fn db	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_accounts.py	45	5	fn db	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_auth.py	1	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_auth.py	3	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import TOKEN
+src/tests/test_auth.py	41	5	fn test_middleware_refuses_empty_token	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_auth.py	42	5	fn test_middleware_refuses_empty_token	from	tracked	auth	src/auth.py	from auth import BearerAuthMiddleware
+src/tests/test_auth.py	48	5	fn test_token_compared_with_compare_digest	import	tracked	auth	src/auth.py	auth
+src/tests/test_cancellation_recovery.py	1	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_cancellation_recovery.py	2	1	module	import	stdlib	ctypes	ctypes	ctypes
+src/tests/test_cancellation_recovery.py	3	1	module	import	stdlib	os	os	os
+src/tests/test_cancellation_recovery.py	4	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_cancellation_recovery.py	5	1	module	import	stdlib	sys	sys	sys
+src/tests/test_cancellation_recovery.py	6	1	module	import	stdlib	time	time	time
+src/tests/test_cancellation_recovery.py	7	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_cancellation_recovery.py	8	1	module	from	stdlib	threading	threading	from threading import Event
+src/tests/test_cancellation_recovery.py	10	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_cancellation_recovery.py	12	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_cancellation_recovery.py	13	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_cancellation_recovery.py	14	1	module	from	tracked	runtime_owner	src/runtime_owner.py	from runtime_owner import runtime_owner
+src/tests/test_cancellation_recovery.py	15	1	module	from	tracked	storage	src/storage.py	from storage import StorageError
+src/tests/test_cancellation_recovery.py	16	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier, VerifyResult
+src/tests/test_command_args.py	1	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_command_args.py	3	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_command_args.py	5	1	module	from	tracked	command_args	src/command_args.py	from command_args import split_command
+src/tests/test_completion_coverage.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_completion_coverage.py	2	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import replace
+src/tests/test_completion_coverage.py	3	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_completion_coverage.py	4	1	module	from	stdlib	unittest.mock	unittest.mock	from unittest.mock import Mock
+src/tests/test_completion_coverage.py	6	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_completion_coverage.py	8	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_completion_coverage.py	9	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_completion_coverage.py	10	1	module	from	tracked	tests.test_storage	src/tests/test_storage.py	from tests.test_storage import commit_round
+src/tests/test_completion_coverage.py	11	1	module	from	tracked	tests.test_task_commit	src/tests/test_task_commit.py	from tests.test_task_commit import MARKERS, SPEC, pilot
+src/tests/test_completion_coverage.py	12	1	module	from	tracked	tests.test_task_manifest	src/tests/test_task_manifest.py	from tests.test_task_manifest import OPTIONAL, REQUIRED, manifest
+src/tests/test_config.py	1	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_config.py	3	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_credential_vault.py	2	1	module	import	stdlib	base64	base64	base64
+src/tests/test_credential_vault.py	3	1	module	import	stdlib	os	os	os
+src/tests/test_credential_vault.py	4	1	module	import	stdlib	pickle	pickle	pickle
+src/tests/test_credential_vault.py	5	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_credential_vault.py	7	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_credential_vault.py	12	1	module	import	tracked	credential_vault	src/credential_vault.py	credential_vault as vault
+src/tests/test_credential_vault.py	13	1	module	from	tracked	credential_vault	src/credential_vault.py	from credential_vault import Keyring, VaultError
+src/tests/test_credential_vault.py	92	5	fn db	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_credential_vault.py	93	5	fn db	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_decision_provider.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_decision_provider.py	2	1	module	from	stdlib	unittest.mock	unittest.mock	from unittest.mock import AsyncMock, Mock
+src/tests/test_decision_provider.py	4	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_decision_provider.py	6	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_decision_provider.py	7	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_decision_provider.py	8	1	module	from	tracked	llm	src/llm.py	from llm import Reply
+src/tests/test_decision_provider.py	9	1	module	from	tracked	llm_metrics	src/llm_metrics.py	from llm_metrics import metrics
+src/tests/test_decision_provider.py	10	1	module	from	tracked	tests.test_r6_acceptance	src/tests/test_r6_acceptance.py	from tests.test_r6_acceptance import serve_gateway
+src/tests/test_decision_provider.py	11	1	module	from	tracked	verifier	src/verifier.py	from verifier import VerifyResult
+src/tests/test_decision_provider.py	115	5	fn test_advisory_api_escalates_reserved_actions_and_rejects_overreach	import	stdlib	hashlib	hashlib	hashlib
+src/tests/test_decision_queue.py	1	1	module	from	stdlib	concurrent.futures	concurrent.futures	from concurrent.futures import ThreadPoolExecutor
+src/tests/test_decision_queue.py	2	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import replace
+src/tests/test_decision_queue.py	4	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_decision_queue.py	6	1	module	import	tracked	storage	src/storage.py	storage
+src/tests/test_decision_queue.py	7	1	module	from	tracked	decision_context	src/decision_context.py	from decision_context import DecisionContext
+src/tests/test_decision_queue.py	8	1	module	from	tracked	storage	src/storage.py	from storage import Storage, StorageError
+src/tests/test_engine.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_engine.py	2	1	module	import	stdlib	os	os	os
+src/tests/test_engine.py	3	1	module	from	stdlib	unittest.mock	unittest.mock	from unittest.mock import Mock, patch
+src/tests/test_engine.py	5	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_engine.py	7	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_engine.py	8	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_engine.py	9	1	module	from	tracked	storage	src/storage.py	from storage import StorageError
+src/tests/test_engine.py	10	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox
+src/tests/test_engine.py	11	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier, VerifyResult
+src/tests/test_engine.py	256	5	fn test_concurrent_reports_are_serialized	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_environment_profiles.py	2	1	module	from	stdlib	hashlib	hashlib	from hashlib import sha256
+src/tests/test_environment_profiles.py	3	1	module	import	stdlib	json	json	json
+src/tests/test_environment_profiles.py	4	1	module	import	stdlib	os	os	os
+src/tests/test_environment_profiles.py	5	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_environment_profiles.py	6	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_environment_profiles.py	8	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_environment_profiles.py	10	1	module	import	tracked	environment_catalog	src/environment_catalog.py	environment_catalog as environment
+src/tests/test_environment_profiles.py	11	1	module	import	tracked	setup_jobs	src/setup_jobs.py	setup_jobs
+src/tests/test_environment_profiles.py	12	1	module	from	tracked	tests.test_management_api	src/tests/test_management_api.py	from tests.test_management_api import VIEWER, _login, _register, schema_dsn
+src/tests/test_environment_profiles.py	13	1	module	from	tracked	tests.test_setup_jobs	src/tests/test_setup_jobs.py	from tests.test_setup_jobs import HOSTS, _setup
+src/tests/test_environment_profiles.py	64	5	fn test_profiles_install_reuse_and_invalidate_through_setup_api	from	external-or-unresolved	psycopg.conninfo	psycopg.conninfo	from psycopg.conninfo import conninfo_to_dict
+src/tests/test_external_review.py	1	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_external_review.py	2	1	module	import	stdlib	json	json	json
+src/tests/test_external_review.py	4	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_external_review.py	6	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_external_review.py	7	1	module	from	tracked	storage	src/storage.py	from storage import Storage
+src/tests/test_external_review.py	8	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import TOKEN, start_server
+src/tests/test_external_review.py	9	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_external_review.py	10	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier, VerifyResult
+src/tests/test_github_review.py	1	1	module	import	stdlib	base64	base64	base64
+src/tests/test_github_review.py	2	1	module	import	stdlib	json	json	json
+src/tests/test_github_review.py	3	1	module	from	stdlib	types	types	from types import SimpleNamespace
+src/tests/test_github_review.py	4	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_github_review.py	6	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_github_review.py	7	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_github_review.py	8	1	module	from	external-or-unresolved	cryptography.hazmat.primitives	cryptography.hazmat.primitives	from cryptography.hazmat.primitives import hashes, serialization
+src/tests/test_github_review.py	9	1	module	from	external-or-unresolved	cryptography.hazmat.primitives.asymmetric	cryptography.hazmat.primitives.asymmetric	from cryptography.hazmat.primitives.asymmetric import padding, rsa
+src/tests/test_github_review.py	11	1	module	import	tracked	github_review	src/github_review.py	github_review
+src/tests/test_github_review.py	12	1	module	from	tracked	project_registry	src/project_registry.py	from project_registry import ReviewBranch
+src/tests/test_host.py	3	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_host.py	4	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_host.py	6	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_host.py	7	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import TOKEN, start_server
+src/tests/test_isolated_executor.py	2	1	module	import	stdlib	json	json	json
+src/tests/test_isolated_executor.py	3	1	module	import	stdlib	os	os	os
+src/tests/test_isolated_executor.py	4	1	module	import	stdlib	sys	sys	sys
+src/tests/test_isolated_executor.py	5	1	module	import	stdlib	tempfile	tempfile	tempfile
+src/tests/test_isolated_executor.py	6	1	module	import	stdlib	time	time	time
+src/tests/test_isolated_executor.py	8	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_isolated_executor.py	10	1	module	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import ExecutionPolicy, explicit_environment, namespaces_available
+src/tests/test_isolated_executor.py	11	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox, command
+src/tests/test_isolated_executor.py	12	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/tests/test_isolated_executor.py	91	5	fn test_process_group_descendants_are_killed_even_without_namespaces	import	tracked	isolated_executor	src/isolated_executor.py	isolated_executor
+src/tests/test_isolated_executor.py	121	5	fn test_require_namespaces_fails_closed_when_unavailable	import	tracked	isolated_executor	src/isolated_executor.py	isolated_executor
+src/tests/test_isolated_executor.py	137	5	fn test_managed_profiles_accept_only_known_isolation_settings	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_isolated_executor.py	138	5	fn test_managed_profiles_accept_only_known_isolation_settings	from	tracked	managed_runtime	src/managed_runtime.py	from managed_runtime import build_managed_router
+src/tests/test_isolated_executor.py	139	5	fn test_managed_profiles_accept_only_known_isolation_settings	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistration, ProjectRegistry
+src/tests/test_isolated_executor.py	161	1	module	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import scoping_available
+src/tests/test_isolated_executor.py	268	5	fn test_required_scope_fails_closed_when_mount_namespaces_are_unavailable	import	tracked	isolated_executor	src/isolated_executor.py	isolated_executor
+src/tests/test_isolated_executor.py	337	5	fn test_exported_tree_leaves_the_trusted_clone_untouched	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import git
+src/tests/test_isolated_executor.py	375	5	fn test_export_failure_blocks_the_command_and_leaves_nothing	from	tracked	verifier	src/verifier.py	from verifier import _Run
+src/tests/test_isolated_executor.py	396	5	fn test_exported_tree_is_complete_even_when_the_clone_uses_sparse_checkout	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import git
+src/tests/test_isolated_executor.py	438	5	fn test_private_loopback_requires_scoped_namespace	import	tracked	isolated_executor	src/isolated_executor.py	isolated_executor
+src/tests/test_isolated_executor.py	460	5	fn test_private_network_blocks_a_local_listener_that_is_reachable_by_default	import	stdlib	socket	socket	socket
+src/tests/test_isolated_executor.py	461	5	fn test_private_network_blocks_a_local_listener_that_is_reachable_by_default	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import network_isolation_available
+src/tests/test_isolated_executor.py	484	5	fn test_private_loopback_is_usable_without_reaching_the_host	import	stdlib	socket	socket	socket
+src/tests/test_isolated_executor.py	486	5	fn test_private_loopback_is_usable_without_reaching_the_host	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import network_isolation_available, scoping_available
+src/tests/test_isolated_executor.py	521	5	fn test_network_restriction_fails_closed_when_unavailable	import	tracked	isolated_executor	src/isolated_executor.py	isolated_executor
+src/tests/test_isolated_executor.py	551	5	fn test_fetch_identity_validation	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import FetchIdentity
+src/tests/test_isolated_executor.py	563	5	fn test_fetch_identity_refuses_a_key_readable_by_others	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import FetchIdentity
+src/tests/test_isolated_executor.py	570	5	fn test_fetch_identity_applies_to_network_git_commands_only	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import FetchIdentity
+src/tests/test_isolated_executor.py	571	5	fn test_fetch_identity_applies_to_network_git_commands_only	from	tracked	verifier	src/verifier.py	from verifier import _Run
+src/tests/test_isolated_executor.py	587	5	fn test_fetch_identity_never_reaches_untrusted_commands	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import FetchIdentity
+src/tests/test_isolated_executor.py	600	1	module	import	stdlib	shutil	shutil	shutil
+src/tests/test_isolated_executor.py	601	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_isolated_executor.py	602	1	module	from	stdlib	types	types	from types import SimpleNamespace
+src/tests/test_isolated_executor.py	604	1	module	import	tracked	isolated_executor	src/isolated_executor.py	isolated_executor
+src/tests/test_isolated_executor.py	605	1	module	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import CgroupRun, cgroup_available
+src/tests/test_isolated_executor.py	790	5	fn test_managed_profile_accepts_cgroup_settings_and_rejects_bad_ones	import	tracked	managed_runtime	src/managed_runtime.py	managed_runtime
+src/tests/test_isolated_executor.py	791	5	fn test_managed_profile_accepts_cgroup_settings_and_rejects_bad_ones	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_llm.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_llm.py	2	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_llm.py	3	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import replace
+src/tests/test_llm.py	4	1	module	from	stdlib	unittest.mock	unittest.mock	from unittest.mock import Mock
+src/tests/test_llm.py	6	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_llm.py	7	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_llm.py	9	1	module	import	tracked	llm	src/llm.py	llm
+src/tests/test_llm.py	10	1	module	import	tracked	rules	src/rules.py	rules
+src/tests/test_llm.py	11	1	module	import	tracked	storage	src/storage.py	storage
+src/tests/test_llm.py	12	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_llm.py	13	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_llm.py	14	1	module	from	tracked	verifier	src/verifier.py	from verifier import VerifyResult
+src/tests/test_llm_attempts.py	1	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_llm_attempts.py	3	1	module	import	tracked	storage	src/storage.py	storage
+src/tests/test_llm_attempts.py	4	1	module	from	tracked	storage	src/storage.py	from storage import Storage, connect
+src/tests/test_llm_canary.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_llm_canary.py	2	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import replace
+src/tests/test_llm_canary.py	3	1	module	from	stdlib	unittest.mock	unittest.mock	from unittest.mock import Mock
+src/tests/test_llm_canary.py	5	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_llm_canary.py	7	1	module	import	tracked	llm	src/llm.py	llm
+src/tests/test_llm_canary.py	8	1	module	import	tracked	storage	src/storage.py	storage
+src/tests/test_llm_canary.py	9	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_llm_canary.py	10	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_llm_canary.py	11	1	module	from	tracked	llm_metrics	src/llm_metrics.py	from llm_metrics import metrics
+src/tests/test_llm_canary.py	12	1	module	from	tracked	storage_admin	src/storage_admin.py	from storage_admin import export_history
+src/tests/test_llm_canary.py	13	1	module	from	tracked	tests.test_llm	src/tests/test_llm.py	from tests.test_llm import gateway, proposal
+src/tests/test_llm_canary.py	14	1	module	from	tracked	verifier	src/verifier.py	from verifier import VerifyResult
+src/tests/test_managed_mcp.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_managed_mcp.py	2	1	module	import	stdlib	os	os	os
+src/tests/test_managed_mcp.py	3	1	module	from	stdlib	concurrent.futures	concurrent.futures	from concurrent.futures import ThreadPoolExecutor
+src/tests/test_managed_mcp.py	5	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_managed_mcp.py	6	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_managed_mcp.py	8	1	module	from	external-or-unresolved	starlette.testclient	starlette.testclient	from starlette.testclient import TestClient
+src/tests/test_managed_mcp.py	10	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_managed_mcp.py	11	1	module	from	tracked	server	src/server.py	from server import build_app
+src/tests/test_managed_mcp.py	12	1	module	from	tracked	tests.test_auth	src/tests/test_auth.py	from tests.test_auth import INIT
+src/tests/test_managed_mcp.py	20	5	fn test_managed_mcp_routes_principals_without_opening_legacy_access	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistration, ProjectRegistry
+src/tests/test_managed_mcp.py	21	5	fn test_managed_mcp_routes_principals_without_opening_legacy_access	from	tracked	project_routing	src/project_routing.py	from project_routing import ProjectRouter
+src/tests/test_managed_report_storage.py	2	1	module	import	stdlib	os	os	os
+src/tests/test_managed_report_storage.py	3	1	module	from	stdlib	concurrent.futures	concurrent.futures	from concurrent.futures import ThreadPoolExecutor
+src/tests/test_managed_report_storage.py	4	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import replace
+src/tests/test_managed_report_storage.py	5	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_managed_report_storage.py	7	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_managed_report_storage.py	15	5	fn test_managed_report_registry_isolation_replay_and_fencing	from	external-or-unresolved	psycopg.errors	psycopg.errors	from psycopg.errors import ForeignKeyViolation
+src/tests/test_managed_report_storage.py	17	5	fn test_managed_report_registry_isolation_replay_and_fencing	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportConflict, ManagedReportRecord, ManagedReportStorage
+src/tests/test_managed_report_storage.py	18	5	fn test_managed_report_registry_isolation_replay_and_fencing	from	tracked	project_budget	src/project_budget.py	from project_budget import ProjectBudget
+src/tests/test_managed_report_storage.py	19	5	fn test_managed_report_registry_isolation_replay_and_fencing	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistration, ProjectRegistry
+src/tests/test_managed_workflow_e2e.py	2	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_managed_workflow_e2e.py	3	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/tests/test_managed_workflow_e2e.py	4	1	module	import	stdlib	json	json	json
+src/tests/test_managed_workflow_e2e.py	5	1	module	import	stdlib	os	os	os
+src/tests/test_managed_workflow_e2e.py	6	1	module	import	stdlib	sys	sys	sys
+src/tests/test_managed_workflow_e2e.py	7	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_managed_workflow_e2e.py	8	1	module	from	stdlib	uuid	uuid	from uuid import UUID, uuid4
+src/tests/test_managed_workflow_e2e.py	10	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_managed_workflow_e2e.py	12	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_managed_workflow_e2e.py	13	1	module	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import network_isolation_available, scoping_available
+src/tests/test_managed_workflow_e2e.py	14	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import start_server
+src/tests/test_managed_workflow_e2e.py	15	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox, command, git
+src/tests/test_managed_workflow_e2e.py	16	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_managed_workflow_e2e.py	39	5	fn test_two_workflows_share_runtime_and_reviewer_process	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_managed_workflow_e2e.py	41	5	fn test_two_workflows_share_runtime_and_reviewer_process	from	tracked	managed_runtime	src/managed_runtime.py	from managed_runtime import build_managed_router
+src/tests/test_managed_workflow_e2e.py	42	5	fn test_two_workflows_share_runtime_and_reviewer_process	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_managed_workflow_e2e.py	43	5	fn test_two_workflows_share_runtime_and_reviewer_process	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistration, ProjectRegistry
+src/tests/test_management_accounts_api.py	2	1	module	import	stdlib	os	os	os
+src/tests/test_management_accounts_api.py	3	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_management_accounts_api.py	5	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_management_accounts_api.py	7	1	module	import	tracked	accounts	src/accounts.py	accounts
+src/tests/test_management_accounts_api.py	26	5	fn dsn	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_accounts_api.py	27	5	fn dsn	from	external-or-unresolved	psycopg.conninfo	psycopg.conninfo	from psycopg.conninfo import make_conninfo
+src/tests/test_management_accounts_api.py	28	5	fn dsn	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_management_accounts_api.py	43	5	fn client	from	external-or-unresolved	starlette.testclient	starlette.testclient	from starlette.testclient import TestClient
+src/tests/test_management_accounts_api.py	44	5	fn client	from	tracked	management	src/management.py	from management import build_management
+src/tests/test_management_accounts_api.py	157	5	fn test_existing_actions_are_attributed_to_the_signed_in_account	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_api.py	5	1	module	import	stdlib	os	os	os
+src/tests/test_management_api.py	6	1	module	from	stdlib	uuid	uuid	from uuid import UUID, uuid4
+src/tests/test_management_api.py	8	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_management_api.py	26	5	fn schema_dsn	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_api.py	27	5	fn schema_dsn	from	external-or-unresolved	psycopg.conninfo	psycopg.conninfo	from psycopg.conninfo import make_conninfo
+src/tests/test_management_api.py	42	5	fn _client	from	external-or-unresolved	starlette.testclient	starlette.testclient	from starlette.testclient import TestClient
+src/tests/test_management_api.py	44	5	fn _client	from	tracked	management	src/management.py	from management import build_management
+src/tests/test_management_api.py	63	5	fn test_migration_010_invalidates_old_sessions_and_adds_columns	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_api.py	64	5	fn test_migration_010_invalidates_old_sessions_and_adds_columns	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_management_api.py	66	5	fn test_migration_010_invalidates_old_sessions_and_adds_columns	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_management_api.py	91	5	fn test_viewer_is_read_only_and_cannot_reach_credentials	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_management_api.py	116	5	fn test_registration_rejects_invalid_git_settings_before_writing	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_api.py	118	5	fn test_registration_rejects_invalid_git_settings_before_writing	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_management_api.py	143	5	fn test_registration_and_release_branch_length_limits	from	tracked	git_branch	src/git_branch.py	from git_branch import valid_branch
+src/tests/test_management_api.py	144	5	fn test_registration_and_release_branch_length_limits	from	tracked	management	src/management.py	from management import validate_project, validate_release_branches
+src/tests/test_management_api.py	158	5	fn test_unauthenticated_and_cross_origin_requests_are_rejected	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_management_api.py	174	5	fn test_expired_session_is_rejected	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_api.py	176	5	fn test_expired_session_is_rejected	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_management_api.py	187	5	fn test_credentials_issue_list_revoke_and_project_isolation	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_api.py	189	5	fn test_credentials_issue_list_revoke_and_project_isolation	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_management_api.py	236	5	fn test_release_branches_are_project_scoped_and_audited	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry, ReviewBranch
+src/tests/test_management_api.py	279	5	fn test_migration_021_preserves_configured_branches	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_api.py	280	5	fn test_migration_021_preserves_configured_branches	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_management_api.py	282	5	fn test_migration_021_preserves_configured_branches	import	tracked	project_registry	src/project_registry.py	project_registry
+src/tests/test_management_api.py	316	5	fn test_review_lookup_rejects_portal_branch_aba	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_management_api.py	317	5	fn test_review_lookup_rejects_portal_branch_aba	from	stdlib	types	types	from types import SimpleNamespace
+src/tests/test_management_api.py	319	5	fn test_review_lookup_rejects_portal_branch_aba	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistration, ProjectRegistry, ReviewBranch
+src/tests/test_management_api.py	320	5	fn test_review_lookup_rejects_portal_branch_aba	from	tracked	project_routing	src/project_routing.py	from project_routing import ProjectRouter
+src/tests/test_management_git_credentials_api.py	2	1	module	import	stdlib	os	os	os
+src/tests/test_management_git_credentials_api.py	3	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_management_git_credentials_api.py	5	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_management_git_credentials_api.py	7	1	module	import	tracked	accounts	src/accounts.py	accounts
+src/tests/test_management_git_credentials_api.py	27	5	fn dsn	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_git_credentials_api.py	28	5	fn dsn	from	external-or-unresolved	psycopg.conninfo	psycopg.conninfo	from psycopg.conninfo import make_conninfo
+src/tests/test_management_git_credentials_api.py	29	5	fn dsn	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_management_git_credentials_api.py	45	5	fn keys	import	tracked	credential_vault	src/credential_vault.py	credential_vault as vault
+src/tests/test_management_git_credentials_api.py	51	5	fn client	from	external-or-unresolved	starlette.testclient	starlette.testclient	from starlette.testclient import TestClient
+src/tests/test_management_git_credentials_api.py	52	5	fn client	from	tracked	management	src/management.py	from management import build_management
+src/tests/test_management_git_credentials_api.py	78	5	fn test_store_list_rotate_revoke_never_return_or_log_the_token	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_git_credentials_api.py	114	5	fn test_viewers_and_anonymous_are_denied	from	external-or-unresolved	starlette.testclient	starlette.testclient	from starlette.testclient import TestClient
+src/tests/test_management_git_credentials_api.py	115	5	fn test_viewers_and_anonymous_are_denied	from	tracked	management	src/management.py	from management import build_management
+src/tests/test_management_git_credentials_api.py	161	5	fn test_account_actor_is_recorded_in_the_audit	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_git_credentials_api.py	164	5	fn test_account_actor_is_recorded_in_the_audit	from	external-or-unresolved	starlette.testclient	starlette.testclient	from starlette.testclient import TestClient
+src/tests/test_management_git_credentials_api.py	165	5	fn test_account_actor_is_recorded_in_the_audit	from	tracked	management	src/management.py	from management import build_management
+src/tests/test_management_headers.py	2	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_management_headers.py	3	1	module	from	external-or-unresolved	starlette.testclient	starlette.testclient	from starlette.testclient import TestClient
+src/tests/test_management_headers.py	5	1	module	from	tracked	management	src/management.py	from management import build_management
+src/tests/test_management_login_throttle.py	2	1	module	import	stdlib	os	os	os
+src/tests/test_management_login_throttle.py	4	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_management_login_throttle.py	12	5	fn _client	from	external-or-unresolved	starlette.testclient	starlette.testclient	from starlette.testclient import TestClient
+src/tests/test_management_login_throttle.py	14	5	fn _client	from	tracked	management	src/management.py	from management import build_management
+src/tests/test_management_login_throttle.py	25	5	fn test_repeated_failures_lock_a_source_then_expire	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_login_throttle.py	27	5	fn test_repeated_failures_lock_a_source_then_expire	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_management_login_throttle.py	63	5	fn test_success_resets_counter_below_limit	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_management_login_throttle.py	79	5	fn test_concurrent_guesses_cannot_exceed_the_limit	import	stdlib	threading	threading	threading
+src/tests/test_management_login_throttle.py	80	5	fn test_concurrent_guesses_cannot_exceed_the_limit	from	stdlib	collections	collections	from collections import Counter
+src/tests/test_management_login_throttle.py	82	5	fn test_concurrent_guesses_cannot_exceed_the_limit	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_management_login_throttle.py	84	5	fn test_concurrent_guesses_cannot_exceed_the_limit	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_mcp_pytest_diagnostics.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_mcp_pytest_diagnostics.py	2	1	module	import	stdlib	os	os	os
+src/tests/test_mcp_pytest_diagnostics.py	3	1	module	import	stdlib	shlex	shlex	shlex
+src/tests/test_mcp_pytest_diagnostics.py	4	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_mcp_pytest_diagnostics.py	5	1	module	import	stdlib	sys	sys	sys
+src/tests/test_mcp_pytest_diagnostics.py	6	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_mcp_pytest_diagnostics.py	8	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_mcp_pytest_diagnostics.py	10	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import start_server
+src/tests/test_mcp_pytest_diagnostics.py	11	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox, command
+src/tests/test_mcp_pytest_diagnostics.py	12	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_mcp_pytest_diagnostics.py	91	5	fn test_managed_pytest_diagnostics_are_persisted	from	tracked	managed_runtime	src/managed_runtime.py	from managed_runtime import build_managed_router
+src/tests/test_mcp_pytest_diagnostics.py	92	5	fn test_managed_pytest_diagnostics_are_persisted	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistration, ProjectRegistry
+src/tests/test_mcp_v2.py	1	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_mcp_v2.py	2	1	module	import	stdlib	json	json	json
+src/tests/test_mcp_v2.py	4	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_mcp_v2.py	5	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_mcp_v2.py	6	1	module	from	external-or-unresolved	starlette.testclient	starlette.testclient	from starlette.testclient import TestClient
+src/tests/test_mcp_v2.py	8	1	module	import	tracked	storage	src/storage.py	storage
+src/tests/test_mcp_v2.py	9	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_mcp_v2.py	10	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_mcp_v2.py	11	1	module	from	tracked	server	src/server.py	from server import build_app
+src/tests/test_mcp_v2.py	12	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_mp12_acceptance.py	6	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_mp12_acceptance.py	7	1	module	import	stdlib	json	json	json
+src/tests/test_mp12_acceptance.py	8	1	module	import	stdlib	os	os	os
+src/tests/test_mp12_acceptance.py	9	1	module	import	stdlib	sys	sys	sys
+src/tests/test_mp12_acceptance.py	10	1	module	import	stdlib	threading	threading	threading
+src/tests/test_mp12_acceptance.py	11	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import dataclass, replace
+src/tests/test_mp12_acceptance.py	12	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_mp12_acceptance.py	13	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_mp12_acceptance.py	15	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_mp12_acceptance.py	17	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_mp12_acceptance.py	18	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_mp12_acceptance.py	19	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import start_server
+src/tests/test_mp12_acceptance.py	20	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox, command
+src/tests/test_mp12_acceptance.py	21	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_mp12_acceptance.py	49	5	fn make_flow	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistration
+src/tests/test_mp12_acceptance.py	78	5	fn head	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import git
+src/tests/test_mp12_acceptance.py	84	5	fn build_operations	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_mp12_acceptance.py	85	5	fn build_operations	from	tracked	managed_runtime	src/managed_runtime.py	from managed_runtime import build_managed_router
+src/tests/test_mp12_acceptance.py	86	5	fn build_operations	import	stdlib	json	json	json as _json
+src/tests/test_mp12_acceptance.py	87	5	fn build_operations	import	stdlib	tempfile	tempfile	tempfile
+src/tests/test_mp12_acceptance.py	97	5	fn agent_call	from	tracked	auth	src/auth.py	from auth import ManagedPrincipal
+src/tests/test_mp12_acceptance.py	107	5	fn used	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	115	5	fn registry	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_mp12_acceptance.py	125	5	fn test_stop_before_report_gives_the_agent_a_blocked_verdict	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_mp12_acceptance.py	140	5	fn test_stop_during_verification_discards_result_budget_and_evidence	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_mp12_acceptance.py	141	5	fn test_stop_during_verification_discards_result_budget_and_evidence	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/tests/test_mp12_acceptance.py	160	5	fn test_stop_during_verification_discards_result_budget_and_evidence	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	167	5	fn test_stop_is_scoped_to_one_workflow	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_mp12_acceptance.py	180	5	fn test_replay_conflict_and_restart_never_rerun_verification	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportConflict
+src/tests/test_mp12_acceptance.py	181	5	fn test_replay_conflict_and_restart_never_rerun_verification	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/tests/test_mp12_acceptance.py	213	5	fn test_disconnected_waiter_after_committed_claim	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	275	5	fn test_invalid_request_ids_and_commits_do_not_reserve_state	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	284	5	fn test_second_runtime_is_refused_and_lost_lock_fences_the_stale_runtime	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	285	5	fn test_second_runtime_is_refused_and_lost_lock_fences_the_stale_runtime	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_mp12_acceptance.py	286	5	fn test_second_runtime_is_refused_and_lost_lock_fences_the_stale_runtime	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/tests/test_mp12_acceptance.py	323	5	fn test_second_runtime_is_refused_and_lost_lock_fences_the_stale_runtime	import	external-or-unresolved	psycopg	psycopg	psycopg as pg
+src/tests/test_mp12_acceptance.py	339	5	fn kill_lock_session	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	345	5	fn test_lock_loss_refuses_new_reports_and_stores_nothing	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	371	5	fn test_lock_loss_kills_the_running_verification	import	stdlib	time	time	time
+src/tests/test_mp12_acceptance.py	404	5	fn tempfile_dir	import	stdlib	tempfile	tempfile	tempfile
+src/tests/test_mp12_acceptance.py	423	5	fn test_manifest_scope_coverage_and_lineage	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	451	5	fn test_coverage_requires_current_verifier_profile	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	493	5	fn test_failing_tests_never_produce_evidence_or_done	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	507	5	fn test_budget_is_shared_per_project_and_independent_across_projects	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	508	5	fn test_budget_is_shared_per_project_and_independent_across_projects	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_mp12_acceptance.py	539	5	fn test_budget_reservation_is_atomic_across_workflows_of_one_project	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	540	5	fn test_budget_reservation_is_atomic_across_workflows_of_one_project	from	tracked	project_budget	src/project_budget.py	from project_budget import ProjectBudget
+src/tests/test_mp12_acceptance.py	554	5	fn test_review_is_bound_to_project_workflow_digest_and_advisory_actions	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_mp12_acceptance.py	629	9	fn test_shared_endpoint_rejects_foreign_wrong_role_revoked_and_legacy_credentials / with@610	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_acceptance.py	638	9	fn test_shared_endpoint_rejects_foreign_wrong_role_revoked_and_legacy_credentials / with@610	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_mp12_limits.py	5	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_mp12_limits.py	6	1	module	import	stdlib	json	json	json
+src/tests/test_mp12_limits.py	7	1	module	import	stdlib	threading	threading	threading
+src/tests/test_mp12_limits.py	8	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_mp12_limits.py	10	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_mp12_limits.py	12	1	module	from	tracked	tests.test_mp12_acceptance	src/tests/test_mp12_acceptance.py	from tests.test_mp12_acceptance import DSN, agent_call, build_operations, head, make_flow, used
+src/tests/test_mp12_limits.py	15	5	if DSN@14	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_limits.py	24	5	fn registry	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_mp12_limits.py	32	5	fn store	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_mp12_limits.py	59	5	fn count_verify	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/tests/test_mp12_limits.py	312	5	fn test_stop_during_a_run_closes_the_session_and_discards_the_streak	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/tests/test_mp12_shutdown.py	5	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_mp12_shutdown.py	6	1	module	import	stdlib	json	json	json
+src/tests/test_mp12_shutdown.py	7	1	module	import	stdlib	os	os	os
+src/tests/test_mp12_shutdown.py	8	1	module	import	stdlib	signal	signal	signal
+src/tests/test_mp12_shutdown.py	9	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_mp12_shutdown.py	10	1	module	import	stdlib	sys	sys	sys
+src/tests/test_mp12_shutdown.py	11	1	module	import	stdlib	textwrap	textwrap	textwrap
+src/tests/test_mp12_shutdown.py	12	1	module	import	stdlib	time	time	time
+src/tests/test_mp12_shutdown.py	13	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_mp12_shutdown.py	15	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_mp12_shutdown.py	16	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_mp12_shutdown.py	18	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_mp12_shutdown.py	19	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import _free_port
+src/tests/test_mp12_shutdown.py	20	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import command
+src/tests/test_mp12_shutdown.py	21	1	module	from	tracked	tests.test_mp12_acceptance	src/tests/test_mp12_acceptance.py	from tests.test_mp12_acceptance import DSN, agent_call, build_operations, kill_lock_session, make_flow, tempfile_dir, used, wait_until
+src/tests/test_mp12_shutdown.py	23	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_mp12_shutdown.py	26	5	if DSN@25	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_mp12_shutdown.py	35	5	fn registry	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_mp12_shutdown.py	103	5	fn test_cancelled_drain_keeps_authority_until_committed_claim_settles	import	stdlib	threading	threading	threading
+src/tests/test_mp12_shutdown.py	143	5	fn test_cleanup_is_bounded_when_work_ignores_the_abort	import	stdlib	threading	threading	threading
+src/tests/test_mp12_shutdown.py	144	5	fn test_cleanup_is_bounded_when_work_ignores_the_abort	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/tests/test_mp12_shutdown.py	259	5	fn test_lock_loss_stops_the_shared_process_with_a_nonzero_code_and_a_restart_recovers	from	tracked	server	src/server.py	from server import EXIT_DEADLINE_SEC, EXIT_OWNERSHIP_LOST
+src/tests/test_notification_outbox.py	1	1	module	import	stdlib	sqlite3	sqlite3	sqlite3
+src/tests/test_notification_outbox.py	2	1	module	from	stdlib	concurrent.futures	concurrent.futures	from concurrent.futures import ThreadPoolExecutor
+src/tests/test_notification_outbox.py	3	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_notification_outbox.py	4	1	module	from	stdlib	unittest.mock	unittest.mock	from unittest.mock import patch
+src/tests/test_notification_outbox.py	6	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_notification_outbox.py	8	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_notification_outbox.py	9	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_notification_outbox.py	10	1	module	from	tracked	storage	src/storage.py	from storage import Storage, StorageError, connect
+src/tests/test_notification_outbox.py	11	1	module	from	tracked	tests.test_storage	src/tests/test_storage.py	from tests.test_storage import record
+src/tests/test_ping.py	1	1	module	import	stdlib	time	time	time
+src/tests/test_ping.py	2	1	module	from	stdlib	contextlib	contextlib	from contextlib import asynccontextmanager
+src/tests/test_ping.py	4	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_ping.py	5	1	module	from	external-or-unresolved	mcp	mcp	from mcp import ClientSession
+src/tests/test_ping.py	6	1	module	from	external-or-unresolved	mcp.client.streamable_http	mcp.client.streamable_http	from mcp.client.streamable_http import streamable_http_client
+src/tests/test_ping.py	8	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import TOKEN
+src/tests/test_portal_activation.py	2	1	module	import	stdlib	json	json	json
+src/tests/test_portal_activation.py	3	1	module	from	stdlib	uuid	uuid	from uuid import UUID, uuid4
+src/tests/test_portal_activation.py	5	1	module	from	tracked	tests.test_management_api	src/tests/test_management_api.py	from tests.test_management_api import ADMIN, ORIGIN, _register, schema_dsn
+src/tests/test_portal_activation.py	9	5	fn test_activation_requires_current_project_credentials_and_stop_generation	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_portal_activation.py	10	5	fn test_activation_requires_current_project_credentials_and_stop_generation	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/tests/test_portal_activation.py	11	5	fn test_activation_requires_current_project_credentials_and_stop_generation	from	external-or-unresolved	starlette.testclient	starlette.testclient	from starlette.testclient import TestClient
+src/tests/test_portal_activation.py	13	5	fn test_activation_requires_current_project_credentials_and_stop_generation	from	tracked	management	src/management.py	from management import build_management
+src/tests/test_portal_activation.py	14	5	fn test_activation_requires_current_project_credentials_and_stop_generation	from	tracked	portal_activation	src/portal_activation.py	from portal_activation import PortalActivation, digest
+src/tests/test_portal_activation.py	15	5	fn test_activation_requires_current_project_credentials_and_stop_generation	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_portal_activation.py	16	5	fn test_activation_requires_current_project_credentials_and_stop_generation	from	tracked	project_routing	src/project_routing.py	from project_routing import ProjectWorkflow
+src/tests/test_preflight.py	1	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/tests/test_preflight.py	2	1	module	import	stdlib	json	json	json
+src/tests/test_preflight.py	3	1	module	import	stdlib	os	os	os
+src/tests/test_preflight.py	4	1	module	import	stdlib	sys	sys	sys
+src/tests/test_preflight.py	5	1	module	import	stdlib	time	time	time
+src/tests/test_preflight.py	6	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import asdict
+src/tests/test_preflight.py	7	1	module	from	stdlib	types	types	from types import SimpleNamespace
+src/tests/test_preflight.py	8	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_preflight.py	9	1	module	from	stdlib	concurrent.futures	concurrent.futures	from concurrent.futures import ThreadPoolExecutor
+src/tests/test_preflight.py	10	1	module	from	stdlib	uuid	uuid	from uuid import UUID, uuid4
+src/tests/test_preflight.py	12	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_preflight.py	13	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_preflight.py	15	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_preflight.py	16	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import start_server
+src/tests/test_preflight.py	17	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox, command, git
+src/tests/test_preflight.py	25	5	fn registry	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_preflight.py	33	5	fn register	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistration
+src/tests/test_preflight.py	41	5	fn test_verifier_fingerprint_preserves_persisted_preflight_format	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import ExecutionPolicy
+src/tests/test_preflight.py	42	5	fn test_verifier_fingerprint_preserves_persisted_preflight_format	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/tests/test_preflight.py	62	5	fn test_migration_019_upgrades_existing_registry_and_preserves_reports	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_preflight.py	63	5	fn test_migration_019_upgrades_existing_registry_and_preserves_reports	from	external-or-unresolved	psycopg	psycopg	from psycopg import sql
+src/tests/test_preflight.py	64	5	fn test_migration_019_upgrades_existing_registry_and_preserves_reports	from	external-or-unresolved	psycopg.conninfo	psycopg.conninfo	from psycopg.conninfo import make_conninfo
+src/tests/test_preflight.py	65	5	fn test_migration_019_upgrades_existing_registry_and_preserves_reports	from	external-or-unresolved	psycopg.types.json	psycopg.types.json	from psycopg.types.json import Jsonb
+src/tests/test_preflight.py	67	5	fn test_migration_019_upgrades_existing_registry_and_preserves_reports	import	tracked	project_registry	src/project_registry.py	project_registry
+src/tests/test_preflight.py	114	5	fn test_preflight_postgres_limits_reclaim_and_fencing	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_preflight.py	115	5	fn test_preflight_postgres_limits_reclaim_and_fencing	from	tracked	preflight_queue	src/preflight_queue.py	from preflight_queue import PreflightQueue
+src/tests/test_preflight.py	163	5	fn test_preflight_mcp_concurrent_verifier_and_retry	import	tracked	verifier	src/verifier.py	verifier as verifier_module
+src/tests/test_preflight.py	164	5	fn test_preflight_mcp_concurrent_verifier_and_retry	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import scoping_available
+src/tests/test_preflight.py	165	5	fn test_preflight_mcp_concurrent_verifier_and_retry	from	tracked	managed_runtime	src/managed_runtime.py	from managed_runtime import build_managed_router
+src/tests/test_preflight.py	293	9	fn test_preflight_mcp_concurrent_verifier_and_retry / with@235	from	tracked	managed_report_storage	src/managed_report_storage.py	from managed_report_storage import ManagedReportStorage
+src/tests/test_project_registry.py	2	1	module	import	stdlib	os	os	os
+src/tests/test_project_registry.py	3	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_project_registry.py	5	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_project_registry.py	13	5	fn test_registry_isolates_workflows_and_rolls_back_duplicate_projects	from	external-or-unresolved	psycopg.errors	psycopg.errors	from psycopg.errors import NotNullViolation, UniqueViolation
+src/tests/test_project_registry.py	15	5	fn test_registry_isolates_workflows_and_rolls_back_duplicate_projects	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistration, ProjectRegistry
+src/tests/test_r13.py	1	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/tests/test_r13.py	2	1	module	import	stdlib	json	json	json
+src/tests/test_r13.py	3	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_r13.py	4	1	module	import	stdlib	sys	sys	sys
+src/tests/test_r13.py	5	1	module	import	stdlib	sqlite3	sqlite3	sqlite3
+src/tests/test_r13.py	6	1	module	from	stdlib	concurrent.futures	concurrent.futures	from concurrent.futures import ThreadPoolExecutor
+src/tests/test_r13.py	7	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_r13.py	8	1	module	from	stdlib	datetime	datetime	from datetime import datetime, timedelta, timezone
+src/tests/test_r13.py	9	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_r13.py	11	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_r13.py	12	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_r13.py	14	1	module	import	tracked	llm	src/llm.py	llm
+src/tests/test_r13.py	15	1	module	import	tracked	storage	src/storage.py	storage
+src/tests/test_r13.py	16	1	module	import	tracked	storage_admin	src/storage_admin.py	storage_admin
+src/tests/test_r13.py	17	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_r13.py	18	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_r13.py	19	1	module	from	tracked	legacy_migration	src/legacy_migration.py	from legacy_migration import _validate_decision, import_legacy
+src/tests/test_r13.py	20	1	module	from	tracked	storage	src/storage.py	from storage import DB_NAME, Storage, StorageError, connect
+src/tests/test_r13.py	21	1	module	from	tracked	storage_admin	src/storage_admin.py	from storage_admin import export_history, restore
+src/tests/test_r13.py	22	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import TOKEN, start_server
+src/tests/test_r13.py	23	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_r13.py	24	1	module	from	tracked	verifier	src/verifier.py	from verifier import _Run, Verifier
+src/tests/test_r13.py	205	5	fn test_exhaustive_legacy_base_decision_matrix	from	stdlib	itertools	itertools	from itertools import product
+src/tests/test_r15.py	1	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/tests/test_r15.py	2	1	module	import	stdlib	json	json	json
+src/tests/test_r15.py	3	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_r15.py	4	1	module	import	stdlib	sys	sys	sys
+src/tests/test_r15.py	5	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_r15.py	6	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_r15.py	8	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_r15.py	10	1	module	import	tracked	storage	src/storage.py	storage
+src/tests/test_r15.py	11	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_r15.py	12	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_r15.py	13	1	module	from	tracked	storage	src/storage.py	from storage import DB_NAME, Storage, StorageError, connect
+src/tests/test_r15.py	14	1	module	from	tracked	verifier	src/verifier.py	from verifier import _Run, Verifier
+src/tests/test_r2_integration.py	3	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_r2_integration.py	4	1	module	import	stdlib	json	json	json
+src/tests/test_r2_integration.py	5	1	module	import	stdlib	sqlite3	sqlite3	sqlite3
+src/tests/test_r2_integration.py	6	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_r2_integration.py	7	1	module	from	stdlib	threading	threading	from threading import Event
+src/tests/test_r2_integration.py	8	1	module	from	stdlib	unittest.mock	unittest.mock	from unittest.mock import Mock
+src/tests/test_r2_integration.py	10	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_r2_integration.py	12	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_r2_integration.py	13	1	module	from	tracked	storage	src/storage.py	from storage import Storage, StorageError, connect
+src/tests/test_r2_integration.py	14	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import TOKEN, start_server
+src/tests/test_r2_integration.py	15	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_r2_integration.py	16	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier, VerifyResult
+src/tests/test_r3_integration.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_r3_integration.py	2	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_r3_integration.py	3	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import replace
+src/tests/test_r3_integration.py	5	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_r3_integration.py	6	1	module	from	tracked	storage	src/storage.py	from storage import Storage, connect
+src/tests/test_r3_integration.py	7	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import start_server
+src/tests/test_r3_integration.py	8	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_r3_integration.py	9	1	module	from	tracked	tests.test_task_commit	src/tests/test_task_commit.py	from tests.test_task_commit import MARKERS, SPEC, pilot
+src/tests/test_r3_integration.py	10	1	module	from	tracked	tests.test_task_manifest	src/tests/test_task_manifest.py	from tests.test_task_manifest import REQUIRED, manifest
+src/tests/test_r6_acceptance.py	3	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_r6_acceptance.py	4	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/tests/test_r6_acceptance.py	5	1	module	import	stdlib	importlib.util	importlib.util	importlib.util
+src/tests/test_r6_acceptance.py	6	1	module	import	stdlib	json	json	json
+src/tests/test_r6_acceptance.py	7	1	module	import	stdlib	os	os	os
+src/tests/test_r6_acceptance.py	8	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_r6_acceptance.py	9	1	module	import	stdlib	sys	sys	sys
+src/tests/test_r6_acceptance.py	10	1	module	from	stdlib	contextlib	contextlib	from contextlib import contextmanager
+src/tests/test_r6_acceptance.py	11	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import replace
+src/tests/test_r6_acceptance.py	12	1	module	from	stdlib	http.server	http.server	from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+src/tests/test_r6_acceptance.py	13	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_r6_acceptance.py	14	1	module	from	stdlib	threading	threading	from threading import Thread
+src/tests/test_r6_acceptance.py	16	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_r6_acceptance.py	18	1	module	from	tracked	llm_metrics	src/llm_metrics.py	from llm_metrics import metrics
+src/tests/test_r6_acceptance.py	19	1	module	from	tracked	storage	src/storage.py	from storage import Storage
+src/tests/test_r6_acceptance.py	20	1	module	from	tracked	storage_admin	src/storage_admin.py	from storage_admin import backup, export_history, restore
+src/tests/test_r6_acceptance.py	21	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import start_server
+src/tests/test_r6_acceptance.py	22	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox, command, git
+src/tests/test_r6_acceptance.py	23	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_r6_acceptance.py	24	1	module	from	tracked	tests.test_task_manifest	src/tests/test_task_manifest.py	from tests.test_task_manifest import manifest
+src/tests/test_r7_acceptance.py	3	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_r7_acceptance.py	4	1	module	import	stdlib	json	json	json
+src/tests/test_r7_acceptance.py	5	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import replace
+src/tests/test_r7_acceptance.py	6	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_r7_acceptance.py	8	1	module	from	tracked	storage	src/storage.py	from storage import Storage
+src/tests/test_r7_acceptance.py	9	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import start_server
+src/tests/test_r7_acceptance.py	10	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox
+src/tests/test_r7_acceptance.py	11	1	module	from	tracked	tests.test_external_review	src/tests/test_external_review.py	from tests.test_external_review import REVIEW_TOKEN
+src/tests/test_r7_acceptance.py	12	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_r7_acceptance.py	13	1	module	from	tracked	tests.test_r6_acceptance	src/tests/test_r6_acceptance.py	from tests.test_r6_acceptance import serve_gateway
+src/tests/test_report_status.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_report_status.py	2	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_report_status.py	4	1	module	import	external-or-unresolved	httpx	httpx	httpx
+src/tests/test_report_status.py	6	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_report_status.py	7	1	module	from	tracked	storage	src/storage.py	from storage import Storage, connect
+src/tests/test_report_status.py	8	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import TOKEN, start_server
+src/tests/test_report_status.py	9	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_report_tool.py	2	1	module	import	stdlib	json	json	json
+src/tests/test_report_tool.py	3	1	module	import	stdlib	sqlite3	sqlite3	sqlite3
+src/tests/test_report_tool.py	5	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_report_tool.py	7	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_report_tool.py	8	1	module	from	tracked	storage	src/storage.py	from storage import Storage
+src/tests/test_report_tool.py	9	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import start_server
+src/tests/test_report_tool.py	10	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox
+src/tests/test_report_tool.py	11	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_report_tool.py	67	5	fn test_ping_responds_while_verifying	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_report_tool.py	68	5	fn test_ping_responds_while_verifying	import	stdlib	time	time	time
+src/tests/test_request_registry.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_request_registry.py	2	1	module	import	stdlib	sqlite3	sqlite3	sqlite3
+src/tests/test_request_registry.py	3	1	module	from	stdlib	concurrent.futures	concurrent.futures	from concurrent.futures import ThreadPoolExecutor
+src/tests/test_request_registry.py	4	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_request_registry.py	6	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_request_registry.py	8	1	module	import	tracked	storage	src/storage.py	storage
+src/tests/test_request_registry.py	9	1	module	from	tracked	storage	src/storage.py	from storage import DB_NAME, RequestConflict, Storage, StorageError, connect
+src/tests/test_request_registry.py	10	1	module	from	tracked	tests.test_storage	src/tests/test_storage.py	from tests.test_storage import record
+src/tests/test_reviewer_worker.py	1	1	module	import	stdlib	asyncio	asyncio	asyncio
+src/tests/test_reviewer_worker.py	2	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/tests/test_reviewer_worker.py	3	1	module	import	stdlib	json	json	json
+src/tests/test_reviewer_worker.py	4	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_reviewer_worker.py	5	1	module	from	stdlib	types	types	from types import SimpleNamespace
+src/tests/test_reviewer_worker.py	6	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_reviewer_worker.py	8	1	module	from	tracked-namespace	reviewer	src/reviewer/	from reviewer import reviewer_worker as worker
+src/tests/test_reviewer_worker.py	8	1	module	tracked-submodule	tracked	reviewer.reviewer_worker	src/reviewer/reviewer_worker.py	from reviewer import reviewer_worker as worker
+src/tests/test_reviewer_worker.py	9	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox
+src/tests/test_rules.py	1	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_rules.py	3	1	module	import	tracked	rules	src/rules.py	rules
+src/tests/test_rules.py	4	1	module	from	tracked	verifier	src/verifier.py	from verifier import VerifyResult
+src/tests/test_setup_cancel_invalidate.py	2	1	module	import	stdlib	threading	threading	threading
+src/tests/test_setup_cancel_invalidate.py	3	1	module	import	stdlib	time	time	time
+src/tests/test_setup_cancel_invalidate.py	4	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_setup_cancel_invalidate.py	6	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_setup_cancel_invalidate.py	8	1	module	import	tracked	setup_jobs	src/setup_jobs.py	setup_jobs
+src/tests/test_setup_cancel_invalidate.py	9	1	module	from	tracked	tests.test_management_api	src/tests/test_management_api.py	from tests.test_management_api import ADMIN, VIEWER, _login, _register, schema_dsn
+src/tests/test_setup_cancel_invalidate.py	10	1	module	from	tracked	tests.test_setup_jobs	src/tests/test_setup_jobs.py	from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
+src/tests/test_setup_cancel_invalidate.py	14	5	fn _anonymous	from	tracked	tests.test_management_api	src/tests/test_management_api.py	from tests.test_management_api import _client
+src/tests/test_setup_https_e2e.py	2	1	module	from	stdlib	contextlib	contextlib	from contextlib import contextmanager
+src/tests/test_setup_https_e2e.py	3	1	module	import	stdlib	os	os	os
+src/tests/test_setup_https_e2e.py	4	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_setup_https_e2e.py	5	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_setup_https_e2e.py	6	1	module	import	stdlib	sys	sys	sys
+src/tests/test_setup_https_e2e.py	7	1	module	import	stdlib	time	time	time
+src/tests/test_setup_https_e2e.py	8	1	module	from	stdlib	urllib.parse	urllib.parse	from urllib.parse import urlsplit
+src/tests/test_setup_https_e2e.py	9	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_setup_https_e2e.py	11	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_setup_https_e2e.py	13	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import git
+src/tests/test_setup_https_e2e.py	14	1	module	from	tracked	tests.test_management_api	src/tests/test_management_api.py	from tests.test_management_api import schema_dsn
+src/tests/test_setup_https_e2e.py	15	1	module	from	tracked	tests.test_management_git_credentials_api	src/tests/test_management_git_credentials_api.py	from tests.test_management_git_credentials_api import client as vault_client
+src/tests/test_setup_https_e2e.py	67	5	fn test_https_wizard_persists_retries_refreshes_and_redacts	from	tracked	credential_vault	src/credential_vault.py	from credential_vault import Keyring, new_key_entry
+src/tests/test_setup_https_e2e.py	68	5	fn test_https_wizard_persists_retries_refreshes_and_redacts	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_setup_job_cancel_running.py	6	1	module	import	stdlib	os	os	os
+src/tests/test_setup_job_cancel_running.py	7	1	module	import	stdlib	signal	signal	signal
+src/tests/test_setup_job_cancel_running.py	8	1	module	import	stdlib	stat	stat	stat
+src/tests/test_setup_job_cancel_running.py	9	1	module	import	stdlib	threading	threading	threading
+src/tests/test_setup_job_cancel_running.py	10	1	module	import	stdlib	time	time	time
+src/tests/test_setup_job_cancel_running.py	11	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_setup_job_cancel_running.py	13	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_setup_job_cancel_running.py	16	5	if os.getenv('TEST_PROJECT_REGISTRY_POSTGRES_DSN')@15	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_setup_job_cancel_running.py	18	1	module	import	tracked	setup_jobs	src/setup_jobs.py	setup_jobs
+src/tests/test_setup_job_cancel_running.py	19	1	module	from	tracked	setup_state	src/setup_state.py	from setup_state import invalidate
+src/tests/test_setup_job_cancel_running.py	20	1	module	from	tracked	tests.test_management_api	src/tests/test_management_api.py	from tests.test_management_api import ADMIN, VIEWER, _login, _register, schema_dsn
+src/tests/test_setup_job_cancel_running.py	21	1	module	from	tracked	tests.test_setup_cancel_invalidate	src/tests/test_setup_cancel_invalidate.py	from tests.test_setup_cancel_invalidate import _anonymous, _cancel, _queue, _revisions
+src/tests/test_setup_job_cancel_running.py	22	1	module	from	tracked	tests.test_setup_jobs	src/tests/test_setup_jobs.py	from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
+src/tests/test_setup_job_limits.py	5	1	module	import	stdlib	json	json	json
+src/tests/test_setup_job_limits.py	6	1	module	import	stdlib	logging	logging	logging
+src/tests/test_setup_job_limits.py	7	1	module	import	stdlib	os	os	os
+src/tests/test_setup_job_limits.py	8	1	module	import	stdlib	stat	stat	stat
+src/tests/test_setup_job_limits.py	9	1	module	import	stdlib	sys	sys	sys
+src/tests/test_setup_job_limits.py	10	1	module	import	stdlib	threading	threading	threading
+src/tests/test_setup_job_limits.py	11	1	module	import	stdlib	time	time	time
+src/tests/test_setup_job_limits.py	12	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_setup_job_limits.py	14	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_setup_job_limits.py	17	5	if os.getenv('TEST_PROJECT_REGISTRY_POSTGRES_DSN')@16	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_setup_job_limits.py	19	1	module	import	tracked	setup_jobs	src/setup_jobs.py	setup_jobs
+src/tests/test_setup_job_limits.py	20	1	module	import	tracked	setup_worker	src/setup_worker.py	setup_worker
+src/tests/test_setup_job_limits.py	21	1	module	from	tracked	setup_jobs	src/setup_jobs.py	from setup_jobs import JobLimitExceeded, JobLimits, QueueFull
+src/tests/test_setup_job_limits.py	22	1	module	from	tracked	tests.test_management_api	src/tests/test_management_api.py	from tests.test_management_api import ADMIN, VIEWER, _login, _register, schema_dsn
+src/tests/test_setup_job_limits.py	23	1	module	from	tracked	tests.test_setup_cancel_invalidate	src/tests/test_setup_cancel_invalidate.py	from tests.test_setup_cancel_invalidate import _queue
+src/tests/test_setup_job_limits.py	24	1	module	from	tracked	tests.test_setup_jobs	src/tests/test_setup_jobs.py	from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
+src/tests/test_setup_jobs.py	6	1	module	import	stdlib	threading	threading	threading
+src/tests/test_setup_jobs.py	7	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_setup_jobs.py	9	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_setup_jobs.py	11	1	module	import	tracked	setup_jobs	src/setup_jobs.py	setup_jobs
+src/tests/test_setup_jobs.py	12	1	module	from	tracked	tests.test_management_api	src/tests/test_management_api.py	from tests.test_management_api import ADMIN, REMOTE, VIEWER, _client, _login, _register, schema_dsn
+src/tests/test_setup_jobs.py	18	5	fn _setup	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_setup_jobs.py	20	5	fn _setup	from	tracked	project_registry	src/project_registry.py	from project_registry import ProjectRegistry
+src/tests/test_setup_jobs.py	38	5	fn test_enqueue_gating_and_duplicate_prevention	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_setup_jobs.py	185	5	fn test_invalidation_during_execution_fences_the_result	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_setup_jobs.py	187	5	fn test_invalidation_during_execution_fences_the_result	from	tracked	setup_state	src/setup_state.py	from setup_state import invalidate
+src/tests/test_setup_jobs.py	207	5	fn test_invalidating_a_running_step_does_not_allow_a_second_active_job	from	tracked	setup_state	src/setup_state.py	from setup_state import invalidate
+src/tests/test_setup_jobs.py	212	5	fn test_invalidating_a_running_step_does_not_allow_a_second_active_job	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_setup_worker.py	2	1	module	import	stdlib	signal	signal	signal
+src/tests/test_setup_worker.py	3	1	module	import	stdlib	threading	threading	threading
+src/tests/test_setup_worker.py	4	1	module	import	stdlib	time	time	time
+src/tests/test_setup_worker.py	6	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_setup_worker.py	8	1	module	import	tracked	setup_jobs	src/setup_jobs.py	setup_jobs
+src/tests/test_setup_worker.py	9	1	module	import	tracked	setup_worker	src/setup_worker.py	setup_worker
+src/tests/test_setup_worker.py	10	1	module	from	tracked	setup_worker	src/setup_worker.py	from setup_worker import SetupWorker, WorkerAlreadyRunning, WorkerLost
+src/tests/test_setup_worker.py	11	1	module	from	tracked	tests.test_management_api	src/tests/test_management_api.py	from tests.test_management_api import ADMIN, schema_dsn
+src/tests/test_setup_worker.py	12	1	module	from	tracked	tests.test_setup_jobs	src/tests/test_setup_jobs.py	from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
+src/tests/test_setup_worker.py	163	5	fn test_lost_database_connection_is_fatal_and_releases_ownership	import	external-or-unresolved	psycopg	psycopg	psycopg
+src/tests/test_show_history.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_show_history.py	2	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_show_history.py	3	1	module	import	stdlib	sys	sys	sys
+src/tests/test_show_history.py	4	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_show_history.py	6	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_signature.py	1	1	module	from	tracked	verifier	src/verifier.py	from verifier import error_signature, normalize_line
+src/tests/test_sqlite_pg_rehearsal.py	3	1	module	from	stdlib	concurrent.futures	concurrent.futures	from concurrent.futures import ThreadPoolExecutor
+src/tests/test_sqlite_pg_rehearsal.py	4	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_sqlite_pg_rehearsal.py	5	1	module	from	stdlib	hashlib	hashlib	from hashlib import sha256
+src/tests/test_sqlite_pg_rehearsal.py	6	1	module	import	stdlib	os	os	os
+src/tests/test_sqlite_pg_rehearsal.py	7	1	module	from	stdlib	threading	threading	from threading import Barrier
+src/tests/test_sqlite_pg_rehearsal.py	8	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/tests/test_sqlite_pg_rehearsal.py	10	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_sqlite_pg_rehearsal.py	12	1	module	import	tracked	sqlite_pg_rehearsal	src/sqlite_pg_rehearsal.py	sqlite_pg_rehearsal as rehearsal
+src/tests/test_sqlite_pg_rehearsal.py	13	1	module	from	tracked	storage	src/storage.py	from storage import StorageError, connect, initialize, validate_contents
+src/tests/test_sqlite_pg_rehearsal.py	20	5	fn test_sqlite_postgres_rehearsal	from	external-or-unresolved	psycopg	psycopg	from psycopg import connect as pg_connect, sql
+src/tests/test_storage.py	1	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/tests/test_storage.py	2	1	module	import	stdlib	json	json	json
+src/tests/test_storage.py	3	1	module	import	stdlib	shlex	shlex	shlex
+src/tests/test_storage.py	4	1	module	import	stdlib	sqlite3	sqlite3	sqlite3
+src/tests/test_storage.py	5	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_storage.py	6	1	module	import	stdlib	sys	sys	sys
+src/tests/test_storage.py	7	1	module	import	stdlib	time	time	time
+src/tests/test_storage.py	8	1	module	from	stdlib	concurrent.futures	concurrent.futures	from concurrent.futures import ThreadPoolExecutor
+src/tests/test_storage.py	9	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_storage.py	10	1	module	from	stdlib	datetime	datetime	from datetime import datetime, timedelta, timezone
+src/tests/test_storage.py	11	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+src/tests/test_storage.py	12	1	module	from	stdlib	threading	threading	from threading import Barrier
+src/tests/test_storage.py	13	1	module	from	stdlib	unittest.mock	unittest.mock	from unittest.mock import Mock
+src/tests/test_storage.py	15	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_storage.py	17	1	module	import	tracked	llm	src/llm.py	llm
+src/tests/test_storage.py	18	1	module	import	tracked	legacy_migration	src/legacy_migration.py	legacy_migration
+src/tests/test_storage.py	19	1	module	import	tracked	storage	src/storage.py	storage
+src/tests/test_storage.py	20	1	module	import	tracked	storage_admin	src/storage_admin.py	storage_admin
+src/tests/test_storage.py	21	1	module	from	tracked	config	src/config.py	from config import Config
+src/tests/test_storage.py	22	1	module	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_storage.py	23	1	module	from	tracked	legacy_migration	src/legacy_migration.py	from legacy_migration import import_legacy
+src/tests/test_storage.py	24	1	module	from	tracked	storage	src/storage.py	from storage import DB_NAME, Storage, StorageError, connect
+src/tests/test_storage.py	25	1	module	from	tracked	storage_admin	src/storage_admin.py	from storage_admin import backup, export_history, prune, restore, validate_database
+src/tests/test_storage.py	26	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier, VerifyResult, _Run
+src/tests/test_task_commit.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_task_commit.py	2	1	module	import	stdlib	sqlite3	sqlite3	sqlite3
+src/tests/test_task_commit.py	3	1	module	from	stdlib	contextlib	contextlib	from contextlib import closing
+src/tests/test_task_commit.py	5	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_task_commit.py	7	1	module	from	tracked	storage	src/storage.py	from storage import Storage, StorageError, connect
+src/tests/test_task_commit.py	8	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import ManifestError, TaskSelection, parse_manifest
+src/tests/test_task_commit.py	9	1	module	from	tracked	tests.conftest	src/tests/conftest.py	from tests.conftest import start_server
+src/tests/test_task_commit.py	10	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox, git
+src/tests/test_task_commit.py	11	1	module	from	tracked	tests.test_ping	src/tests/test_ping.py	from tests.test_ping import mcp_session
+src/tests/test_task_commit.py	12	1	module	from	tracked	tests.test_task_manifest	src/tests/test_task_manifest.py	from tests.test_task_manifest import OPTIONAL, REQUIRED, manifest
+src/tests/test_task_commit.py	13	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/tests/test_task_commit.py	59	5	fn test_failed_verification_or_transaction_never_creates_evidence	from	tracked	engine	src/engine.py	from engine import Engine
+src/tests/test_task_manifest.py	1	1	module	import	stdlib	json	json	json
+src/tests/test_task_manifest.py	2	1	module	import	stdlib	sys	sys	sys
+src/tests/test_task_manifest.py	4	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_task_manifest.py	6	1	module	from	tracked	storage	src/storage.py	from storage import Storage
+src/tests/test_task_manifest.py	7	1	module	from	tracked	storage_admin	src/storage_admin.py	from storage_admin import main
+src/tests/test_task_manifest.py	8	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import ManifestError, parse_manifest
+src/tests/test_verifier.py	1	1	module	import	stdlib	os	os	os
+src/tests/test_verifier.py	2	1	module	import	stdlib	sys	sys	sys
+src/tests/test_verifier.py	3	1	module	import	stdlib	threading	threading	threading
+src/tests/test_verifier.py	4	1	module	import	stdlib	time	time	time
+src/tests/test_verifier.py	6	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_verifier.py	8	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox, command, git
+src/tests/test_verifier.py	9	1	module	from	tracked	verifier	src/verifier.py	from verifier import VerifyResult, Verifier, error_signature
+src/tests/test_verifier.py	162	5	fn test_unpushed_commit_not_found	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_verifier_abort.py	8	1	module	import	stdlib	contextlib	contextlib	contextlib
+src/tests/test_verifier_abort.py	9	1	module	import	stdlib	os	os	os
+src/tests/test_verifier_abort.py	10	1	module	import	stdlib	signal	signal	signal
+src/tests/test_verifier_abort.py	11	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/tests/test_verifier_abort.py	12	1	module	import	stdlib	sys	sys	sys
+src/tests/test_verifier_abort.py	13	1	module	import	stdlib	threading	threading	threading
+src/tests/test_verifier_abort.py	14	1	module	import	stdlib	time	time	time
+src/tests/test_verifier_abort.py	16	1	module	import	external-or-unresolved	pytest	pytest	pytest
+src/tests/test_verifier_abort.py	18	1	module	import	tracked	verifier	src/verifier.py	verifier as verifier_module
+src/tests/test_verifier_abort.py	19	1	module	import	tracked	windows_job	src/windows_job.py	windows_job
+src/tests/test_verifier_abort.py	20	1	module	from	tracked	tests.gitrepo	src/tests/gitrepo.py	from tests.gitrepo import Sandbox, command
+src/tests/test_verifier_abort.py	21	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+src/tests/test_verifier_abort.py	265	12	fn test_job_accounting_structure_matches_the_windows_layout	dynamic-literal	stdlib	ctypes	ctypes	__import__('ctypes')
+src/verifier.py	6	1	module	from	stdlib	__future__	__future__	from __future__ import annotations
+src/verifier.py	8	1	module	import	stdlib	hashlib	hashlib	hashlib
+src/verifier.py	9	1	module	import	stdlib	json	json	json
+src/verifier.py	10	1	module	import	stdlib	logging	logging	logging
+src/verifier.py	11	1	module	import	stdlib	os	os	os
+src/verifier.py	12	1	module	import	stdlib	re	re	re
+src/verifier.py	13	1	module	import	stdlib	shutil	shutil	shutil
+src/verifier.py	14	1	module	import	stdlib	signal	signal	signal
+src/verifier.py	15	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/verifier.py	16	1	module	import	stdlib	tempfile	tempfile	tempfile
+src/verifier.py	17	1	module	import	stdlib	threading	threading	threading
+src/verifier.py	18	1	module	import	stdlib	time	time	time
+src/verifier.py	19	1	module	from	stdlib	dataclasses	dataclasses	from dataclasses import asdict, dataclass
+src/verifier.py	20	1	module	from	stdlib	typing	typing	from typing import Optional
+src/verifier.py	21	1	module	from	stdlib	uuid	uuid	from uuid import uuid4
+src/verifier.py	23	1	module	from	tracked	command_args	src/command_args.py	from command_args import split_command
+src/verifier.py	24	1	module	from	tracked	isolated_executor	src/isolated_executor.py	from isolated_executor import CgroupRun, ExecutionPolicy, FetchIdentity, Scope, explicit_environment, fetch_environment, posix_limits, wrap_command
+src/verifier.py	26	1	module	from	tracked	pytest_diagnostics	src/pytest_diagnostics.py	from pytest_diagnostics import failure_details, prepare as prepare_pytest_report
+src/verifier.py	27	1	module	from	tracked	task_manifest	src/task_manifest.py	from task_manifest import FULL_OID, ManifestError, TaskManifest, TaskSelection, WorkflowTask, parse_manifest, parse_markers
+src/verifier.py	30	5	if os.name == 'nt'@29	from	tracked	windows_job	src/windows_job.py	from windows_job import launch as launch_windows
+src/windows_job.py	3	1	module	import	stdlib	ctypes	ctypes	ctypes
+src/windows_job.py	4	1	module	import	stdlib	subprocess	subprocess	subprocess
+src/windows_job.py	5	1	module	import	stdlib	sys	sys	sys
+src/windows_job.py	6	1	module	import	stdlib	time	time	time
+src/windows_job.py	7	1	module	from	stdlib	contextlib	contextlib	from contextlib import contextmanager
+src/windows_job.py	8	1	module	from	stdlib	ctypes	ctypes	from ctypes import wintypes
+src/windows_job.py	9	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+tools/clean_python.py	2	1	module	import	stdlib	argparse	argparse	argparse
+tools/clean_python.py	3	1	module	import	stdlib	os	os	os
+tools/clean_python.py	4	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+tools/clean_python.py	5	1	module	import	stdlib	shutil	shutil	shutil
+tools/clean_python.py	6	1	module	import	stdlib	subprocess	subprocess	subprocess
+tools/create_first_admin.py	10	1	module	import	stdlib	argparse	argparse	argparse
+tools/create_first_admin.py	11	1	module	import	stdlib	getpass	getpass	getpass
+tools/create_first_admin.py	12	1	module	import	stdlib	os	os	os
+tools/create_first_admin.py	13	1	module	import	stdlib	sys	sys	sys
+tools/create_first_admin.py	14	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+tools/create_first_admin.py	37	5	fn main	import	external-or-unresolved	psycopg	psycopg	psycopg
+tools/create_first_admin.py	38	5	fn main	import	tracked	accounts	src/accounts.py	accounts
+tools/show_history.py	2	1	module	import	stdlib	argparse	argparse	argparse
+tools/show_history.py	3	1	module	import	stdlib	json	json	json
+tools/show_history.py	4	1	module	from	stdlib	collections	collections	from collections import deque
+tools/show_history.py	5	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+tools/staging_review_pilot_smoke.py	1	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+tools/test_managed_verifier.py	2	1	module	import	stdlib	os	os	os
+tools/test_managed_verifier.py	3	1	module	from	stdlib	pathlib	pathlib	from pathlib import Path
+tools/test_managed_verifier.py	4	1	module	import	stdlib	subprocess	subprocess	subprocess
+tools/test_managed_verifier.py	5	1	module	import	stdlib	sys	sys	sys
+tools/test_managed_verifier.py	6	1	module	import	stdlib	tempfile	tempfile	tempfile
+tools/test_managed_verifier.py	7	1	module	import	stdlib	unittest	unittest	unittest
+tools/test_managed_verifier.py	8	1	module	from	stdlib	unittest.mock	unittest.mock	from unittest.mock import patch
+tools/test_managed_verifier.py	11	1	module	from	tracked	verifier	src/verifier.py	from verifier import Verifier
+
+[WEB]
+source	line	column	scope	edge	kind	import_target	resolved_target	statement
+web-admin/app/(admin)/accounts/page.jsx	3	30	module	esm	tracked	../../accounts	web-admin/app/accounts.jsx	import {AccountsPanel} from '../../accounts'
+web-admin/app/(admin)/accounts/page.jsx	4	25	module	esm	tracked	../admin-shell	web-admin/app/(admin)/admin-shell.jsx	import {useAdmin} from '../admin-shell'
+web-admin/app/(admin)/admin-shell.jsx	3	19	module	esm	package	next/link	next/link	import Link from 'next/link'
+web-admin/app/(admin)/admin-shell.jsx	4	52	module	esm	package	next/navigation	next/navigation	import {useRouter, useSelectedLayoutSegment} from 'next/navigation'
+web-admin/app/(admin)/admin-shell.jsx	5	84	module	esm	package	react	react	import {createContext, useCallback, useContext, useEffect, useRef, useState} from 'react'
+web-admin/app/(admin)/admin-shell.jsx	6	27	module	esm	tracked	../accounts	web-admin/app/accounts.jsx	import {SignInForm} from '../accounts'
+web-admin/app/(admin)/admin-shell.jsx	7	39	module	esm	tracked	../admin-ui	web-admin/app/admin-ui.jsx	import {Badge, Brand, Feedback} from '../admin-ui'
+web-admin/app/(admin)/audit/page.jsx	3	36	module	esm	package	react	react	import {useEffect, useState} from 'react'
+web-admin/app/(admin)/audit/page.jsx	4	23	module	esm	tracked	../../audit-log	web-admin/app/audit-log.jsx	import AuditLog from '../../audit-log'
+web-admin/app/(admin)/audit/page.jsx	5	25	module	esm	tracked	../admin-shell	web-admin/app/(admin)/admin-shell.jsx	import {useAdmin} from '../admin-shell'
+web-admin/app/(admin)/layout.jsx	1	25	module	esm	tracked	./admin-shell	web-admin/app/(admin)/admin-shell.jsx	import AdminShell from './admin-shell'
+web-admin/app/(admin)/projects/page.jsx	1	23	module	esm	tracked	../../projects	web-admin/app/projects.jsx	import Projects from '../../projects'
+web-admin/app/(admin)/security/page.jsx	3	29	module	esm	tracked	../../accounts	web-admin/app/accounts.jsx	import {PasswordForm} from '../../accounts'
+web-admin/app/(admin)/security/page.jsx	4	25	module	esm	tracked	../admin-shell	web-admin/app/(admin)/admin-shell.jsx	import {useAdmin} from '../admin-shell'
+web-admin/app/accounts.jsx	3	43	module	esm	package	react	react	import {useEffect, useId, useState} from 'react'
+web-admin/app/accounts.jsx	4	47	module	esm	tracked	./admin-ui	web-admin/app/admin-ui.jsx	import {AdminDialog, Badge, PageHeader} from './admin-ui'
+web-admin/app/admin-ui.jsx	3	41	module	esm	package	react	react	import {useEffect, useId, useRef} from 'react'
+web-admin/app/audit-log.jsx	3	25	module	esm	package	react	react	import {useState} from 'react'
+web-admin/app/audit-log.jsx	4	34	module	esm	tracked	./admin-ui	web-admin/app/admin-ui.jsx	import {Badge, PageHeader} from './admin-ui'
+web-admin/app/environment-profile.jsx	3	36	module	esm	package	react	react	import {useEffect, useState} from 'react'
+web-admin/app/git-credentials.jsx	2	36	module	esm	package	react	react	import {useEffect, useState} from 'react'
+web-admin/app/globals.css	1	10	module	css-import	package	tailwindcss	tailwindcss	@import "tailwindcss"
+web-admin/app/layout.jsx	1	24	module	esm	package	next/font/local	next/font/local	import localFont from 'next/font/local'
+web-admin/app/layout.jsx	2	9	module	esm	tracked	./globals.css	web-admin/app/globals.css	import './globals.css'
+web-admin/app/project-activation.jsx	3	49	module	esm	package	react	react	import {useCallback, useEffect, useState} from 'react'
+web-admin/app/projects.jsx	3	44	module	esm	package	react	react	import {useEffect, useRef, useState} from 'react'
+web-admin/app/projects.jsx	4	25	module	esm	tracked	./(admin)/admin-shell	web-admin/app/(admin)/admin-shell.jsx	import {useAdmin} from './(admin)/admin-shell'
+web-admin/app/projects.jsx	5	47	module	esm	tracked	./admin-ui	web-admin/app/admin-ui.jsx	import {AdminDialog, Badge, PageHeader} from './admin-ui'
+web-admin/app/projects.jsx	6	29	module	esm	tracked	./git-credentials	web-admin/app/git-credentials.jsx	import GitCredentials from './git-credentials'
+web-admin/app/projects.jsx	7	26	module	esm	tracked	./setup-wizard	web-admin/app/setup-wizard.jsx	import SetupWizard from './setup-wizard'
+web-admin/app/projects.jsx	8	30	module	esm	tracked	./release-branches	web-admin/app/release-branches.jsx	import ReleaseBranches from './release-branches'
+web-admin/app/release-branches.jsx	3	36	module	esm	package	react	react	import {useEffect, useState} from 'react'
+web-admin/app/release-branches.jsx	4	25	module	esm	tracked	./admin-ui	web-admin/app/admin-ui.jsx	import {Feedback} from './admin-ui'
+web-admin/app/setup-wizard.jsx	3	49	module	esm	package	react	react	import {useCallback, useEffect, useState} from 'react'
+web-admin/app/setup-wizard.jsx	4	33	module	esm	tracked	./environment-profile	web-admin/app/environment-profile.jsx	import EnvironmentProfile from './environment-profile'
+web-admin/app/setup-wizard.jsx	5	32	module	esm	tracked	./project-activation	web-admin/app/project-activation.jsx	import ProjectActivation from './project-activation'
+
+[RUNTIME LOADS OBSERVED OUTSIDE STATIC IMPORT EDGES]
+src/pytest_diagnostics.py:52-57 -> src/pytest_report_plugin.py (copied to a generated module name and loaded through pytest options)
+src/tests/test_r6_acceptance.py:97-100 -> external sample-pilot file path (importlib loader; resolved only with its runtime fixture)
