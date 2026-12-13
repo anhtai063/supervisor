@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest>=8
+pytest-asyncio>=0.24
+tomlkit>=0.13,<1
+pywin32>=306; sys_platform == "win32"

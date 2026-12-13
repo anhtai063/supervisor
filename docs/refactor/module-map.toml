@@ -1,0 +1,120 @@
+order = ["platform", "policy", "access", "project", "verification", "workflow", "onboarding", "bootstrap"]
+ops_may_import = ["platform", "policy"]
+
+[modules]
+platform = [
+    "backend/modules/platform/command_args", "backend/modules/platform/git_branch",
+    "backend/modules/platform/git_remote",
+]
+policy = [
+    "backend/modules/policy/domain/rules",
+    "backend/modules/policy/domain/task_manifest",
+    "backend/modules/policy/domain/decision_context",
+    "backend/modules/policy/domain/verify_result",
+]
+access = [
+    "backend/modules/access/infrastructure/reviewer_provider",
+    "backend/modules/access/interface/management",
+    "backend/modules/access/domain/management",
+    "backend/modules/access/application/management",
+    "backend/modules/access/domain/account_rules",
+    "backend/modules/access/application/account_management",
+    "backend/modules/access/infrastructure/account_queries",
+    "backend/modules/access/interface/account_management",
+    "backend/modules/access/domain/identity",
+    "backend/modules/access/infrastructure/management_queries",
+    "backend/modules/access/infrastructure/accounts",
+    "backend/modules/access/infrastructure/credential_vault",
+    "backend/modules/access/interface/auth",
+]
+project = [
+    "backend/modules/project/application/connectors",
+    "backend/modules/project/interface/connectors",
+    "backend/modules/project/infrastructure/connectors",
+    "backend/modules/project/infrastructure/sql_fragments",
+    "backend/modules/project/interface/management",
+    "backend/modules/project/domain/management",
+    "backend/modules/project/application/management",
+    "backend/modules/project/infrastructure/workflow_queries",
+    "backend/modules/project/domain/registration",
+    "backend/modules/project/infrastructure/onboarding_queries",
+    "backend/modules/project/infrastructure/cutover",
+    "backend/modules/project/infrastructure/management_queries",
+    "backend/modules/project/infrastructure/project_registry",
+    "backend/modules/project/infrastructure/project_budget",
+    "backend/modules/project/application/project_routing",
+]
+verification = [
+    "backend/modules/verification/application/review_submission",
+    "backend/modules/verification/domain/preflight",
+    "backend/modules/verification/infrastructure/verifier_execution",
+    "backend/modules/verification/application/verifier",
+    "backend/modules/verification/application/execution",
+    "backend/modules/verification/application/preflight",
+    "backend/modules/verification/infrastructure/isolated_executor",
+    "backend/modules/verification/infrastructure/pytest_diagnostics",
+    "backend/modules/verification/infrastructure/pytest_report_plugin",
+    "backend/modules/verification/infrastructure/windows_job",
+    "backend/modules/verification/infrastructure/preflight_queue",
+    "backend/modules/verification/infrastructure/github_review",
+]
+workflow = [
+    "backend/modules/workflow/domain/report",
+    "backend/modules/workflow/application/report_store",
+    "backend/modules/workflow/infrastructure/cutover",
+    "backend/modules/workflow/application/managed_workflow",
+    "backend/modules/workflow/infrastructure/managed_report_storage",
+]
+onboarding = [
+    "backend/modules/onboarding/application/automatic_activation",
+    "backend/modules/onboarding/infrastructure/automatic_activation",
+    "backend/modules/onboarding/interface/management",
+    "backend/modules/onboarding/interface/portal_status",
+    "backend/modules/onboarding/application/management",
+    "backend/modules/onboarding/domain/activation",
+    "backend/modules/onboarding/domain/tool_versions",
+    "backend/modules/onboarding/application/portal_activation",
+    "backend/modules/onboarding/application/setup_jobs",
+    "backend/modules/onboarding/application/setup_worker",
+    "backend/modules/onboarding/infrastructure/management_queries",
+    "backend/modules/onboarding/infrastructure/setup_jobs",
+    "backend/modules/onboarding/infrastructure/setup_state",
+    "backend/modules/onboarding/infrastructure/environment_catalog",
+    "backend/modules/onboarding/infrastructure/portal_activation",
+    "backend/modules/onboarding/interface/setup_worker",
+]
+ops = [
+    "backend/modules/ops/infrastructure/sqlite_schema",
+    "backend/modules/ops/infrastructure/sqlite_snapshot",
+    "backend/modules/ops/infrastructure/sqlite_pg_rehearsal",
+]
+bootstrap = [
+    "backend/modules/bootstrap/infrastructure/reviewer_settings",
+    "backend/modules/bootstrap/infrastructure/reviewer_provider_proxy",
+    "backend/modules/bootstrap/interface/activation_worker",
+    "backend/modules/bootstrap/infrastructure/process_execution",
+    "backend/modules/bootstrap/infrastructure/accounts",
+    "backend/modules/bootstrap/infrastructure/portal_verifier",
+    "backend/modules/bootstrap/infrastructure/management_runtime",
+    "backend/modules/bootstrap/infrastructure/postgres_migrations",
+    "backend/modules/bootstrap/interface/project_router",
+    "backend/modules/bootstrap/infrastructure/vault_config",
+    "backend/modules/bootstrap/interface/setup_worker",
+    "backend/modules/bootstrap/interface/management_router",
+    "backend/server",
+    "backend/setup_jobs", "backend/setup_worker",
+    "backend/modules/bootstrap/interface/server",
+    "backend/modules/bootstrap/interface/management",
+    "backend/modules/bootstrap/infrastructure/managed_runtime",
+    "backend/modules/__init__",
+    "mcp_tool/tools",
+]
+reviewer = ["mcp_tool/reviewer/reviewer_worker", "mcp_tool/reviewer/activation_client"]
+connector = [
+    "mcp_tool/connector/supervisor_connector/__init__",
+    "mcp_tool/connector/supervisor_connector/__main__",
+    "mcp_tool/connector/supervisor_connector/domain",
+    "mcp_tool/connector/supervisor_connector/application",
+    "mcp_tool/connector/supervisor_connector/infrastructure",
+    "mcp_tool/connector/supervisor_connector/interface",
+]

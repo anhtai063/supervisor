@@ -175,7 +175,7 @@ importers:
 
   .: {}
 
-  web-admin:
+  src/frontend:
     dependencies:
       '@tailwindcss/cli':
         specifier: ^4.0.0
