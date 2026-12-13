@@ -152,4 +152,6 @@ Reviewer xác nhận cả ba P1 đã được xử lý và phát hiện giới h
 
 Các ca GitHub dùng fixture. Database kiểm thử cũ từng ghi migration cutover chưa phát hành với số 022 cần tạo lại. Migration đã phát hành trên `origin/main` giữ nguyên.
 
+`git push origin HEAD:refs/heads/agent/supervisor` thành công. `git ls-remote --exit-code origin refs/heads/agent/supervisor` xác nhận SHA refactor `0b742c3e5f17ce0ce76397f89bf1c9b64746effd`. SHA được bổ sung bằng commit chỉ sửa báo cáo. Phiên làm việc không có kết nối Supervisor MCP để nộp SHA qua MCP.
+
 **Nhật ký điều phối.** `migration_p1` phụ trách SQL migration và ca nâng cấp. `review_submission` phụ trách giao diện MCP, dịch vụ Verification, hàng đợi và GitHub adapter. `activation_provider` phụ trách cài đặt Web Admin, Onboarding và Reviewer, gồm bản sửa deadline. `final_refactor_review` đọc toàn bộ diff và trả PASS sau khi xác minh bản sửa. Agent chính tích hợp bootstrap và module map, chạy các lượt kiểm thử, xác nhận Git blob của cả 24 migration đã phát hành và kiểm tra `git diff --cached --check`. Các bản ghi audit có sẵn ngoài phạm vi được giữ trong workspace.
