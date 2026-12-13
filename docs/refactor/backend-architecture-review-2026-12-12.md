@@ -211,3 +211,37 @@ CLI tạo mã 6 ký tự và giữ bí mật riêng của phiên. Web Admin duy�
 Linux PostgreSQL QA chạy pytest với 693 passed, 9 skipped, 1 warning. Bốn ca Windows, hai ca cgroup và ba ca cần fixture Git chưa chạy. Nhóm 16 ca gồm cổng kiến trúc, migration, API qua build_app, CLI và MCP đạt. Web Admin build thành công. Chưa thử luồng mới trên production. Workspace còn cấu hình /v2/mcp và thiếu credential Agent để nộp review.
 
 **Nhật ký điều phối.** device_backend viết API và migration trước khi bị ngắt do hạn mức. device_web sửa Web Admin. device_cli viết CLI và test. Agent chính sửa định tuyến sau review, cập nhật module map, kiểm tra STOP và migration, chạy test và build. device_review_final xác nhận PASS sau sửa.
+
+### Production sau PR #29 — PASS
+
+Supervisor duyệt ce2e318, GitHub merge 96478c0 vào codex/supervisor-review. Bản phát hành main 4209b7f9e88f8194b5c776dec17b1bbde6bd9841 có cùng cây nguồn. Đã sao lưu PostgreSQL, kiểm tra checksum gói, triển khai API và worker, xác nhận cả hai active với NRestarts=0. Supervisor MCP ghi nhận release-4209b7f-device-v1 ở trạng thái finalized, verdict done.
+
+CLI đã cài trên Windows chạy connect một lần với cấu hình tạm và init hai checkout smoke. Mỗi lần CLI phát mã 6 ký tự, API Web Admin duyệt mã và CLI tự nhận đúng workflow. Đã đối chiếu file repo và Windows Credential Manager cho desktop-prod-smoke-a và desktop-prod-smoke-b. Hai thread của Codex app-server đều ready, gọi get_report_status thành công. Sau khi thu hồi A, A trả lỗi và B trả unknown_request hợp lệ trong tổng cộng 0,2805 giây. Đã dọn cả hai credential Windows và xác nhận cả hai thiết bị thử nghiệm được thu hồi. Credential review và báo cáo đã được thu hồi. Lượt này dùng API Web Admin và runtime Desktop, chưa kiểm tra tương tác bằng cửa sổ giao diện.
+
+**Nhật ký điều phối.** Agent chính kiểm tra verdict, merge, triển khai, cập nhật CLI, chạy smoke production, đối chiếu kết quả, dọn credential và cập nhật báo cáo.
+
+### Xác minh chat Codex Desktop trên project A
+
+Lượt đầu của chat A báo thiếu công cụ trước khi gọi MCP. Khi yêu cầu tra cứu công cụ theo tên trong chính chat đó, get_report_status hoàn tất trong 283 ms. Một chat Desktop mới trong cùng project gọi thành công với yêu cầu ban đầu. Cả hai trả unknown_request và stop_active=false cho desktop-ui-before. Chưa đủ bằng chứng phân biệt lỗi khám phá công cụ của mô hình với thời điểm Desktop nạp MCP ở lượt đầu.
+
+**Nhật ký điều phối.** Agent chính đối chiếu hai credential còn hiệu lực, chạy doctor, kiểm tra inventory của hai thread tạm và đọc sự kiện MCP của hai chat Desktop A. B chưa xuất hiện trong danh sách project Desktop. Chờ thử B trước khi thu hồi A và dọn thiết bị.
+
+### Hoàn tất kiểm thử hai chat Codex Desktop trên production
+
+Trước thu hồi, hai chat A và B gọi get_report_status với desktop-ui-before thành công trong 283 ms và 186 ms. Cả hai trả unknown_request, stop_active=false. Sau khi thu hồi A, cùng hai chat gọi desktop-ui-after. A trả lỗi chung Supervisor call failed trong 143 ms, kiểm tra HTTP riêng xác nhận token A nhận 401. B trả unknown_request, stop_active=false trong 167 ms. Thời gian đo theo sự kiện MCP trên Desktop. Đạt tiêu chí cô lập và phản hồi trước timeout. Giao diện A chưa phân biệt thu hồi quyền với lỗi chung.
+
+**Nhật ký điều phối.** Agent chính đối chiếu sự kiện hai chat với thiết bị production, thu hồi A rồi B, xác nhận cả hai token trả 401 và kiểm tra hai mục Windows Credential Manager đã được xóa. Người dùng thực hiện ghép nối trên giao diện và gọi thử trước khi thu hồi.
+
+### Phản hồi khi thiết bị mất quyền
+
+Connector chuyển HTTP 401/403 thành thông báo từ chối quyền kèm hướng dẫn chạy supervisor init. CLI kiểm tra phiên MCP trước khi dùng lại liên kết. Lỗi mạng không tự kích hoạt ghép nối lại. Đã cài bản sửa vào môi trường CLI Windows. Kiểm thử Windows gồm test_desktop_connector, test_cli_device_pairing và test_architecture đạt 19/19 với hai cảnh báo thư viện. Lượt kiểm tra này dùng HTTPS thử nghiệm, chưa chạy lại trên production.
+
+**Nhật ký điều phối.** Agent chính sửa CLI và Connector, bổ sung kiểm thử hồi quy, chạy pytest và xác minh gói đã cài.
+
+### Production — ghép nối lại sau thu hồi
+
+Đạt trên hai checkout tạm của desktop-prod-smoke-a và desktop-prod-smoke-b, dùng CLI đã cài, API Web Admin production và các thread Codex app-server. Sau khi thu hồi A, hai lệnh hoàn tất trong 337 ms. B trả unknown_request hợp lệ. A trả “Supervisor denied access. Your credential may have been revoked. Run supervisor init in this repository.”
+
+Chạy supervisor init ở A khi credential cũ vẫn trong Windows Credential Manager. Duyệt mã sáu ký tự mới và xác nhận token thay đổi, workflow giữ nguyên. Thread mới của A và thread ban đầu của B cùng gọi get_report_status thành công. Đã thu hồi cả ba credential smoke, kiểm tra danh sách thiết bị và dọn hai mục Windows cùng checkout tạm.
+
+**Nhật ký điều phối.** Agent chính chạy kiểm thử production qua CLI và runtime, xác minh phản hồi, ghép nối lại, cleanup và cập nhật báo cáo. Lượt này dùng API duyệt mã, chưa đo trên giao diện Web Admin.

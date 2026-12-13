@@ -6,6 +6,37 @@ import httpx
 import pytest
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["active", "revoked", "offline"])
+async def test_existing_device_access(monkeypatch, state):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+    from mcp.shared.exceptions import McpError
+    from mcp.types import ErrorData
+
+    src = Path(__file__).resolve().parents[1] / "src"
+    monkeypatch.syspath_prepend(str(src / "cli"))
+    monkeypatch.syspath_prepend(str(src / "mcp_tool" / "connector"))
+    import supervisor_cli as cli
+
+    @asynccontextmanager
+    async def session(url, token):
+        if state == "offline":
+            raise TimeoutError
+        if state == "revoked":
+            denial = McpError(ErrorData(code=-32001, message=cli.infrastructure.ACCESS_DENIED))
+            raise ExceptionGroup("session", [denial])
+        yield
+
+    monkeypatch.setattr(cli.infrastructure, "session", session)
+    binding = SimpleNamespace(mcp_url="https://supervisor.test/mcp", token="test")
+    if state == "offline":
+        with pytest.raises(TimeoutError):
+            await cli.can_reuse(binding)
+    else:
+        assert await cli.can_reuse(binding) == (state == "active")
+
+
 @pytest.mark.parametrize("outcome", ["approved", "expired", "wrong_repo"])
 def test_cli_device_approval(monkeypatch, capsys, outcome):
     src = Path(__file__).resolve().parents[1] / "src"

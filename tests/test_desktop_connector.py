@@ -233,6 +233,7 @@ async def test_concurrent_desktop_processes(tmp_path, monkeypatch):
                 async with asyncio.timeout(5):
                     denied = await first.call_tool("get_report_status", {"request_id": "after"})
                     assert denied.isError and "private detail" not in denied.model_dump_json()
+                    assert "supervisor init" in denied.content[0].text
                     allowed = await second.call_tool("get_report_status", {"request_id": "after"})
                     assert allowed.content[0].text == "after:" + b
                 assert denials == ["POST"]
@@ -244,6 +245,7 @@ async def test_concurrent_desktop_processes(tmp_path, monkeypatch):
                         pytest.fail("Revoked credential initialized an MCP session")
                 except* McpError as errors:
                     assert "Supervisor denied access" in repr(errors)
+                    assert infrastructure.access_denied(errors)
             assert denials == ["POST", "POST"]
         finally:
             server.should_exit = True
