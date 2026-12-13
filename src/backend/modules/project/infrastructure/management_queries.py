@@ -33,19 +33,26 @@ def revoke_token(db, project, ident):
 
 
 def release_branches(db, project):
-    return db.execute("SELECT review_branch,main_branch FROM project_release_branches WHERE project_id=%s", (project,)).fetchone()
+    return db.execute(
+        "SELECT review_branch,main_branch,release_mode,auto_merge FROM project_release_branches WHERE project_id=%s",
+        (project,),
+    ).fetchone()
 
 
-def save_release_branches(db, project, review, main):
+def save_release_branches(db, project, review, main, mode, auto_merge):
     return db.execute("""
-                        INSERT INTO project_release_branches(project_id,review_branch,main_branch)
-                        VALUES (%s,%s,%s)
+                        INSERT INTO project_release_branches AS current_policy
+                            (project_id,review_branch,main_branch,release_mode,auto_merge)
+                        VALUES (%s,%s,%s,%s,%s)
                         ON CONFLICT (project_id) DO UPDATE
-                        SET review_branch=excluded.review_branch, main_branch=excluded.main_branch
-                        WHERE (project_release_branches.review_branch, project_release_branches.main_branch)
-                              IS DISTINCT FROM (excluded.review_branch, excluded.main_branch)
+                        SET review_branch=excluded.review_branch, main_branch=excluded.main_branch,
+                            release_mode=excluded.release_mode, auto_merge=excluded.auto_merge
+                        WHERE (current_policy.review_branch, current_policy.main_branch,
+                               current_policy.release_mode, current_policy.auto_merge)
+                              IS DISTINCT FROM (excluded.review_branch, excluded.main_branch,
+                                                excluded.release_mode, excluded.auto_merge)
                         RETURNING project_id
-                    """, (project, review, main)).fetchone()
+                    """, (project, review, main, mode, auto_merge)).fetchone()
 
 
 def workflows(db, project):

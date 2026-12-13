@@ -89,3 +89,21 @@ def lock_for_preflight(db, scope):
                 SELECT stop_active, stop_generation FROM project_workflows
                 WHERE (project_id, id) = (%s, %s) FOR SHARE
             """, scope).fetchone()
+
+
+def lock_merge_authority(db, project_id, workflow_id, digest, generation, policy_revision) -> bool:
+    """Fence the final transition against STOP, credential revocation and policy edits."""
+    row = db.execute("""
+        SELECT 1
+        FROM project_workflows w
+        JOIN project_tokens t ON t.project_id = w.project_id
+        JOIN project_release_branches r ON r.project_id = w.project_id
+        WHERE (w.project_id, w.id) = (%s, %s)
+          AND t.digest = %s AND t.role = 'agent' AND t.revoked_at IS NULL
+          AND (t.connector_workflow_id IS NULL OR t.connector_workflow_id = w.id)
+          AND NOT w.stop_active AND w.stop_generation = %s
+          AND r.release_policy_revision = %s AND r.auto_merge
+          AND r.release_mode IN ('direct', 'integration')
+        FOR SHARE OF w, t, r
+    """, (project_id, workflow_id, digest, generation, policy_revision)).fetchone()
+    return row is not None

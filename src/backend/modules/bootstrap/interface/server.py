@@ -128,6 +128,10 @@ def build_app(config: Config, *, managed_router: ManagedRouter):
                                       os.environ.get("SUPERVISOR_VIEWER_SECRET"),
                                       os.environ.get("SUPERVISOR_MANAGEMENT_SECRET_LOGIN", "on").strip().lower() != "off",
                                       vault_keys=vault_keys, portal=portal)
+        if os.environ.get("SUPERVISOR_CHANGE_REVIEW") == "on":
+            from modules.bootstrap.interface.change_review import install_change_review
+            install_change_review(management, managed_router, os.environ["SUPERVISOR_ADMIN_ORIGIN"],
+                                  enabled=True, secret_file=os.environ.get("SUPERVISOR_CHANGE_REVIEW_SECRET_FILE"))
         async def dispatch(scope, receive, send):
             path = scope.get("path", "")
             is_management = (path.startswith("/api/admin/") or path == "/admin"

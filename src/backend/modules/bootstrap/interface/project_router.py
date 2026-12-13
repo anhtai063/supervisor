@@ -85,6 +85,10 @@ class ProjectRouter:
         context = await self._scope.resolve(principal, workflow_id, "agent")
         return await self.preflight.status(context, request_id)
 
+    async def get_review_settings(self, principal, workflow_id):
+        context = await self._scope.resolve(principal, workflow_id, "agent")
+        return await asyncio.to_thread(self.review_submissions.settings, context)
+
     async def submit_for_review(self, principal, workflow_id, request_id, branch, commit, task_id, manifest_revision):
         context = await self._scope.resolve(principal, workflow_id, "agent")
         return await self.review_submissions.submit(

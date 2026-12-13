@@ -9,6 +9,7 @@ import psycopg
 
 from modules.access.domain.identity import ManagedPrincipal, credential_digest
 from modules.project.domain import registration
+from modules.project.infrastructure.workflow_queries import read_stop
 
 
 class ProjectRegistry:
@@ -75,6 +76,21 @@ class ProjectRegistry:
                 (project_id,),
             ).fetchone()
         return registration.ReviewBranch(*row) if row else None
+
+    def get_release_policy(self, project_id: UUID) -> registration.ReleasePolicy | None:
+        """Read both targets and the revision that fences automatic merges."""
+        with psycopg.connect(self._dsn) as db:
+            row = db.execute(
+                "SELECT review_branch, main_branch, release_mode, auto_merge, release_policy_revision "
+                "FROM project_release_branches WHERE project_id = %s", (project_id,),
+            ).fetchone()
+        return registration.ReleasePolicy(*row) if row else None
+
+    def workflow_stopped(self, project_id: UUID, workflow_id: UUID) -> bool:
+        """An absent or out-of-scope workflow cannot authorize work."""
+        with psycopg.connect(self._dsn) as db:
+            row = read_stop(db, project_id, workflow_id)
+        return row is None or row[0] is not False
 
     def issue_agent_token(self, project_id: UUID) -> str:
         """Issue a token after the caller has authorized project administration."""

@@ -32,7 +32,7 @@ def test_upgrade_from_released_schema_preserves_settings_and_creates_cutover_rec
     with psycopg.connect(schema_dsn) as db:
         assert db.execute(
             "SELECT version FROM supervisor_schema_migrations ORDER BY version"
-        ).fetchall() == [(version,) for version in range(1, 28)]
+        ).fetchall() == [(version,) for version in range(1, 30)]
         assert db.execute("SELECT count(*) FROM connector_device_requests").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM sqlite_cutovers").fetchone() == (0,)
         assert db.execute(

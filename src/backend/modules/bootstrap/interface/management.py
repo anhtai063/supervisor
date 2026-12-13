@@ -77,7 +77,13 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
             session_token=request.cookies.get(COOKIE, ''),
             source=(request.client.host if request.client else 'unknown')[:64],
         )
-        return await run_in_threadpool(handle, command, data)
+        result = await run_in_threadpool(handle, command, data)
+        if (command.action == "session" and result.status_code == 200
+                and getattr(request.app.state, "change_review", False)):
+            identity = json.loads(result.body)
+            if identity.get("role") == "admin":
+                return respond({**identity, "change_review": True})
+        return result
 
     routes = [
         *(Route(path, api, methods=['POST']) for path in CONNECTOR_PATHS),
@@ -113,4 +119,5 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         return response
     # Declared through the constructor: the Starlette.middleware decorator was removed in Starlette 1.x.
     app = Starlette(routes=routes, middleware=[Middleware(BaseHTTPMiddleware, dispatch=no_cache)])
+    app.state.management_handler = handle
     return app

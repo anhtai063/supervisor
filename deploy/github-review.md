@@ -5,6 +5,9 @@ thúc tại review mã nguồn. Reviewer gửi **Approve** hoặc **Request chan
 trên GitHub và người dùng thực hiện merge. [So sánh các phương án](pr-mr-integration.md)
 ghi lại những lựa chọn đã đánh giá cho các bước sau review.
 
+Từ D1–D7 có thể bật [luồng tự động](#tự-động-hóa-d1d7) theo project. Các bước
+của pilot vẫn dùng được khi chưa bật tính năng.
+
 ## Cấu hình candidate
 
 Dùng một workflow managed đã có manifest được duyệt, verifier profile cô lập
@@ -128,3 +131,83 @@ SHA mới để lấy preflight và marker tương ứng. Lưu trạng thái the
 để đối soát. Trước khi dùng approval làm bằng chứng, đọc trạng thái hiện tại
 qua `get_github_review_context`. Thay đổi head hoặc base làm marker cũ hết
 hiệu lực. Các tool này kết thúc ở bước PR và marker.
+
+## Tự động hóa D1–D7
+
+Migrations 028 và 029 giữ project hiện có ở Manual. Cập nhật API, worker và
+bản xuất tĩnh Web Admin cùng phiên bản. Cài CLI và Connector cùng phiên bản
+1.1.0 theo [hướng dẫn CLI](../src/cli/README.md). Sau khi ghép nối, dùng
+`supervisor submit` và `supervisor review`. MCP `get_review_settings` yêu cầu
+Agent của workflow, trả prefix nhánh, manifest, danh sách task, STOP và chính sách.
+Giữ credential gốc trong thời gian review. Nếu bị thu hồi, ghép nối lại và
+nộp yêu cầu mới sau khi đối soát yêu cầu cũ.
+
+### Review bằng danh tính GitHub
+
+- Bật `SUPERVISOR_CHANGE_REVIEW=on` cho API. Đặt
+  `SUPERVISOR_CHANGE_REVIEW_SECRET_FILE` thành đường dẫn tuyệt đối đến file
+  client secret OAuth, tách khỏi PEM, checkout, log và vùng chạy code được kiểm thử.
+- Dùng một GitHub App client cho các workflow có `allow_pr_submission`.
+  Đăng ký callback `https://<admin-host>/api/admin/change-review/callback`.
+  Cho phép HTTPS tới github.com và api.github.com. Giữ request OAuth và
+  callback trên cùng tiến trình API, vì grant nằm trong bộ nhớ trong 5 phút.
+- Mở Projects, xem workflow và chọn **Duyệt thay đổi**. Mở diff theo SHA trước
+  khi xác minh GitHub. Phiên Admin và tài khoản GitHub của reviewer được phép
+  đều cần thiết. Reviewer phải có quyền đọc Contents và ghi Pull requests,
+  khác tác giả PR. Mỗi quyết định sử dụng một grant. Nếu mất phản hồi, đọc lại
+  trạng thái trước khi thử tiếp. Không ghi query string của callback vào access log.
+
+### Tích hợp thay đổi đã duyệt
+
+Tại cấu hình nhánh của project, chọn Manual, Direct hoặc Integration. Cờ tự động
+mặc định tắt. Chỉ bật khi các bước dưới đây đã được xác minh trên repo thử riêng.
+
+1. Với Direct, nhánh review trùng main. Với Integration, tạo nhánh review sạch
+   từ đúng SHA của main sau khi xử lý các PR cũ. Không force-push. Main phải
+   là nhánh verifier đã đăng ký. Chuẩn bị một commit duy nhất trên SHA chung,
+   chứa manifest khớp baseline và lịch sử tuyến tính. Phải có Git objects tương
+   ứng trong repository xác minh mà worker đọc được.
+2. Cấu hình branch protection, áp dụng cả cho admin, cấm xóa và force-push.
+   Đích PR cần strict required status checks, tối thiểu một approval độc lập,
+   bỏ approval cũ khi push và không có ngoại lệ bypass duyệt. Bật squash merge.
+3. Tạo App merge riêng với Contents write, Administration read, Pull requests
+   read, giới hạn ở repository thử. Với Integration, dùng App thứ hai chỉ để
+   tiến main. Mỗi App cần một repository ruleset branch đang active, rule
+   update, include `~ALL` và exclude duy nhất `refs/heads/<đích của App>`.
+   Worker kiểm tra ID App và từ chối nếu không đọc được danh sách bypass hoặc
+   App có thể tự bypass. Các ruleset phải cho phép App đối ứng thực hiện
+   bước riêng. Nếu cần cho phép team developer cập nhật nhánh task, liệt kê
+   chính xác ID team trong `developer_team_ids` của từng App và giữ nguyên các
+   quy tắc bảo vệ nhánh đích. Cấu hình này có thể cản cập nhật nhánh khác. Thử trên
+   repo riêng trước. Nếu không bảo đảm được quyền push bình thường, giữ Manual.
+4. Dùng [service mẫu](supervisor-merge-worker.service) với tài khoản riêng và
+   đường dẫn đúng môi trường. Chỉ tiến trình này nhận `SUPERVISOR_MERGE_ENABLED=on`
+   và `SUPERVISOR_MERGE_CONFIG` trỏ tới file JSON ngoài checkout. Dùng cùng DSN,
+   profile, prefix, cấu hình đọc GitHub và đường dẫn repo với API. Worker không
+   mở listener. Khóa riêng trong PostgreSQL ngăn hai worker ghi đồng thời.
+
+Ví dụ cho Direct, với ID minh họa cần thay theo installation thực tế.
+
+```json
+{
+  "00000000-0000-0000-0000-000000000001": {
+    "repository_id": 101, "installation_id": 102, "client_id": "Iv1.example",
+    "app_id": 103, "ref_ruleset_id": 104,
+    "private_key_file": "/etc/supervisor-merge/merge.pem",
+    "main_branch": "main", "review_branch": "main"
+  }
+}
+```
+
+Với Integration, thay `review_branch` và thêm object `promotion` chứa sáu trường
+nhận dạng và khóa ở trên cho App tiến main. Mỗi lần ghi được ràng buộc với
+repo, policy revision, STOP generation, quyền Agent và preflight. Worker lưu
+ý định trước khi gọi GitHub, kiểm tra commit kết quả có đúng một cha là base
+và đúng tree của head. Bước tiến main dùng fast-forward, không ép ghi đè.
+
+Nếu có sự cố, tắt auto-merge của project và kiểm tra SHA của PR, nhánh review
+và main. STOP chặn lượt phát lệnh mới. GitHub vẫn có thể hoàn tất lệnh đã phát.
+Trạng thái `dispatching`, `reconciling` hoặc `promoting` cần được đối soát,
+không phát lại thao tác ghi. Sau năm lần chưa thấy merge, worker chuyển sang
+`blocked`. Nếu nhánh review đã tiến nhưng main chưa tiến, cần kiểm tra thủ công
+trước khi khôi phục. `completed` chỉ xác nhận tích hợp Git. Không tự động deploy.

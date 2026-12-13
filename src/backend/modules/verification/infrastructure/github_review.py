@@ -63,10 +63,18 @@ class GitHubReview:
         self._lock = threading.Lock()
         self._tokens = {}
 
+    def verify_identity(self, client, headers):
+        # Normal review tokens are scoped to the configured installation and repo.
+        return None
+
+    @staticmethod
+    def token_permissions(write):
+        return {"pull_requests": "write", "contents": "read"} if write else {"pull_requests": "read"}
+
     def _installation_token(self, client: httpx.Client, *, write: bool = False) -> str:
         if write and not self.allow_pr_submission:
             raise ValueError("GitHub pull request submission is disabled")
-        permissions = {"pull_requests": "write", "contents": "read"} if write else {"pull_requests": "read"}
+        permissions = self.token_permissions(write)
         with self._lock:
             token, refresh_after = self._tokens.get(write, ("", 0.0))
             if time.monotonic() >= refresh_after:
@@ -74,9 +82,11 @@ class GitHubReview:
                 claims = json.dumps({"iat": now - 60, "exp": now + 480, "iss": self.client_id}).encode()
                 unsigned = _encode(b'{"alg":"RS256","typ":"JWT"}') + "." + _encode(claims)
                 signature = self._key.sign(unsigned.encode(), padding.PKCS1v15(), hashes.SHA256())
+                jwt = {"Authorization": f"Bearer {unsigned}.{_encode(signature)}"}
+                self.verify_identity(client, jwt)
                 response = client.post(
                     f"/app/installations/{self.installation_id}/access_tokens",
-                    headers={"Authorization": f"Bearer {unsigned}.{_encode(signature)}"},
+                    headers=jwt,
                     json={"repository_ids": [self.repository_id],
                           "permissions": permissions},
                 )
@@ -198,11 +208,13 @@ class GitHubReview:
                         "request_id", "profile", "task_id", "task_revision", "manifest_revision", "manifest_digest",
                     )},
                 }
+                if "release" in evidence:
+                    subject["release"] = evidence["release"]
                 if review_branch is not None:
                     subject["review_branch_revision"] = review_branch.revision
                 digest = hashlib.sha256(json.dumps(subject, sort_keys=True).encode()).hexdigest()
                 marker = f"<!-- supervisor-review: {digest} -->"
-                decisions = self._reviews(client, path, revision, marker)
+                decisions = self._reviews(client, path, revision, marker, veto_all=bool(evidence.get("release", {}).get("automatic")))
                 if revision != self._revision(client, path, repo, number, target):
                     raise ValueError("GitHub revision changed during review lookup")
         except (httpx.HTTPError, KeyError, TypeError, json.JSONDecodeError):
@@ -218,7 +230,24 @@ class GitHubReview:
             "reviews": decisions,
         }
 
-    def _reviews(self, client, path, revision, marker):
+    def confirm_merged_reviews(self, context, original, expected):
+        """Re-check the same human reviews before promoting a closed PR."""
+        match = _REMOTE.fullmatch(context.project.git_remote)
+        if match is None or original["repository_id"] != self.repository_id:
+            return False
+        path = f"/repos/{match[1]}/pulls/{original['pull_number']}"
+        with httpx.Client(base_url=_API, timeout=8, trust_env=False) as client:
+            client.headers["Authorization"] = f"Bearer {self._installation_token(client)}"
+            pull = client.get(path).raise_for_status().json()
+            if not pull["merged"] or pull["head"]["sha"] != original["head_sha"]:
+                return False
+            revision = PullRevision(original["branch"], original["head_sha"], original["target_branch"],
+                                    original["base_sha"], pull["user"]["id"])
+            decisions = self._reviews(client, path, revision, original["review_marker"], veto_all=True)
+            return (decisions == expected and any(item["state"] == "approved" for item in decisions)
+                    and all(item["state"] != "changes_requested" for item in decisions))
+
+    def _reviews(self, client, path, revision, marker, *, veto_all=False):
         latest = {}
         author_review = None
         # GitHub returns reviews chronologically. Unbound and dismissed decisions cannot revive
@@ -245,7 +274,8 @@ class GitHubReview:
             {"review_id": review["id"], "reviewer_id": user, "state": review["state"].lower()}
             for user, review in latest.items()
             if review["state"] != "DISMISSED" and review["commit_id"] == revision.head
-            and marker in (review.get("body") or "").splitlines()
+            and (marker in (review.get("body") or "").splitlines()
+                 or (veto_all and review["state"] == "CHANGES_REQUESTED"))
         ]
         if author_review is not None:
             decisions.append(author_review)

@@ -5,19 +5,28 @@ from modules.project.application import management
 from modules.project.domain.management import validate_release_branches
 
 
+def _release_response(review, main, mode, auto_merge):
+    result = {'review_branch': review, 'main_branch': main}
+    if mode != 'manual':
+        result.update(mode=mode, auto_merge=auto_merge)
+    return result
+
+
 def project_actions(*, project_sql, register, unique_violation, audit, respond, error):
     def release_branches(db, request, data, project, role, account):
         if request.method == 'GET':
             row = management.get_release_branches(db, project, project_sql=project_sql)
-            return respond(dict(zip(('review_branch', 'main_branch'), row)) if row else None)
+            return respond(_release_response(*row) if row else None)
         try:
             review, main = validate_release_branches(data)
         except ValueError as failure:
             return error(str(failure), 400)
-        result = management.save_branches(
-            db, project, review, main, role, account, project_sql=project_sql, audit=audit,
+        mode, auto = data.get('mode', 'manual'), data.get('auto_merge', False)
+        management.save_branches(
+            db, project, review, main, role, account, mode=mode, auto_merge=auto,
+            project_sql=project_sql, audit=audit,
         )
-        return respond(result)
+        return respond(_release_response(review, main, mode, auto))
 
     def workflow_stop(db, request, data, project, role, account):
         try:

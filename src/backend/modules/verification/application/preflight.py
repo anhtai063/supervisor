@@ -73,12 +73,24 @@ class Preflight:
             "criteria": task.criteria,
         }
 
+    def review_settings(self, context):
+        self._enabled(context.workflow_id)
+        manifest = self._execution(context).manifest
+        if manifest is None:
+            raise ValueError("review requires an approved manifest")
+        return {"allowed_prefixes": [self.allowed_prefixes[context.workflow_id]],
+                "manifest_revision": manifest.revision, "task_ids": [t.task_id for t in manifest.tasks]}
+
     def review_task(self, context, task_id, manifest_revision):
         self._enabled(context.workflow_id)
         return self._review_task(self._execution(context).manifest, task_id, manifest_revision)
 
     def review_evidence(self, context, request_id, task_id, manifest_revision):
         self._enabled(context.workflow_id)
+        return self.validate_evidence(context, request_id, task_id, manifest_revision)
+
+    def validate_evidence(self, context, request_id, task_id, manifest_revision):
+        # The merge process is independently elected and never starts the MCP runtime.
         execution = self._execution(context)
         task = self._review_task(execution.manifest, task_id, manifest_revision)
         evidence = self.queue.review_status((context.project.id, context.workflow_id, request_id))
@@ -87,6 +99,15 @@ class Preflight:
                 or evidence["result"].get("status") != "pass"
                 or evidence["result"].get("resolved_commit") != evidence["commit"]):
             raise ValueError("review requires a current matching preflight PASS")
+        if "release" in evidence:
+            policy = self.registry.get_release_policy(context.project.id)
+            if policy is None or evidence["release"] != {
+                "mode": policy.mode, "main": policy.main_branch, "revision": policy.revision,
+                "automatic": policy.auto_merge, "verification_branch": context.project.git_branch,
+            }:
+                raise ValueError("release policy changed")
+            if policy.auto_merge:
+                execution.verifier.coverage_snapshot(execution.manifest, evidence["commit"])
         return {**evidence, **task}
 
     async def submit(self, context, digest, request_id, branch, commit, *, review_request=None):

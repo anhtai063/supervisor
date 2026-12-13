@@ -19,23 +19,65 @@ import tomlkit
 from .domain import Binding, Checkout, repository
 
 
-def checkout():
+def _git(*args, timeout=10):
     root = Path.cwd().resolve(strict=True)
     git = shutil.which("git", path=os.environ["PATH"])
     if not git or Path(git).resolve().is_relative_to(root):
         raise ValueError("Install Git outside the project")
 
-    def read(*args):
-        return subprocess.check_output(
-            [git, *args], env={k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")},
-            stderr=subprocess.DEVNULL, encoding="utf-8", timeout=10,
-        ).rstrip("\r\n")
+    return subprocess.check_output(
+        [git, *args], env={k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")},
+        stderr=subprocess.DEVNULL, encoding="utf-8", timeout=timeout,
+    ).rstrip("\r\n")
 
-    if Path(read("rev-parse", "--show-toplevel")).resolve(strict=True) != root:
+
+def checkout():
+    root = Path.cwd().resolve(strict=True)
+    if Path(_git("rev-parse", "--show-toplevel")).resolve(strict=True) != root:
         raise ValueError("Run from repository root")
-    remote = read("remote", "get-url", "--all", "origin")
+    remote = _git("remote", "get-url", "--all", "origin")
     repository(remote)
     return Checkout(str(root), remote)
+
+
+def head():
+    return _git("rev-parse", "--verify", "HEAD^{commit}")
+
+
+def release_parent_matches(linked, sha, target, main):
+    """Compare the actual commit's sole parent with both remote tips, including Direct mode."""
+    if checkout() != linked:
+        raise ValueError("Checkout changed")
+    parents = _git("--no-replace-objects", "show", "--no-patch", "--format=%P", sha).split()
+    if len(parents) != 1:
+        return False
+    refs = sorted({"refs/heads/" + target, "refs/heads/" + main})
+    for ref in refs:
+        _git("check-ref-format", ref)
+    observed = _git("ls-remote", "--refs", "origin", *refs, timeout=30)
+    return set(observed.splitlines()) == {parents[0] + "\t" + ref for ref in refs}
+
+
+def push_task(linked, branch, sha):
+    """Publish one immutable commit without changing the local branch or its upstream."""
+    if checkout() != linked or head() != sha or _git("remote", "get-url", "--push", "--all", "origin") != linked.remote:
+        raise ValueError("Checkout, commit or push remote changed")
+    ref = "refs/heads/" + branch
+    _git("check-ref-format", ref)
+
+    def tip():
+        return _git("ls-remote", "--refs", "origin", ref, timeout=30)
+
+    expected = sha + "\t" + ref
+    current = tip()
+    if current == expected:
+        return
+    if current:
+        raise ValueError("Task branch already exists with a different commit")
+    _git("-c", "remote.origin.mirror=false", "push", "--no-follow-tags", "--recurse-submodules=no",
+         "origin", sha + ":" + ref, timeout=90)
+    if tip() != expected:
+        raise ValueError("Remote branch changed during push")
 
 
 class Vault:

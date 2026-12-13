@@ -51,6 +51,12 @@ def register_tools(mcp: FastMCP, managed_router, *, delegate_actions: Collection
 
     if getattr(managed_router, "review_submissions", None) is not None:
         @mcp.tool()
+        async def get_review_settings(workflow_id: UUID, ctx: Context) -> str:
+            """Read allowed branch prefixes, task IDs and revisions for the paired workflow."""
+            principal = require_role(ctx, "agent", missing_principal="review requires a project agent")
+            return json.dumps(await managed_router.get_review_settings(principal, workflow_id))
+
+        @mcp.tool()
         async def submit_for_review(workflow_id: UUID, request_id: str, branch: str, commit: str,
                                     task_id: str, manifest_revision: int, ctx: Context) -> str:
             """Queue preflight and GitHub PR submission once for a pushed SHA and approved task."""

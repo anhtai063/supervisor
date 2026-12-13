@@ -45,6 +45,12 @@ project = [
     "backend/modules/project/application/project_routing",
 ]
 verification = [
+    "backend/modules/verification/application/change_review",
+    "backend/modules/verification/infrastructure/change_review",
+    "backend/modules/verification/domain/merge",
+    "backend/modules/verification/application/merge",
+    "backend/modules/verification/infrastructure/merge_queue",
+    "backend/modules/verification/infrastructure/github_merge",
     "backend/modules/verification/application/review_submission",
     "backend/modules/verification/domain/preflight",
     "backend/modules/verification/infrastructure/verifier_execution",
@@ -89,6 +95,8 @@ ops = [
     "backend/modules/ops/infrastructure/sqlite_pg_rehearsal",
 ]
 bootstrap = [
+    "backend/modules/bootstrap/interface/change_review",
+    "backend/modules/bootstrap/interface/merge_worker",
     "backend/modules/bootstrap/infrastructure/reviewer_settings",
     "backend/modules/bootstrap/infrastructure/reviewer_provider_proxy",
     "backend/modules/bootstrap/interface/activation_worker",
@@ -111,7 +119,7 @@ bootstrap = [
 ]
 reviewer = ["mcp_tool/reviewer/reviewer_worker", "mcp_tool/reviewer/activation_client"]
 connector = [
-    "cli/supervisor_cli",
+    "cli/supervisor_cli", "cli/supervisor_review",
     "mcp_tool/connector/supervisor_connector/__init__",
     "mcp_tool/connector/supervisor_connector/__main__",
     "mcp_tool/connector/supervisor_connector/domain",

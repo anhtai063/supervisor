@@ -7,7 +7,7 @@ from uuid import UUID
 
 AGENT_TOOLS = frozenset({
     "report_and_wait", "get_report_status", "start_preflight", "get_preflight_status",
-    "submit_for_review", "get_review_submission_status", "get_github_review_context",
+    "get_review_settings", "submit_for_review", "get_review_submission_status", "get_github_review_context",
 })
 
 

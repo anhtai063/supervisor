@@ -253,3 +253,36 @@ Supervisor xác nhận approved cho 234b303. GitHub merge a50f50d vào codex/sup
 Supervisor MCP lưu request release-d5d98af-device-repair-v1 với status finalized, verdict done và stop_active=false. Nhật ký và PostgreSQL xác nhận thu hồi credential review. API xác nhận thu hồi credential nộp báo cáo.
 
 **Nhật ký điều phối.** Agent chính đối chiếu duyệt, merge, kiểm tra cây nguồn, triển khai, xác minh dịch vụ, nộp SHA và đọc lại kết quả. Lượt phát hành dùng kết quả smoke production của bản đã duyệt ở mục trước.
+
+### 13/12/2026 — Tự động hóa GitHub Review, D1–D7
+
+Kế hoạch trước khi sửa mã. Dùng credential ghép nối cho CLI và Connector, gắn quyết định vào danh tính GitHub của reviewer, cấu hình Direct/Integration/Manual theo project. Tách quyền merge, mặc định tắt, kiểm tra STOP generation và SHA trước phát lệnh. Deployment độc lập. Kiểm thử cổng kiến trúc, hồi quy và staging cách ly, đối soát sự cố và ghi kết quả tại đây.
+
+**Kết quả triển khai trên nhánh `codex/supervisor-task/review-automation-d1-d7`.** Cây nguồn ban đầu của `agent/supervisor` và `origin/main` trùng nhau. Chọn base `d7bf69a` trên main để giữ lịch sử của nhánh đích. Không di chuyển file.
+
+| Phần | Mã và hành vi |
+| --- | --- |
+| CLI và MCP | `src/cli/supervisor_review.py`, CLI, Connector và router cung cấp submit, review, status và thông tin workflow theo quyền của project đã ghép nối. |
+| Quyết định của người duyệt | `projects/change-review.jsx`, Bootstrap và Verification `change_review.py` ràng buộc OAuth PKCE một lần với người duyệt, marker và SHA. Từ chối tự duyệt. |
+| Chính sách | Project, `release-branches.jsx` và migration 028 quản lý Manual, Direct, Integration theo revision. Tự động hóa mặc định tắt. |
+| Thực thi | Verification domain/application, `merge_queue.py`, `github_merge.py`, migration 029, Bootstrap và service worker riêng. Project tự kiểm tra quyền và khóa dữ liệu của mình. Giữ ranh giới transaction hiện có, không giữ transaction qua HTTP. |
+| Đối soát và vận hành | Lưu trạng thái trước khi gửi, kiểm tra cha và tree của commit, chỉ fast-forward bằng App riêng khi promotion. Đối soát khi mất phản hồi, không gửi lại lệnh ghi mù. Xem `src/backend/DECISIONS.md` và `deploy/github-review.md`. |
+
+**Kiểm chứng.** Không thay đổi baseline hoặc nới cổng kiến trúc. Hai assertion migration kiểm tra đủ 001–029. Đã sửa lỗi migration, tách khóa advisory của worker, giữ marker ở chế độ thủ công và chặn tự động khi có veto cùng head. Chỉ cho phép tự động khi kiểm chứng được giới hạn nhánh của App trên GitHub. STOP và thu hồi quyền chặn phát lệnh tiếp theo. Không thể hủy một lệnh GitHub đã nhận.
+
+- Windows `python -m pytest -q` với Git config cô lập đạt 408, bỏ qua 382, 2 cảnh báo. Chạy lại cổng kiến trúc cùng nhóm GitHub, CLI, OAuth và Desktop sau các sửa đổi cuối đạt 82, 2 cảnh báo. Frontend `pnpm build` tạo 8/8 trang.
+- Staging Linux dùng PostgreSQL 16.16 tạm, database riêng từng lượt. Lần đầu 6 lỗi, 722 đạt, 19 bỏ qua. Sau sửa chạy nhóm 91 ca đạt. Lượt cuối `python -m pytest -q -rfs --tb=short` theo nhóm đạt 98/98, 1 cảnh báo, gồm migration, architecture, preflight, hàng đợi merge, recovery, quyền và MCP HTTP hai project. Thu hồi A không ảnh hưởng B. Không cộng dồn các lượt có ca trùng.
+- PostgreSQL và MCP dùng thật trong môi trường cô lập. OAuth và GitHub HTTP dùng giả lập. Chưa xác nhận trực tiếp ruleset, quyền hai installation, duyệt, squash hay promotion trên GitHub. Cần cấu hình App staging riêng trước khi bật. Không triển khai production.
+- Phiên Codex không liệt kê Supervisor MCP, `supervisor status` báo lỗi ghép nối hoặc quyền thiết bị. Chưa xác thực được tới `https://ubuntu-1.tail1c890f.ts.net/mcp` cho repo này. Chưa gửi yêu cầu review. Không dùng lại credential tạm của PR trước.
+
+**Hồi quy staging đầy đủ.** `python -m pytest -q -rfs --tb=short` đạt 771, bỏ qua 19, 1 cảnh báo, 0 lỗi trong 775,74 giây. Không ghi nhận lỗi mới so với baseline trên các ca đã chạy. Các ca bỏ qua cần Windows, namespace/cgroup Linux, checkout cố định, sample-pilot hoặc Git HTTPS riêng. Hai lượt full có trước các điều chỉnh cuối về marker, team và ca MCP bổ sung. Nhóm 82 và 98 ca ở trên kiểm tra bản cuối. Đã dọn PostgreSQL và thư mục staging tạm cùng 7 gói cục bộ.
+
+**Nhật ký điều phối**
+
+| Vai trò | Phạm vi | Kết quả |
+| --- | --- | --- |
+| cli5 | CLI, Connector, test CLI | Đã tích hợp |
+| ui5 | Web Admin, change_review, test OAuth | Đã tích hợp, build đạt |
+| branch5 | Project, release-branches, migration 028, test policy và GitHub | Đã tích hợp |
+| review5 | Đọc độc lập toàn diff | PASS sau sửa các điểm về nhánh đích, veto, marker và đối soát |
+| Agent chính | Bootstrap, MCP, Verification, migration 029, service, kiểm thử worker và workflow, tài liệu và tích hợp | Tự kiểm tra diff, cổng kiến trúc, full Windows và staging, kiểm thử lại các thay đổi cuối và dọn môi trường |
