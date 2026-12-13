@@ -15,6 +15,44 @@ from tests.test_management_api import ADMIN, ORIGIN, REMOTE, VIEWER, _login, _re
 EXCHANGE = "/api/connector/exchange"
 
 
+def test_device_initiated_pairing(schema_dsn, monkeypatch):
+    import secrets
+    from unittest.mock import Mock
+    from modules.bootstrap.interface.server import Config, build_app
+
+    migrate_postgres(schema_dsn)
+    admin = _login(schema_dsn, ADMIN)
+    project = _register(admin, "device-flow")
+    monkeypatch.setenv("SUPERVISOR_POSTGRES_DSN", schema_dsn)
+    monkeypatch.setenv("SUPERVISOR_ADMIN_SECRET", ADMIN)
+    monkeypatch.setenv("SUPERVISOR_ADMIN_ORIGIN", ORIGIN)
+    app = build_app(Config(host="127.0.0.1", port=8765), managed_router=Mock())
+    desktop = TestClient(app, base_url=ORIGIN)
+    base = "/api/connector/device/"
+    poll = {"code": "K2RH7P", "device_secret": secrets.token_urlsafe(32)}
+    start = {**poll, "name": "Desktop smoke", "git_remote": REMOTE}
+    assert desktop.post(base + "start", json=start).status_code in (200, 201)
+    assert desktop.post(base + "poll", json=poll).status_code == 202
+    url = f"/api/admin/projects/{project['id']}/connectors"
+    approval = {"action": "approve", "workflow_id": project["workflow_id"], "code": poll["code"]}
+    assert desktop.post(url, json=approval).status_code in (401, 403)
+    assert admin.post(url, json=approval).is_success
+    assert desktop.post(base + "poll", json={**poll, "device_secret": secrets.token_urlsafe(32)}).is_client_error
+    linked = desktop.post(base + "poll", json=poll)
+    assert linked.is_success
+    binding = linked.json()
+    assert binding["workflow_id"] == project["workflow_id"]
+    assert ProjectRegistry(schema_dsn).resolve_agent_workflow(binding["token"], binding["workflow_id"])
+    assert desktop.post(base + "poll", json=poll).is_client_error
+    retry = {**poll, "code": "Z3T7PA"}
+    assert desktop.post(base + "start", json={**start, **retry}).is_success
+    assert admin.post(url, json={**approval, "code": retry["code"]}).is_success
+    stop = f"/api/admin/projects/{project['id']}/workflows/{project['workflow_id']}/stop"
+    for active in (True, False):
+        assert admin.post(stop, json={"active": active}).is_success
+    assert desktop.post(base + "poll", json=retry).is_client_error
+
+
 def test_exchange_requires_https_and_json_without_database():
     app = build_management("unused", ADMIN, ORIGIN)
     client = TestClient(app, base_url=ORIGIN)

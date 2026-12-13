@@ -1,6 +1,52 @@
 """Project-owned pairing and device queries. The caller owns the transaction."""
 
 
+def start_request(db, code_hash, secret_hash, source, remote, name):
+    # Serialize reservations so parallel callers cannot exceed either limit.
+    db.execute("LOCK TABLE connector_device_requests IN SHARE ROW EXCLUSIVE MODE")
+    db.execute("DELETE FROM connector_device_requests WHERE expires_at <= clock_timestamp()")
+    total, local = db.execute("""
+        SELECT count(*), count(*) FILTER (WHERE source=%s) FROM connector_device_requests
+    """, (source,)).fetchone()
+    if total >= 2048 or local >= 32:
+        return "limited"
+    row = db.execute("""
+        INSERT INTO connector_device_requests (code_hash,secret_hash,source,git_remote,device_name)
+        VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING expires_at
+    """, (code_hash, secret_hash, source, remote, name)).fetchone()
+    return "started" if row else "collision"
+
+
+def pending_remote(db, code_hash):
+    return db.execute("""
+        SELECT git_remote FROM connector_device_requests WHERE code_hash=%s AND workflow_id IS NULL
+        AND expires_at > clock_timestamp() FOR UPDATE
+    """, (code_hash,)).fetchone()
+
+
+def approve_request(db, code_hash, project, workflow, generation):
+    return db.execute("""
+        UPDATE connector_device_requests SET project_id=%s, workflow_id=%s, stop_generation=%s
+        WHERE code_hash=%s AND workflow_id IS NULL AND expires_at > clock_timestamp()
+        RETURNING device_name
+    """, (project, workflow, generation, code_hash)).fetchone()
+
+
+def poll_request(db, code_hash, secret_hash):
+    return db.execute("""
+        SELECT project_id,workflow_id,stop_generation,git_remote,device_name
+        FROM connector_device_requests WHERE code_hash=%s AND secret_hash=%s
+        AND expires_at > clock_timestamp() FOR UPDATE
+    """, (code_hash, secret_hash)).fetchone()
+
+
+def consume_request(db, code_hash):
+    return db.execute("""
+        DELETE FROM connector_device_requests WHERE code_hash=%s AND expires_at > clock_timestamp()
+        RETURNING code_hash
+    """, (code_hash,)).fetchone()
+
+
 def devices(db, project):
     return db.execute("""
         SELECT credential_id, connector_name, connector_workflow_id, issued_at, revoked_at

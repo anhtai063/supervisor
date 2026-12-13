@@ -34,7 +34,7 @@ def build_handler(*, connect, unique_violation, admin_secret, viewer_secret, sec
                   respond, error, accounts, vault, access_sql, project_sql,
                   onboarding_sql, setup_jobs, setup_state, environment_catalog, inventory, account_endpoint,
                   register, audit, reviewer_provider_endpoint, devices):
-    administer_devices, exchange = connector_actions(
+    administer_devices, exchange, device_request = connector_actions(
         devices=devices, project_sql=project_sql, audit=audit, respond=respond, error=error, origin=origin,
     )
     authorized, login, logout = session_actions(
@@ -98,6 +98,9 @@ def build_handler(*, connect, unique_violation, admin_secret, viewer_secret, sec
 
     def handle(request, data):
         path = request.action
+        if path in ('start', 'poll') and request.method == 'POST':
+            with connect() as db:
+                return device_request(db, path, data, request.source)
         if path == 'exchange' and request.method == 'POST':
             with connect() as db:
                 return exchange(db, data)

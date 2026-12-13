@@ -171,3 +171,43 @@ Lệnh `pnpm build` tại frontend và cài gói connector trong venv tạm đ�
 Full suite Linux với PostgreSQL 16 và fixture HTTPS chạy `python -m pytest -q --tb=short -rs -p no:cacheprovider` đạt 691 passed, 6 skipped, 0 failed trong 452,87 giây. Bốn ca Windows Job Object và hai ca cgroup v2 đã đạt ở Windows và QEMU tương ứng. Snapshot full suite đi trước chỉnh sửa cuối về cấu hình HTTP kế thừa và thông báo lỗi connector. Lượt 28 ca nêu trên và kiểm thử app-server dùng phiên bản cuối. Không có lỗi mới so với baseline. `git diff --cached --check` đạt.
 
 **Nhật ký điều phối.** `connector_api` phụ trách backend, migration và test API. `desktop_ui` phụ trách Web Admin. `desktop_connector` phụ trách gói Python và kiểm thử STDIO. `connector_review` rà soát độc lập, kết luận PASS sau sửa. Agent chính cập nhật module map, cổng kiến trúc, ledger và hướng dẫn, kiểm tra diff, chạy build, thử hai thread của app-server và chạy test trên Windows, Linux.
+
+### Kiểm tra Agent Connector trên production ngày 13/12/2026
+
+Bản phát hành `60d5fa07d840b2c0dcdc316f239a6c7a602ace55` đã được Supervisor ghi nhận với verdict `done`. Endpoint HTTPS `/mcp` trả HTTP 401 khi gọi thiếu credential.
+
+Phép thử hai project qua runtime Codex Desktop dừng trước khi cấp mã ghép nối. Cả hai workflow smoke `mcp-v2-smoke-4f524a2-b0b116a6` và `production-release-smoke-0f4d2c5` đang STOP. Truy vấn PostgreSQL chỉ đọc xác nhận production chỉ có một workflow hoạt động, thuộc project `supervisor`. Giữ nguyên STOP. Lượt thử không tạo credential thiết bị.
+
+Kết quả production còn chờ hai workflow được phép ghép nối. Việc ghép nối đồng thời, thời gian phản hồi sau thu hồi và khả năng hoạt động của project còn lại chưa được xác nhận trên production. Trên staging, cả hai thread trả kết quả trong 0,296 giây sau khi thu hồi token project A. A báo lỗi quyền và B vẫn hoạt động.
+
+**Nhật ký điều phối.** Agent chính chạy phép thử với hai project smoke, kiểm tra endpoint, đối chiếu trạng thái workflow bằng truy vấn chỉ đọc và cập nhật báo cáo. Lượt xác minh này không sửa mã nguồn.
+
+### Xác nhận hai workflow smoke mới trên production
+
+Đã tạo `desktop-prod-smoke-a` (`bdc93eda-8cf9-4d59-9ae8-d6a849767fbb`) và `desktop-prod-smoke-b` (`f0bf4187-3f35-48d3-a2d4-0369941811ba`) qua Web Admin. Mỗi checkout ghép nối thành công và Windows Credential Manager lưu đúng workflow tương ứng. Hai thread chạy đồng thời trong cùng `codex app-server` đi kèm Codex Desktop. Cả hai connector đều báo `ready` và gọi `get_report_status` thành công qua endpoint HTTPS production.
+
+Sau khi thu hồi credential thiết bị của A qua Web Admin, hai lệnh MCP gửi đồng thời trả kết quả trong tổng cộng 0,301 giây. A nhận lỗi quyền và B tiếp tục gọi thành công. Đã thu hồi credential còn lại và dọn credential thử nghiệm trên Windows. Truy vấn sau kiểm thử xác nhận hai workflow smoke cũ vẫn STOP và workflow `supervisor` vẫn hoạt động. Hai workflow mới được giữ lại để dùng cho smoke test.
+
+**Nhật ký điều phối.** Agent chính tạo workflow, ghép nối và chạy kịch bản kiểm thử production, kiểm tra cleanup và đối chiếu STOP. Phép thử xác nhận qua runtime Codex Desktop, chưa thao tác trên hai cửa sổ giao diện.
+
+### Kiểm tra khả năng thao tác trên giao diện Codex Desktop
+
+Computer Use không tìm thấy cửa sổ Codex Desktop có thể điều khiển. Khi thử mở executable của gói OpenAI.Codex đã cài, công cụ trả về `product policy blocks this app`. Phép thử qua giao diện chưa chạy. Lượt này không cấp thêm mã ghép nối hay credential production. Kết quả 301 ms và việc thu hồi cả hai credential ở mục trên thuộc phép thử runtime.
+
+### E2E CLI connect và init trên production
+
+Chạy executable `supervisor connect` một lần với cấu hình người dùng QA tạm, kiểm tra URL production đã lưu, sau đó chạy `supervisor init` qua terminal tương tác trên hai checkout độc lập. A dùng Git origin tự dò, B nhập URL Git. Cả hai ghép nối bằng mã production thật. Đã đối chiếu workflow ID trong file repo và Windows Credential Manager với workflow đã chọn cho từng project.
+
+Hai thread đồng thời trong app-server của Codex Desktop đều báo ready và gọi thành công `get_report_status`. Sau khi Web Admin thu hồi thiết bị A, gửi hai lệnh đồng thời trên hai thread cũ. A trả lỗi, B trả `unknown_request` đúng như dự kiến, tổng thời gian 0,3005 giây (ngưỡng 5 giây). Đã thu hồi cả hai thiết bị, xóa hai credential Windows và dọn checkout cùng cấu hình QA tạm. Chưa xác minh thao tác mở hai project trên cửa sổ Desktop.
+
+**Nhật ký điều phối.** Agent chính chạy CLI đã cài, kiểm tra hai workflow, kết quả MCP, thời gian phản hồi và kết quả cleanup. Kịch bản kết thúc với exit code 0.
+
+Đã cài CLI cho tài khoản Windows của người kiểm thử trong `%LOCALAPPDATA%\Programs\SupervisorCLI\venv`. CMD tìm thấy launcher qua `where supervisor`. Cả `supervisor connect --help` và `supervisor init --help` đều chạy được. Hai checkout giao diện đã có đúng Git origin. Đang chờ kết quả thao tác trên Codex Desktop trước khi ghi verdict giao diện và thu hồi credential của lượt này.
+
+### Thiết bị khởi tạo mã ghép nối
+
+CLI tạo mã 6 ký tự và giữ bí mật riêng của phiên. Web Admin duyệt mã cho workflow. CLI kiểm tra kết quả trong tối đa 5 phút. Migration 027 bổ sung yêu cầu đang chờ. API kiểm tra Git remote, quyền quản trị, vòng đời STOP và chỉ phát token một lần cho thiết bị có bí mật tương ứng.
+
+Linux PostgreSQL QA chạy pytest với 693 passed, 9 skipped, 1 warning. Bốn ca Windows, hai ca cgroup và ba ca cần fixture Git chưa chạy. Nhóm 16 ca gồm cổng kiến trúc, migration, API qua build_app, CLI và MCP đạt. Web Admin build thành công. Chưa thử luồng mới trên production. Workspace còn cấu hình /v2/mcp và thiếu credential Agent để nộp review.
+
+**Nhật ký điều phối.** device_backend viết API và migration trước khi bị ngắt do hạn mức. device_web sửa Web Admin. device_cli viết CLI và test. Agent chính sửa định tuyến sau review, cập nhật module map, kiểm tra STOP và migration, chạy test và build. device_review_final xác nhận PASS sau sửa.
