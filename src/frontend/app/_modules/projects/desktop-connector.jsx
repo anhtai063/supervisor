@@ -9,6 +9,7 @@ export default function DesktopConnector({project, call, onClose}) {
   const endpoint = base + '/connectors';
   const [devices, setDevices] = useState(null);
   const [workflows, setWorkflows] = useState([]);
+  const [code, setCode] = useState('');
   const [pairing, setPairing] = useState(null);
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(true);
@@ -48,9 +49,12 @@ export default function DesktopConnector({project, call, onClose}) {
       if (data.action === 'revoke') {
         setDevices(items => items.map(item => item.id === data.id ? {...item, revoked: true} : item));
         setMessage({text: 'Đã thu hồi quyền truy cập.'});
-      } else {
-        const target = data.action === 'rotate' ? devices.find(item => item.id === data.id) : data;
+      } else if (data.action === 'rotate') {
+        const target = devices.find(item => item.id === data.id);
         setPairing({...result, name: target.name, workflow: target.workflow_id});
+      } else {
+        setCode('');
+        setMessage({text: 'Đã duyệt thiết bị. CMD sẽ tự hoàn tất kết nối. Sau đó chọn Làm mới để xem thiết bị.'});
       }
     } catch (error) {
       setMessage({error: true, text: error.message});
@@ -63,7 +67,7 @@ export default function DesktopConnector({project, call, onClose}) {
     <div className="space-y-4">
       <p className="break-words">{project.name} · <code>{project.key}</code></p>
       {pairing ? <section className="space-y-3">
-        <h3 className="font-semibold break-all">Ghép nối {pairing.name}</h3>
+        <h3 className="font-semibold break-all">Đổi khóa cho {pairing.name}</h3>
         <p className="admin-mono break-all">{pairing.workflow}</p>
         <p>Trên máy đã cài Supervisor Connector, mở terminal tại thư mục gốc của kho mã dự án và chạy lệnh sau.</p>
         {window.location.protocol !== 'https:' && <p>Thay SERVER bằng tên miền HTTPS của Supervisor, kèm cổng nếu cần.</p>}
@@ -76,17 +80,20 @@ export default function DesktopConnector({project, call, onClose}) {
         {workflows.length ? <form className="admin-form" onSubmit={event => {
           event.preventDefault();
           const data = formValues(event.currentTarget);
-          submit({action: 'pair', name: data.name.trim(), workflow_id: data.workflow_id});
+          submit({action: 'approve', code: data.code, workflow_id: data.workflow_id});
         }}>
-          <label>Tên thiết bị
-            <input className="admin-input" name="name" required maxLength={80} pattern=".*\S.*" />
+          <p>Chạy <code>supervisor init</code> tại thư mục dự án. Nhập mã từ CMD của thiết bị cần cấp quyền và chọn workflow.</p>
+          <label>Mã thiết bị (6 ký tự)
+            <input className="admin-input admin-mono" name="code" required minLength={6} maxLength={6}
+              pattern="[A-Z0-9]{6}" autoComplete="off" spellCheck={false} value={code} disabled={busy}
+              onChange={event => setCode(event.target.value.toUpperCase())} />
           </label>
           <label>Workflow
             <select className="admin-input" name="workflow_id" required>
               {workflows.map(flow => <option key={flow.id} value={flow.id}>{flow.id}</option>)}
             </select>
           </label>
-          <button className="admin-button primary" disabled={busy}>Tạo mã ghép nối</button>
+          <button className="admin-button primary" disabled={busy}>Duyệt thiết bị</button>
         </form> : <p>Cần có workflow chưa bị dừng để ghép nối thiết bị.</p>}
         <section className="space-y-3">
           <h3 className="font-semibold">Thiết bị</h3>

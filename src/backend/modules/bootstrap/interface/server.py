@@ -120,7 +120,7 @@ def build_app(config: Config, *, managed_router: ManagedRouter):
 
     admin_secret = os.environ.get("SUPERVISOR_ADMIN_SECRET", "")
     if admin_secret:
-        from modules.bootstrap.interface.management import CONNECTOR_EXCHANGE, build_management
+        from modules.bootstrap.interface.management import CONNECTOR_PATHS, build_management
         vault_keys = load_vault_keys(os.environ)
         management = build_management(os.environ["SUPERVISOR_POSTGRES_DSN"], admin_secret,
                                       os.environ["SUPERVISOR_ADMIN_ORIGIN"],
@@ -131,7 +131,7 @@ def build_app(config: Config, *, managed_router: ManagedRouter):
         async def dispatch(scope, receive, send):
             path = scope.get("path", "")
             is_management = (path.startswith("/api/admin/") or path == "/admin"
-                             or path.startswith("/admin/") or path == CONNECTOR_EXCHANGE)
+                             or path.startswith("/admin/") or path in CONNECTOR_PATHS)
             target = management if scope["type"] == "http" and is_management else protected
             await target(scope, receive, send)
         return dispatch
