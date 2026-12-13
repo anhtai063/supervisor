@@ -1,4 +1,6 @@
 """MP-30-01: supervised setup worker lifecycle (PostgreSQL tests use one temporary schema per test)."""
+import os
+from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
 import signal
 import threading
 import time
@@ -7,13 +9,13 @@ import pytest
 
 from modules.onboarding.infrastructure import setup_jobs
 from modules.bootstrap.interface import setup_worker
-from modules.onboarding.application.setup_worker import SetupWorker, WorkerAlreadyRunning, WorkerLost
+from modules.onboarding.application.setup_worker import WorkerAlreadyRunning, WorkerLost
 from tests.test_management_api import ADMIN, schema_dsn  # noqa: F401
 from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
 
 
 def worker_for(dsn, **kw):
-    return SetupWorker(dsn, "/unused", HOSTS, **{"poll_interval": 0.05, **kw})
+    return setup_worker.build_worker(dsn, "/unused", HOSTS, **{"poll_interval": 0.05, **kw})
 
 
 def queue(admin, project, step=2):
@@ -37,7 +39,7 @@ def test_poll_interval_is_bounded():
 
 
 def test_first_signal_requests_a_graceful_stop_and_the_second_exits():
-    worker = SetupWorker("dbname=unused", "/unused", HOSTS)
+    worker = setup_worker.build_worker("dbname=unused", "/unused", HOSTS)
     previous = setup_worker.install_signal_handlers(worker)
     try:
         handler = signal.getsignal(signal.SIGTERM)
@@ -75,7 +77,7 @@ def test_only_one_worker_owns_the_queue(schema_dsn):
     try:
         with pytest.raises(WorkerAlreadyRunning):
             second.start()
-        assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is False  # the one-shot runner backs off too
+        assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is False  # the one-shot runner backs off too
     finally:
         first.close()
     second.start()  # the lock is released with the connection
@@ -102,7 +104,7 @@ def test_graceful_stop_finishes_the_running_job_and_takes_no_new_one(schema_dsn,
     admin, project, db = _setup(schema_dsn)
     entered, release, runs = threading.Event(), threading.Event(), []
 
-    def slow(root, p, step, remote, branch, hosts):
+    def slow(root, p, step, remote, branch, hosts, process_env):
         runs.append(step)
         entered.set()
         assert release.wait(20)

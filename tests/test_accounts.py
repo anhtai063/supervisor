@@ -4,36 +4,37 @@ from uuid import uuid4
 
 import pytest
 
-from modules.access.infrastructure import accounts
-from modules.access.infrastructure.accounts import AccountError
+from modules.access.domain.account_rules import AccountError, normalize_username, validate_password
+from modules.access.infrastructure import accounts as passwords
+from modules.bootstrap.infrastructure import accounts
 
 GOOD = "correct horse battery staple"
 
 
 @pytest.fixture(autouse=True)
 def cheap_scrypt(monkeypatch):
-    monkeypatch.setattr(accounts, "SCRYPT_N", 2 ** 10)
+    monkeypatch.setattr(passwords, "SCRYPT_N", 2 ** 10)
 
 
 def test_hash_is_salted_verifiable_and_hides_the_password():
-    a, b = accounts.hash_password(GOOD), accounts.hash_password(GOOD)
+    a, b = passwords.hash_password(GOOD), passwords.hash_password(GOOD)
     assert a != b and GOOD not in a and a.startswith("scrypt$")
-    assert accounts.verify_password(GOOD, a) and not accounts.verify_password(GOOD + "x", a)
+    assert passwords.verify_password(GOOD, a) and not passwords.verify_password(GOOD + "x", a)
     for broken in ("", "scrypt$1$8$1$AA$AA", "md5$x", "scrypt$99999999$8$1$AAAA$AAAA", a.rsplit("$", 1)[0], a + "!"):
-        assert not accounts.verify_password(GOOD, broken)
+        assert not passwords.verify_password(GOOD, broken)
 
 
 @pytest.mark.parametrize("bad", ["", "short", "a" * 300, "aaaaaaaaaaaaaaaa", "has\0nul-character-x", "alice-password-1", None, 12345678901234])
 def test_weak_or_malformed_passwords_are_rejected(bad):
     with pytest.raises(AccountError):
-        accounts.validate_password(bad, "alice")
+        validate_password(bad, "alice")
 
 
 @pytest.mark.parametrize("bad", ["ab", "1abc", "Has Space", "x" * 65, "", None, "a/b"])
 def test_username_rules(bad):
     with pytest.raises(AccountError):
-        accounts.normalize_username(bad)
-    assert accounts.normalize_username("  Alice.Smith ") == "alice.smith"
+        normalize_username(bad)
+    assert normalize_username("  Alice.Smith ") == "alice.smith"
 
 
 @pytest.fixture()
@@ -42,8 +43,8 @@ def db():
     if not dsn:
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required")
     import psycopg
-    from modules.project.infrastructure.project_registry import ProjectRegistry
-    ProjectRegistry(dsn).migrate()
+    from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+    migrate_postgres(dsn)
     with psycopg.connect(dsn) as conn:
         conn.execute("DELETE FROM management_sessions")
         conn.execute("DELETE FROM management_audit WHERE actor_id IS NOT NULL OR subject_id IS NOT NULL")

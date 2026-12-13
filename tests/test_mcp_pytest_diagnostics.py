@@ -7,7 +7,8 @@ from uuid import uuid4
 
 import pytest
 
-from server import Config
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+from modules.bootstrap.interface.server import Config
 from tests.test_management_api import schema_dsn
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command
@@ -26,11 +27,12 @@ def test_pytest_diagnostics_copies_packaged_plugin(tmp_path):
 
 def managed_client(tmp_path, dsn, repo, test_cmd):
     from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
-    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.domain.registration import ProjectRegistration
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     project, workflow = uuid4(), uuid4()
     registry = ProjectRegistry(dsn)
-    registry.migrate()
+    migrate_postgres(dsn)
     registry.register(ProjectRegistration(
         project, f"pytest-report-{project}", "Pytest report", "", repo.origin, "main",
     ), workflow)

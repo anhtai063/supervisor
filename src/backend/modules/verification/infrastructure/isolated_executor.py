@@ -137,9 +137,8 @@ def fetch_environment(identity: FetchIdentity) -> dict[str, str]:
     return env
 
 
-def explicit_environment(policy: ExecutionPolicy, scratch: str, source=None) -> dict[str, str]:
+def explicit_environment(policy: ExecutionPolicy, scratch: str, source) -> dict[str, str]:
     """Build the whole environment from names, never by filtering a copy of the service environment."""
-    source = os.environ if source is None else source
     names = (_WINDOWS_ENV if os.name == "nt" else _POSIX_ENV) + tuple(policy.env_allow)
     env = {name: source[name] for name in names if name in source}
     for name in _SCRATCH_NAMES:

@@ -13,7 +13,8 @@ from uuid import UUID, uuid4
 
 from modules.policy.domain import rules
 from modules.policy.domain.decision_context import DecisionContext
-from modules.workflow.infrastructure.managed_report_storage import ManagedReportClaim, ManagedReportStorage
+from modules.workflow.domain.report import ManagedReportClaim
+from modules.workflow.application.report_store import ReportStore
 from modules.project.application.project_routing import ProjectWorkflow
 from modules.policy.domain.task_manifest import (
     FULL_OID, ManifestError, TaskEvidence, TaskManifest, TaskSelection,
@@ -35,7 +36,7 @@ class WorkflowExecution:
 
 
 class ManagedWorkflowOperations:
-    def __init__(self, store: ManagedReportStorage, executions: dict[tuple[UUID, UUID], WorkflowExecution],
+    def __init__(self, store: ReportStore, executions: dict[tuple[UUID, UUID], WorkflowExecution],
                  *, lock_check_sec: float = 2.0, cleanup_sec: float = 10.0, resolve_execution=None):
         self._store = store
         self._executions = MappingProxyType(dict(executions))
@@ -74,7 +75,7 @@ class ManagedWorkflowOperations:
         while True:
             await asyncio.sleep(self._lock_check_sec)
             try:
-                await asyncio.to_thread(authority.execute, "SELECT 1")
+                await asyncio.to_thread(self._store.check_runtime_owner, authority)
             except Exception:  # noqa: BLE001 - any failure of the lock session means ownership is gone
                 self._lose_ownership()
                 return
@@ -124,7 +125,7 @@ class ManagedWorkflowOperations:
                 self._authority = None
 
     async def report_and_wait(self, context: ProjectWorkflow, request_id: str, summary: str, commit: str,
-                              test_output: str, *, task_id: str | None, manifest_revision: int | None) -> str:
+                              test_output: str, *, task_id: str | None, manifest_revision: int | None) -> dict:
         scope = (context.project.id, context.workflow_id)
         execution = self._executions.get(scope)
         if execution is None and self._resolve_execution is not None and not self._lost:
@@ -158,7 +159,7 @@ class ManagedWorkflowOperations:
             if record is None:
                 raise ValueError("managed reports require a full commit SHA")
             if record.state == "finalized":
-                return json.dumps(record.response)
+                return record.response
             return await self.get_report_status(context, request_id)
         task = asyncio.create_task(
             self._execute_report(context, execution, request_id, fingerprint, commit, summary, selection, old_digest),
@@ -167,7 +168,7 @@ class ManagedWorkflowOperations:
         task.add_done_callback(self._complete)
         return await asyncio.shield(task)
 
-    async def _execute_report(self, context, execution, request_id, fingerprint, commit, summary, selection, old_digest) -> str:
+    async def _execute_report(self, context, execution, request_id, fingerprint, commit, summary, selection, old_digest) -> dict:
         if self._lost:
             raise RuntimeError(_LOST)
         scope = (context.project.id, context.workflow_id)
@@ -175,7 +176,7 @@ class ManagedWorkflowOperations:
         if self._lost:
             raise RuntimeError(_LOST)
         if record.state == "finalized":
-            return json.dumps(record.response)
+            return record.response
         claim = await asyncio.to_thread(self._store.claim, *scope, request_id, self._owner)
         if claim is None:
             if self._lost:
@@ -183,7 +184,7 @@ class ManagedWorkflowOperations:
             record = (await asyncio.to_thread(self._store.reject_for_stop, *scope, request_id)
                       or await asyncio.to_thread(self._store.status, *scope, request_id))
             if record.state == "finalized":
-                return json.dumps(record.response)
+                return record.response
             return await self.get_report_status(context, request_id)
         return await self._run(context, execution, claim, commit, summary, selection)
 
@@ -193,7 +194,7 @@ class ManagedWorkflowOperations:
         if not task.cancelled():
             task.exception()
 
-    async def _run(self, context, execution, claim, commit, summary, selection) -> str:
+    async def _run(self, context, execution, claim, commit, summary, selection) -> dict:
         try:
             if self._lost:
                 raise RuntimeError(_LOST)
@@ -208,7 +209,7 @@ class ManagedWorkflowOperations:
             raise
 
     async def _process(self, context: ProjectWorkflow, execution: WorkflowExecution, claim: ManagedReportClaim,
-                       commit: str, summary: str, selection: TaskSelection | None) -> str:
+                       commit: str, summary: str, selection: TaskSelection | None) -> dict:
         verifier = execution.verifier
         stop = not await asyncio.to_thread(self._store.claim_is_active, claim)
         client_blocked = "Client reported a blocker." if summary.strip().startswith("BLOCKED:") else None
@@ -318,23 +319,22 @@ class ManagedWorkflowOperations:
         record = await asyncio.to_thread(
             self._store.status, claim.project_id, claim.workflow_id, claim.request_id,
         )
-        return json.dumps(record.response)
+        return record.response
 
-    async def get_report_status(self, context: ProjectWorkflow, request_id: str) -> str:
+    async def get_report_status(self, context: ProjectWorkflow, request_id: str) -> dict:
         scope = (context.project.id, context.workflow_id)
         record = await asyncio.to_thread(self._store.status, *scope, request_id)
         stop = await asyncio.to_thread(self._store.stop_active, *scope)
-        return json.dumps({"request_id": request_id, "status": record.state if record else "unknown_request",
-                           "stop_active": stop, "result": record.response if record else None})
+        return {"request_id": request_id, "status": record.state if record else "unknown_request",
+                "stop_active": stop, "result": record.response if record else None}
 
-    async def list_pending_decisions(self, context: ProjectWorkflow) -> str:
+    async def list_pending_decisions(self, context: ProjectWorkflow) -> list[dict]:
         if self._lost:
             raise RuntimeError(_LOST)
-        rows = await asyncio.to_thread(self._store.pending_reviews, context.project.id, context.workflow_id)
-        return json.dumps(rows)
+        return await asyncio.to_thread(self._store.pending_reviews, context.project.id, context.workflow_id)
 
     async def submit_review(self, context: ProjectWorkflow, decision_id: str, submission_id: str,
-                            context_digest: str, action: str) -> str:
+                            context_digest: str, action: str) -> dict:
         if self._lost:
             raise RuntimeError(_LOST)
         accepted = await asyncio.to_thread(
@@ -343,4 +343,4 @@ class ManagedWorkflowOperations:
         )
         if not accepted:
             raise ValueError("review is unavailable")
-        return json.dumps({"decision_id": decision_id, "status": "accepted"})
+        return {"decision_id": decision_id, "status": "accepted"}

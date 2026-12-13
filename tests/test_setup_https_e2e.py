@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import pytest
 
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
 from tests.gitrepo import git
 from tests.test_management_api import schema_dsn  # noqa: F401
 from tests.test_management_git_credentials_api import client as vault_client
@@ -65,9 +66,8 @@ def test_https_wizard_persists_retries_refreshes_and_redacts(schema_dsn, tmp_pat
     if not public_root or not https_origin or not token:
         pytest.skip("A disposable private HTTPS Git fixture is required")
     from modules.access.infrastructure.credential_vault import Keyring, new_key_entry
-    from modules.project.infrastructure.project_registry import ProjectRegistry
 
-    ProjectRegistry(schema_dsn).migrate()
+    migrate_postgres(schema_dsn)
     key_entry = new_key_entry("test")
     keys = Keyring.from_env(key_entry)
     admin = vault_client(schema_dsn, keys)

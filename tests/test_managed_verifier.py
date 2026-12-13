@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src' / 'backend'))
+from modules.bootstrap.infrastructure.process_execution import build_process_execution
 from modules.verification.application.verifier import Verifier
 
 
@@ -29,7 +30,8 @@ class ManagedVerifierTests(unittest.TestCase):
             sha = git(dev, 'rev-parse', 'HEAD')
             git(root, 'clone', str(origin), str(repo))
             verifier = Verifier(str(repo), '', f'"{sys.executable}" check.py', 20,
-                                expected_remote=str(origin), expected_branch='main')
+                                expected_remote=str(origin), expected_branch='main',
+                                execution_factory=build_process_execution)
             with patch.dict(os.environ, {'SUPERVISOR_POSTGRES_DSN': 'sentinel', 'SUPERVISOR_REVIEWER_TOKEN_TEST': 'sentinel'}):
                 self.assertEqual(verifier.verify(sha).status, 'pass')
             git(dev, 'checkout', '-b', 'other'); git(dev, 'commit', '--allow-empty', '-m', 'other')

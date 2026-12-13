@@ -1,5 +1,9 @@
 # Supervisor R1 — Migration, monitoring, backup và rollback
 
+> **Tài liệu lịch sử dành cho R1.** CLI `storage_admin.py` đã ngừng hỗ trợ.
+> Với bản hiện tại, dùng [hướng dẫn chuyển SQLite sang PostgreSQL](managed-cutover.md).
+> Các lệnh bên dưới chỉ áp dụng cho bản R1 cũ.
+
 Áp dụng khi PO nghiệm thu và **Linux full regression đã PASS**. Các lệnh dưới đây chạy từ thư mục `src/backend` bằng Python của service owner. Diễn tập dùng bản sao hoặc fixture. Thư mục dữ liệu và backup cần ACL riêng cho service owner. Dùng filesystem cục bộ hỗ trợ khóa SQLite và atomic publication cùng filesystem.
 
 ## Cutover

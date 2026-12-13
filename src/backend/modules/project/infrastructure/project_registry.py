@@ -1,54 +1,21 @@
 """PostgreSQL registry for managed projects."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from hashlib import sha256
-from pathlib import Path
 from secrets import token_urlsafe
 from uuid import UUID
 
 import psycopg
 
 from modules.access.domain.identity import ManagedPrincipal, credential_digest
-
-
-@dataclass(frozen=True, slots=True)
-class ProjectRegistration:
-    id: UUID
-    key: str
-    name: str
-    description: str
-    git_remote: str
-    git_branch: str
-
-
-@dataclass(frozen=True, slots=True)
-class ReviewBranch:
-    name: str
-    revision: int
+from modules.project.domain import registration
 
 
 class ProjectRegistry:
     def __init__(self, dsn: str):
         self._dsn = dsn
 
-    def migrate(self) -> None:
-        migrations = sorted(Path(__file__).with_name("postgres_migrations").glob("[0-9][0-9][0-9]_*.sql"))
-        with psycopg.connect(self._dsn) as db:
-            db.execute("SELECT pg_advisory_xact_lock(%s)", (1733795846,))
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS supervisor_schema_migrations (
-                    version integer PRIMARY KEY
-                )
-            """)
-            applied = {version for version, in db.execute("SELECT version FROM supervisor_schema_migrations")}
-            for migration in migrations:
-                version = int(migration.name.split("_", 1)[0])
-                if version not in applied:
-                    db.execute(migration.read_text(encoding="utf-8"))
-                    db.execute("INSERT INTO supervisor_schema_migrations VALUES (%s)", (version,))
-
-    def register(self, project: ProjectRegistration, workflow_id: UUID) -> None:
+    def register(self, project: registration.ProjectRegistration, workflow_id: UUID) -> None:
         """Create a project and its first workflow atomically."""
         with psycopg.connect(self._dsn) as db:
             db.execute(
@@ -61,7 +28,7 @@ class ProjectRegistry:
                 (project.id, workflow_id),
             )
 
-    def get_workflow(self, project_id: UUID, workflow_id: UUID) -> ProjectRegistration | None:
+    def get_workflow(self, project_id: UUID, workflow_id: UUID) -> registration.ProjectRegistration | None:
         """Trusted operator lookup; never expose this as an agent authorization check."""
         with psycopg.connect(self._dsn) as db:
             row = db.execute(
@@ -69,9 +36,9 @@ class ProjectRegistry:
                 "FROM projects p JOIN project_workflows w ON w.project_id = p.id "
                 "WHERE p.id = %s AND w.id = %s", (project_id, workflow_id),
             ).fetchone()
-        return ProjectRegistration(*row) if row else None
+        return registration.ProjectRegistration(*row) if row else None
 
-    def resolve_agent_workflow(self, token: str, workflow_id: UUID) -> ProjectRegistration | None:
+    def resolve_agent_workflow(self, token: str, workflow_id: UUID) -> registration.ProjectRegistration | None:
         """Resolve configuration using only the project granted by a valid agent token."""
         principal = self.authenticate(token.encode())
         if principal is None or principal.role != "agent":
@@ -87,7 +54,7 @@ class ProjectRegistry:
             ).fetchone()
         return ManagedPrincipal(*row, digest) if row else None
 
-    def resolve_workflow(self, principal: ManagedPrincipal, workflow_id: UUID) -> ProjectRegistration | None:
+    def resolve_workflow(self, principal: ManagedPrincipal, workflow_id: UUID) -> registration.ProjectRegistration | None:
         with psycopg.connect(self._dsn) as db:
             row = db.execute(
                 "SELECT p.id, p.project_key, p.name, p.description, p.git_remote, p.git_branch "
@@ -97,16 +64,16 @@ class ProjectRegistry:
                 "AND p.id = %s AND w.id = %s",
                 (principal.token_digest, principal.role, principal.project_id, workflow_id),
             ).fetchone()
-        return ProjectRegistration(*row) if row else None
+        return registration.ProjectRegistration(*row) if row else None
 
-    def get_review_branch(self, project_id: UUID) -> ReviewBranch | None:
+    def get_review_branch(self, project_id: UUID) -> registration.ReviewBranch | None:
         """Read review policy for an already authorized project."""
         with psycopg.connect(self._dsn) as db:
             row = db.execute(
                 "SELECT review_branch, review_branch_revision FROM project_release_branches WHERE project_id = %s",
                 (project_id,),
             ).fetchone()
-        return ReviewBranch(*row) if row else None
+        return registration.ReviewBranch(*row) if row else None
 
     def issue_agent_token(self, project_id: UUID) -> str:
         """Issue a token after the caller has authorized project administration."""

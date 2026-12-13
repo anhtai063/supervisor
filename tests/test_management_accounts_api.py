@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
 from modules.access.infrastructure import accounts
 
 ADMIN = "a" * 40
@@ -31,7 +32,7 @@ def dsn():
     with psycopg.connect(base, autocommit=True) as db:
         db.execute(f"CREATE SCHEMA {name}")
     scoped = make_conninfo(base, options=f"-c search_path={name}")
-    ProjectRegistry(scoped).migrate()
+    migrate_postgres(scoped)
     try:
         yield scoped
     finally:

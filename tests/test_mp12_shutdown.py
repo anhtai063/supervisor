@@ -15,6 +15,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
 from tests.conftest import _free_port
 from tests.gitrepo import command
 from tests.test_mp12_acceptance import (DSN, agent_call, build_operations, kill_lock_session, make_flow, tempfile_dir,
@@ -33,7 +34,7 @@ LOCK_KEY = 1733795847
 def registry():
     from modules.project.infrastructure.project_registry import ProjectRegistry
     reg = ProjectRegistry(DSN)
-    reg.migrate()
+    migrate_postgres(DSN)
     return reg
 
 
@@ -254,7 +255,7 @@ def lock_pid():
 
 @pytest.mark.skipif(os.name == "nt", reason="process exit codes and signals are verified on POSIX here")
 async def test_lock_loss_stops_the_shared_process_with_a_nonzero_code_and_a_restart_recovers(tmp_path, registry):
-    from server import EXIT_DEADLINE_SEC, EXIT_OWNERSHIP_LOST
+    from modules.bootstrap.interface.server import EXIT_DEADLINE_SEC, EXIT_OWNERSHIP_LOST
 
     beat = tmp_path / "beat"
     flow = make_flow(tmp_path, "proc", registry, budget=5, test_script=heartbeat_script(beat))
@@ -325,8 +326,8 @@ def test_watchdog_ends_the_process_even_when_shutdown_hangs(tmp_path):
     script.write_text(textwrap.dedent(f"""
         import asyncio, sys
         sys.path.insert(0, {str(SRC / "backend")!r})
-        import server
-        from server import Config
+        from modules.bootstrap.interface import server
+        from modules.bootstrap.interface.server import Config
         server.EXIT_DEADLINE_SEC = 1.5
 
         class Router:

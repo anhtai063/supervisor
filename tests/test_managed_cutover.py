@@ -8,9 +8,11 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from modules.legacy.snapshot import read_snapshot
-from modules.legacy.storage import StorageError, connect, initialize
-from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+from modules.ops.infrastructure.sqlite_snapshot import read_snapshot
+from modules.ops.infrastructure.sqlite_schema import StorageError, connect, initialize
+from modules.project.domain.registration import ProjectRegistration
+from modules.project.infrastructure.project_registry import ProjectRegistry
 from modules.workflow.infrastructure.managed_report_storage import ManagedReportConflict, ManagedReportStorage
 from tests.test_management_api import schema_dsn
 from tools.import_legacy import apply
@@ -38,7 +40,7 @@ def test_stopped_import_and_replay(tmp_path, schema_dsn):
                    (fingerprint.hex(), "2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z", '{"verdict":"continue"}'))
     args = Namespace(project=uuid4(), workflow=uuid4(), remote="https://example.org/repo.git")
     registry = ProjectRegistry(schema_dsn)
-    registry.migrate()
+    migrate_postgres(schema_dsn)
     registry.register(ProjectRegistration(args.project, "imported", "Imported", "", args.remote, "main"), args.workflow)
     store = ManagedReportStorage(schema_dsn)
     scope = args.project, args.workflow

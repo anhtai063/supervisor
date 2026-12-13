@@ -7,8 +7,10 @@ import time
 
 import pytest
 
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
 from modules.verification.infrastructure.isolated_executor import ExecutionPolicy, explicit_environment, namespaces_available
 from tests.gitrepo import Sandbox, command
+from modules.bootstrap.infrastructure.process_execution import build_process_execution
 from modules.verification.application.verifier import Verifier
 
 posix_only = pytest.mark.skipif(os.name == "nt", reason="POSIX resource limits and PID namespaces")
@@ -17,7 +19,7 @@ posix_only = pytest.mark.skipif(os.name == "nt", reason="POSIX resource limits a
 def verifier(sb, script, policy, *, timeout=20):
     sha = sb.commit({"t.py": script})
     return Verifier(sb.repo, "", command(sys.executable, "t.py"), timeout,
-                    work_root=sb.work_root, policy=policy), sha
+                    work_root=sb.work_root, policy=policy, execution_factory=build_process_execution), sha
 
 
 def test_environment_is_built_from_names_not_filtered_from_a_copy(tmp_path, monkeypatch):
@@ -136,10 +138,11 @@ def test_managed_profiles_accept_only_known_isolation_settings(tmp_path):
         pytest.skip("A disposable PostgreSQL database is required")
     from uuid import uuid4
     from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
-    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.domain.registration import ProjectRegistration
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     registry = ProjectRegistry(dsn)
-    registry.migrate()
+    migrate_postgres(dsn)
     sb = Sandbox(tmp_path)
     project, workflow = uuid4(), uuid4()
     registry.register(ProjectRegistration(project, f"iso-{project}", "p", "", sb.origin, "main"), workflow)
@@ -307,7 +310,8 @@ def test_exported_tree_can_be_built_from_a_bare_clone(tmp_path):
     sb = Sandbox(tmp_path)
     sha = sb.commit({"qa.py": "from pathlib import Path\nassert not Path('.git').exists()\n"})
     verifier = Verifier(sb.origin, "", command(sys.executable, "qa.py"), 20,
-                        work_root=sb.work_root, policy=ExecutionPolicy(export_tree=True))
+                        work_root=sb.work_root, policy=ExecutionPolicy(export_tree=True),
+                        execution_factory=build_process_execution)
     result = verifier.verify(sha)
     assert (result.status, result.resolved_commit) == ("pass", sha)
     assert os.listdir(sb.work_root) == []
@@ -325,7 +329,7 @@ assert not os.path.lexists('export.index')
     sha = sb.commit({"t.py": script, "payload.txt": "committed content"})
     sb.commit({"payload.txt": "a later commit must not leak into an earlier SHA"})
     v = Verifier(sb.repo, "", command(sys.executable, "t.py"), 20, work_root=sb.work_root,
-                 policy=ExecutionPolicy(export_tree=True))
+                 policy=ExecutionPolicy(export_tree=True), execution_factory=build_process_execution)
     result = v.verify(sha)
     assert result.status == "pass" and result.resolved_commit == sha, result
     assert result.tasks_md and "task A" in result.tasks_md
@@ -372,7 +376,7 @@ def test_exported_tree_reports_test_failures_and_cleans_up(tmp_path):
 
 @pytest.mark.parametrize("failing", ["read-tree", "checkout-index"])
 def test_export_failure_blocks_the_command_and_leaves_nothing(tmp_path, monkeypatch, failing):
-    from modules.verification.application.verifier import _Run
+    from modules.verification.application.execution import CommandResult
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
     v, sha = verifier(sb, f"open({str(ran)!r}, 'w').write('x')\n", ExecutionPolicy(export_tree=True))
@@ -380,7 +384,7 @@ def test_export_failure_blocks_the_command_and_leaves_nothing(tmp_path, monkeypa
 
     def flaky(args, extra_env=None):
         if failing in args:
-            return _Run(128, "fatal: https://user:fixture-secret@git.invalid", False)
+            return CommandResult(128, "fatal: https://user:fixture-secret@git.invalid", False)
         return real(args, extra_env)
 
     monkeypatch.setattr(v, "_git", flaky)
@@ -568,11 +572,12 @@ def test_fetch_identity_refuses_a_key_readable_by_others(tmp_path):
 
 def test_fetch_identity_applies_to_network_git_commands_only(tmp_path, monkeypatch):
     from modules.verification.infrastructure.isolated_executor import FetchIdentity
-    from modules.verification.application.verifier import _Run
+    from modules.verification.application.execution import CommandResult
     home, key, hosts = _identity_files(tmp_path)
     seen = {}
-    v = Verifier(str(tmp_path), "", "t", 10, fetch_identity=FetchIdentity(home, key, hosts))
-    monkeypatch.setattr(v, "_run", lambda args, cwd, timeout, env, **kw: seen.setdefault(args[3], dict(env)) and _Run(0, "", False))
+    v = Verifier(str(tmp_path), "", "t", 10, fetch_identity=FetchIdentity(home, key, hosts),
+                 execution_factory=build_process_execution)
+    monkeypatch.setattr(v, "_run", lambda args, cwd, timeout, env, **kw: seen.setdefault(args[3], dict(env)) and CommandResult(0, "", False))
     for sub in ("fetch", "ls-remote", "rev-parse", "worktree"):
         v._git([sub])
     for sub in ("fetch", "ls-remote"):
@@ -591,7 +596,7 @@ def test_fetch_identity_never_reaches_untrusted_commands(tmp_path):
               f"assert os.environ['HOME'] != {home!r}\n")
     sha = sb.commit({"t.py": script})
     v = Verifier(sb.repo, "", command(sys.executable, "t.py"), 20, policy=ExecutionPolicy(export_tree=True),
-                 fetch_identity=FetchIdentity(home, key, hosts))
+                 fetch_identity=FetchIdentity(home, key, hosts), execution_factory=build_process_execution)
     assert v.verify(sha).status == "pass"
 
 
@@ -795,11 +800,11 @@ def test_managed_profile_accepts_cgroup_settings_and_rejects_bad_ones(tmp_path, 
 
     class FakeRegistry:
         def __init__(self, dsn): pass
-        def migrate(self): pass
         def get_workflow(self, p, w):
             return SimpleNamespace(git_remote=sb.origin, git_branch="main")
 
     monkeypatch.setattr(managed_runtime, "ProjectRegistry", FakeRegistry)
+    monkeypatch.setattr(managed_runtime, "migrate_postgres", lambda dsn: None)
     base = {"project_id": str(project), "workflow_id": str(workflow), "repo_path": sb.repo,
             "test_cmd": command(sys.executable, "check.py")}
 

@@ -201,3 +201,16 @@ The source change does not authorize a production deployment or data transfer.
 SQLite format support is retained for offline migration and historical recovery.
 See [managed cutover](../../deploy/managed-cutover.md) for the import mapping,
 archive, explicit STOP hold and rollback boundary.
+
+## Project SQL ownership
+
+Workflow, Verification and Onboarding own the complete statements below, their parameters, transaction boundaries and result handling. Project owns the public SQL expressions that select Project fields, join Project rows, check STOP generation and token authorization, or lock Project rows. These expressions execute within the caller's original statement. The exception permits only the accesses listed here. Adding a statement or widening its Project data access requires review with the PO.
+
+| Caller and statement | Project data and lock scope |
+| --- | --- |
+| Workflow `ManagedReportStorage.claim_is_active`, report claim lookup | Reads `project_workflows` alongside `managed_report_requests` to check STOP and generation. No explicit row lock. |
+| Workflow `ManagedReportStorage.pending_reviews`, pending advisory lookup | Reads the same Project workflow state alongside the report. No explicit row lock. |
+| Verification `PreflightQueue.review_status`, finished evidence lookup | Reads `project_workflows` and `project_tokens` alongside `preflight_runs`. No explicit row lock. |
+| Verification `PreflightQueue.claim`, expiry update | Reads workflow and token authorization while updating `preflight_runs` under the existing scheduler advisory lock. The update locks affected preflight rows. |
+| Verification `PreflightQueue._update`, authorization check for renew and finish | Reads `preflight_runs` and takes `FOR SHARE OF w, t` on workflow and token rows before the fenced preflight update. |
+| Onboarding `process_next.lock_next`, queued job selection | Reads `projects.git_remote` and `projects.git_branch` alongside the job, environment profile and activation data. `FOR UPDATE OF j SKIP LOCKED` locks only the selected setup job. |

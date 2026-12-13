@@ -3,6 +3,7 @@
 PostgreSQL tests use one schema each (see test_management_api.schema_dsn). Process tests use a fake
 `git` on PATH that starts real descendants.
 """
+from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
 import os
 import signal
 import stat
@@ -27,7 +28,7 @@ def _row(db, job):
 
 
 def _start_worker(dsn, result):
-    thread = threading.Thread(target=lambda: result.append(setup_jobs.run_one(dsn, "/unused", HOSTS)))
+    thread = threading.Thread(target=lambda: result.append(setup_jobs.run_one(dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ)))
     thread.start()
     return thread
 
@@ -75,7 +76,7 @@ def test_running_job_cancel_is_a_durable_request_and_the_worker_ends_it(schema_d
     again = _queue(admin, project, 2)  # the step can be run again
     assert again != job
     monkeypatch.setattr(setup_jobs, "execute", lambda *a: {"ok": True})
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is True
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
     assert _steps(db, project)[2] == "passed" and _steps(db, project)[3] == "pending"
     actions = [r[0] for r in db.execute("SELECT action FROM management_audit WHERE project_id=%s", (project,))]
     assert actions.count("setup_cancel_request") == 1 and "setup_cancel" not in actions
@@ -119,13 +120,13 @@ def test_restart_ends_a_cancel_requested_job_as_cancelled_and_others_as_interrup
     job = _queue(admin, project, 2)
     db.execute("UPDATE setup_jobs SET state='running' WHERE id=%s", (job,))  # the worker died mid-run
     assert _cancel(admin, project, job).status_code == 202
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is False
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is False
     assert _row(db, job) == ("failed", {"error": "cancelled"}, True)
     assert _steps(db, project)[2] == "pending"  # cancelled, not failed
 
     job2 = _queue(admin, project, 2)
     db.execute("UPDATE setup_jobs SET state='running' WHERE id=%s", (job2,))
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is False
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is False
     assert _row(db, job2) == ("failed", {"error": "interrupted"}, False)
     assert _steps(db, project)[2] == "failed"
 
@@ -142,7 +143,7 @@ def test_cancel_requested_after_the_work_finished_still_wins(schema_dsn, monkeyp
         return {"commit": "x"}  # the work itself succeeds and never looks at the request
 
     monkeypatch.setattr(setup_jobs, "execute", finishes_after_the_request)
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is True
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
     assert _row(db, job) == ("failed", {"error": "cancelled"}, True)  # never 'passed'
     assert (_steps(db, project)[2], _steps(db, project)[3]) == ("pending", "locked")
 
@@ -181,7 +182,7 @@ def test_cancel_versus_completion_race_never_passes_an_accepted_cancel(schema_ds
     monkeypatch.setattr(setup_jobs, "execute", finish_together)
 
     def worker():
-        outcome["worker"] = setup_jobs.run_one(schema_dsn, "/unused", HOSTS)
+        outcome["worker"] = setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ)
 
     def canceller():
         go.wait(20)
@@ -289,7 +290,7 @@ def test_cancel_terminates_the_command_and_every_descendant_and_removes_the_part
     def run():
         setup_jobs._ctx.check = flag.is_set  # the cancel check is per thread, like in the worker
         try:
-            setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS)
+            setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS, os.environ)
         except BaseException as exc:  # noqa: BLE001
             outcome.append(type(exc))
 
@@ -315,7 +316,7 @@ def test_timeout_also_terminates_descendants(tmp_path, monkeypatch):
     setup_jobs._ctx.limits = setup_jobs.JobLimits(timeout_sec=1)
     try:
         with pytest.raises(setup_jobs.JobLimitExceeded) as caught:
-            setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS)
+            setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS, os.environ)
     finally:
         setup_jobs._ctx.limits = None
     assert caught.value.code == "timeout"
@@ -333,7 +334,7 @@ def test_a_cancel_seen_before_the_command_starts_runs_nothing(tmp_path, monkeypa
     setup_jobs._ctx.check = lambda: True
     try:
         with pytest.raises(setup_jobs.JobCancelled):
-            setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS)
+            setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS, os.environ)
     finally:
         setup_jobs._ctx.check = None
     assert not list(pids.iterdir()) and not (root / str(project)).exists()

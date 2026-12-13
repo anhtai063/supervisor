@@ -5,9 +5,16 @@ import os
 import shlex
 import subprocess
 import sys
+from dataclasses import dataclass
 
-from modules.legacy.config import Config
-from modules.legacy.storage import DB_NAME, Storage
+
+@dataclass(frozen=True)
+class VerifierSettings:
+    repo_path: str
+    build_cmd: str
+    test_cmd: str
+    test_timeout_sec: int
+
 
 CHECK_PY = '''\
 import os, sys, time
@@ -51,7 +58,6 @@ class Sandbox:
         self.origin = os.path.join(self.root, "origin.git")
         self.dev = os.path.join(self.root, "dev")
         self.repo = os.path.join(self.root, "repo")
-        self.data = os.path.join(self.root, "data")
         self.work_root = os.path.join(self.root, "wt-root")
         self.marker = os.path.join(self.root, "test-ran.marker")
         os.makedirs(self.work_root)
@@ -82,21 +88,12 @@ class Sandbox:
         out = git(self.repo, "worktree", "list", "--porcelain")
         return [l for l in out.splitlines() if l.startswith("worktree ")]
 
-    def config(self, **kw) -> Config:
+    def config(self, **kw) -> VerifierSettings:
         base = dict(
-            token="test-token-123",
             repo_path=self.repo,
             build_cmd=command(sys.executable, "-X", "utf8", "build.py"),
             test_cmd=command(sys.executable, "-X", "utf8", "check.py", self.marker),
             test_timeout_sec=20,
-            max_rounds=10,
-            max_same_error=3,
-            data_dir=self.data,
         )
         base.update(kw)
-        return Config(**base)
-
-    def history(self) -> list[dict]:
-        if not os.path.exists(os.path.join(self.data, DB_NAME)):
-            return []
-        return Storage(self.data).recent(limit=-1)
+        return VerifierSettings(**base)

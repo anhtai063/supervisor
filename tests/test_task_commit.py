@@ -1,15 +1,13 @@
 import json
-import sqlite3
-from contextlib import closing
 
+import psycopg
 import pytest
 
-from modules.legacy.storage import Storage, StorageError, connect
 from modules.policy.domain.task_manifest import ManifestError, TaskSelection, parse_manifest
-from tests.conftest import start_server
 from tests.gitrepo import Sandbox, git
-from tests.support.mcp import mcp_session
+from tests.support.mcp import managed_server, mcp_session
 from tests.test_task_manifest import OPTIONAL, REQUIRED, manifest
+from modules.bootstrap.infrastructure.process_execution import build_process_execution
 from modules.verification.application.verifier import Verifier
 
 
@@ -22,20 +20,21 @@ def pilot(tmp_path):
     sb = Sandbox(tmp_path)
     baseline = git(sb.dev, "rev-parse", "HEAD")
     spec = manifest(REQUIRED, OPTIONAL, baseline=baseline)
-    cfg = sb.config(host="127.0.0.1", port=0)
-    verifier = Verifier(cfg.repo_path, cfg.build_cmd, cfg.test_cmd, cfg.test_timeout_sec)
+    cfg = sb.config()
+    verifier = Verifier(cfg.repo_path, cfg.build_cmd, cfg.test_cmd, cfg.test_timeout_sec,
+                        execution_factory=build_process_execution)
     return sb, cfg, verifier, baseline, spec
 
 
-async def test_scoped_mcp_report_validates_direct_marker_and_fingerprints_task(pilot):
-    sb, cfg, verifier, _, spec = pilot
-    store = Storage(cfg.data_dir)
-    store.approve_manifest(1, spec)
+async def test_scoped_mcp_report_validates_direct_marker_and_fingerprints_task(pilot, schema_dsn, tmp_path):
+    sb, _, _, _, spec = pilot
+    source = tmp_path / SPEC
+    source.write_text(spec, encoding="utf-8")
     commit = sb.commit({SPEC: spec, MARKERS: "# Task Completions\n- T01@1\n"})
-    with start_server(cfg) as (base, _):
-        async with mcp_session(base + "/v2") as session:
+    with managed_server(schema_dsn, sb, manifest_path=str(source)) as target:
+        async with mcp_session(target.base, token=target.agent) as session:
             report = {"request_id": "scoped", "summary": "done", "commit": commit,
-                      "task_id": "T01", "manifest_revision": 1}
+                      "workflow_id": str(target.workflow), "task_id": "T01", "manifest_revision": 1}
             first = await session.call_tool("report_and_wait", report)
             assert not first.isError
             assert json.loads(first.content[0].text)["verdict"] == "continue"
@@ -43,50 +42,44 @@ async def test_scoped_mcp_report_validates_direct_marker_and_fingerprints_task(p
             assert replay.content[0].text == first.content[0].text
             different_task = await session.call_tool("report_and_wait", {**report, "task_id": "T02"})
             assert different_task.isError and "different payload" in different_task.content[0].text
-    with closing(connect(store.path, "ro")) as db:
-        rows = db.execute(
-            "SELECT workflow_id, manifest_revision, task_id, task_revision, commit_oid, verification_profile, "
-            "requests.response_json FROM coverage_evidence JOIN requests USING(workflow_id, session_no, round_no)",
-        ).fetchall()
-        assert [tuple(row) for row in rows] == [
-            (1, 1, "T01", 1, commit, verifier.coverage_profile(), first.content[0].text),
-        ]
-    assert len(store.recent()) == 1
+    with psycopg.connect(schema_dsn) as db:
+        row, = db.execute("SELECT workflow_id, evidence, response FROM managed_report_requests").fetchall()
+        workflow, evidence, response = row
+        assert workflow == target.workflow
+        assert response == json.loads(first.content[0].text)
+        assert evidence["profile"].startswith("managed-coverage-v2:")
+        assert evidence == {
+            "manifest_revision": 1, "manifest_digest": parse_manifest(spec).digest,
+            "task_id": "T01", "task_revision": 1, "commit_oid": commit, "profile": evidence["profile"],
+        }
 
 
 @pytest.mark.parametrize("failure", ["test", "transaction"])
-async def test_failed_verification_or_transaction_never_creates_evidence(pilot, monkeypatch, failure):
-    from modules.legacy.engine import Engine
-
-    sb, cfg, verifier, _, spec = pilot
-    engine = Engine(cfg, verifier)
-    store = engine.storage
-    store.approve_manifest(1, spec)
+async def test_failed_verification_or_transaction_never_creates_evidence(pilot, schema_dsn, tmp_path, failure):
+    sb, _, _, _, spec = pilot
+    source = tmp_path / SPEC
+    source.write_text(spec, encoding="utf-8")
     files = {SPEC: spec, MARKERS: "# Task Completions\n- T01@1\n"}
     if failure == "test":
         files["FAIL"] = "server test failed"
     commit = sb.commit(files)
-
-    def report():
-        return engine.report_and_wait_v2("attempt", "done", commit, test_output="pretend PASS",
-                                         task_id="T01", manifest_revision=1)
-
-    if failure == "transaction":
-        def fail_commit(db):
-            assert db.execute("SELECT count(*) FROM coverage_evidence").fetchone()[0] == 1
-            raise sqlite3.OperationalError("synthetic transaction failure")
-
-        monkeypatch.setattr(store, "_commit", fail_commit)
-        with pytest.raises(StorageError, match="not confirmed durable"):
-            await report()
-    else:
-        assert json.loads(await report())["verdict"] == "continue"
-    with closing(connect(store.path, "ro")) as db:
-        assert db.execute("SELECT count(*) FROM coverage_evidence").fetchone()[0] == 0
-        assert db.execute("SELECT count(*) FROM rounds").fetchone()[0] == (failure == "test")
-        assert db.execute("SELECT state FROM requests").fetchone()[0] == (
-            "finalized" if failure == "test" else "reconcile"
-        )
+    with managed_server(schema_dsn, sb, manifest_path=str(source)) as target:
+        if failure == "transaction":
+            with psycopg.connect(schema_dsn) as db:
+                db.execute("ALTER TABLE managed_report_requests ADD CONSTRAINT fail_evidence CHECK (evidence IS NULL)")
+        async with mcp_session(target.base, token=target.agent) as session:
+            result = await session.call_tool("report_and_wait", {
+                "workflow_id": str(target.workflow), "request_id": "attempt", "summary": "done", "commit": commit,
+                "test_output": "pretend PASS", "task_id": "T01", "manifest_revision": 1,
+            })
+            assert result.isError == (failure == "transaction")
+            if failure == "test":
+                assert json.loads(result.content[0].text)["verdict"] == "continue"
+    with psycopg.connect(schema_dsn) as db:
+        row, = db.execute("SELECT state, evidence, response FROM managed_report_requests").fetchall()
+        assert row[0] == ("finalized" if failure == "test" else "interrupted")
+        assert row[1] is None
+        assert (row[2] is None) == (failure == "transaction")
 
 
 def test_rejects_wrong_revision_sha_inherited_and_multiple_markers(pilot):

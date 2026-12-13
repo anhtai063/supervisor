@@ -77,6 +77,7 @@ export default function AdminShell({children}) {
     ...(admin ? [['accounts', 'Tài khoản']] : []),
     ['projects', 'Dự án'],
     ['audit', 'Nhật ký hoạt động'],
+    ...(admin ? [['llm', 'Cấu hình LLM']] : []),
     ...(session?.username ? [['security', 'Bảo mật']] : []),
   ];
   const canViewSection = sections.some(([id]) => id === section);
@@ -85,7 +86,7 @@ export default function AdminShell({children}) {
     if (!session || canViewSection) return;
     const legacy = section === null ? legacySection.current : null;
     const allowed = legacy === 'projects' || legacy === 'audit' ||
-      (legacy === 'accounts' && admin) || (legacy === 'security' && session.username);
+      (['accounts', 'llm'].includes(legacy) && admin) || (legacy === 'security' && session.username);
     router.replace('/' + (allowed ? legacy : admin ? 'accounts' : 'projects') + '/');
   }, [session, section, canViewSection, admin, router]);
 

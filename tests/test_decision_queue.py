@@ -1,61 +1,60 @@
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+import time
+from uuid import uuid4
 
 import pytest
 
-from modules.legacy import storage
-from modules.policy.domain.decision_context import DecisionContext
-from modules.legacy.storage import Storage, StorageError
+from tests.support.workflow import runtime
 
 
-def test_queue_enqueue_and_result_are_idempotent(tmp_path):
-    store = Storage(tmp_path)
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        ids = list(pool.map(lambda _: store.enqueue_decision(1, "key", "external_mcp", 10_000), range(4)))
-    assert len(set(ids)) == 1
-    decision = ids[0]
-    with pytest.raises(StorageError, match="idempotency conflict"):
-        store.enqueue_decision(1, "key", "internal_llm", 10_000)
-    assert store.decision_status(2, decision) is None
-    with pytest.raises(StorageError, match="unknown decision correlation"):
-        store.submit_decision(1, decision, "external_api", "sub", "continue")
-    store.submit_decision(1, decision, "external_mcp", "sub", "continue")
-    store.submit_decision(1, decision, "external_mcp", "sub", "continue")
-    with pytest.raises(StorageError, match="already settled"):
-        store.submit_decision(1, decision, "external_mcp", "sub", "blocked")
-    assert store.decision_status(1, decision)["action"] == "continue"
+def publish(runtime, expires=60):
+    claim = runtime.claim()
+    review = {
+        "decision_id": "decision", "context_digest": "d" * 64,
+        "context": {"hard_rule": "next_task"}, "expires_ms": int((time.time() + expires) * 1000),
+    }
+    assert runtime.store.publish_verification(claim, {"status": "pass"}, review, 1)
+    assert not runtime.store.publish_verification(claim, {}, review, 1)
+    return claim, review
 
 
-def test_startup_preserves_decided_and_never_requeues_pending(tmp_path, monkeypatch):
-    monkeypatch.setattr(storage, "_epoch_ms", lambda: 1_000)
-    store = Storage(tmp_path)
-    expired = store.enqueue_decision(1, "first", "external_mcp", 50)
-    ambiguous = store.enqueue_decision(1, "second", "external_mcp", 500)
-    accepted = store.enqueue_decision(1, "third", "external_mcp", 500)
-    store.submit_decision(1, accepted, "external_mcp", "sub", "continue")
-    monkeypatch.setattr(storage, "_epoch_ms", lambda: 1_050)
-    with pytest.raises(StorageError, match="no longer pending"):
-        store.submit_decision(1, expired, "external_mcp", "late", "continue")
-    restarted = Storage(tmp_path)
-    restarted.reconcile_startup()
-    assert restarted.enqueue_decision(1, "first", "external_mcp", 50) == expired
-    assert restarted.enqueue_decision(1, "second", "external_mcp", 500) == ambiguous
-    assert [restarted.decision_status(1, item)["state"] for item in (expired, ambiguous, accepted)] == [
-        "expired", "ambiguous", "decided",
-    ]
-    with pytest.raises(StorageError, match="no longer pending"):
-        restarted.submit_decision(1, ambiguous, "external_mcp", "late", "continue")
+def test_queue_enqueue_and_result_are_idempotent(runtime):
+    claim, review = publish(runtime)
+    store, scope = runtime.store, runtime.scope
+    assert store.pending_reviews(*scope) == [review]
+    args = (*scope, "decision", "d" * 64)
+    answer = {"submission_id": "first", "action": "continue"}
+    assert store.submit_review(*args, answer)
+    assert store.pending_reviews(*scope) == []
+    assert store.review_action(claim) == "continue"
+    assert store.finalize(claim, {"verdict": "continue"})
+    assert store.submit_review(*args, answer)
+    assert not store.submit_review(*args, dict(answer, action="blocked"))
+    assert not store.submit_review(*args, dict(answer, submission_id="other"))
 
 
-def test_decision_requires_the_approved_scope_and_exact_context_digest(tmp_path):
-    store = Storage(tmp_path)
-    context = DecisionContext("approved", "a" * 40, "next_task", "pass", "test", 0, False, None)
-    decision = store.enqueue_decision(1, "fixture", "external_mcp", 10_000, context=context)
-    assert store.pending_decisions(1, "wrong") == []
-    assert store.pending_decisions(1, "approved")[0]["context_digest"] == context.digest()
-    with pytest.raises(StorageError, match="idempotency conflict"):
-        store.enqueue_decision(1, "fixture", "external_mcp", 10_000,
-                               context=replace(context, commit_sha="b" * 40))
-    with pytest.raises(StorageError, match="unknown decision correlation"):
-        store.submit_decision(1, decision, "external_mcp", "sub", "continue",
-                              scope="wrong", context_digest=context.digest())
+@pytest.mark.parametrize("decided", [False, True])
+def test_startup_preserves_decided_and_never_requeues_pending(runtime, decided):
+    publish(runtime)
+    store, scope = runtime.store, runtime.scope
+    args = (*scope, "decision", "d" * 64, {"submission_id": "one", "action": "continue"})
+    if decided:
+        assert store.submit_review(*args)
+    assert store.reconcile_startup() == 1
+    assert not store.pending_reviews(*scope)
+    assert store.submit_review(*args) is decided
+
+
+@pytest.mark.parametrize("invalid", ["workflow", "project", "digest", "expired", "generation", "action"])
+def test_decision_requires_the_approved_scope_and_exact_context_digest(runtime, invalid):
+    claim, _ = publish(runtime, -5 if invalid == "expired" else 60)
+    store = runtime.store
+    project, workflow = runtime.scope
+    if invalid == "generation":
+        store.set_stop(*runtime.scope, True)
+        store.set_stop(*runtime.scope, False)
+    assert not store.submit_review(
+        uuid4() if invalid == "project" else project, uuid4() if invalid == "workflow" else workflow,
+        "decision", ("0" if invalid == "digest" else "d") * 64,
+        {"submission_id": "one", "action": "done" if invalid == "action" else "continue"},
+    )
+    assert store.review_action(claim) is None

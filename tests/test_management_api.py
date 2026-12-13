@@ -7,6 +7,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from modules.bootstrap.infrastructure.postgres_migrations import POSTGRES_MIGRATIONS, migrate_postgres
+
 ADMIN = "a" * 40
 VIEWER = "v" * 40
 ORIGIN = "https://admin.example.test"
@@ -61,12 +63,8 @@ def _register(admin, key):
 
 def test_migration_010_invalidates_old_sessions_and_adds_columns(schema_dsn):
     import psycopg
-    from pathlib import Path
 
-    from modules.project.infrastructure import project_registry
-
-    folder = Path(project_registry.__file__).with_name("postgres_migrations")
-    registry = project_registry.ProjectRegistry(schema_dsn)
+    folder = POSTGRES_MIGRATIONS
     # Build the schema as it was before migration 010, with a session issued under the old model.
     with psycopg.connect(schema_dsn) as db:
         db.execute("CREATE TABLE supervisor_schema_migrations (version integer PRIMARY KEY)")
@@ -76,8 +74,8 @@ def test_migration_010_invalidates_old_sessions_and_adds_columns(schema_dsn):
                 db.execute(path.read_text(encoding="utf-8"))
                 db.execute("INSERT INTO supervisor_schema_migrations VALUES (%s)", (version,))
         db.execute("INSERT INTO management_sessions(digest,expires_at) VALUES (%s, now()+interval '1 hour')", (b"x" * 32,))
-    registry.migrate()
-    registry.migrate()  # repeating is safe
+    migrate_postgres(schema_dsn)
+    migrate_postgres(schema_dsn)  # repeating is safe
     with psycopg.connect(schema_dsn) as db:
         assert db.execute("SELECT count(*) FROM management_sessions").fetchone()[0] == 0
         with pytest.raises(psycopg.errors.CheckViolation):
@@ -88,9 +86,8 @@ def test_migration_010_invalidates_old_sessions_and_adds_columns(schema_dsn):
 
 
 def test_viewer_is_read_only_and_cannot_reach_credentials(schema_dsn):
-    from modules.project.infrastructure.project_registry import ProjectRegistry
 
-    ProjectRegistry(schema_dsn).migrate()
+    migrate_postgres(schema_dsn)
     admin = _login(schema_dsn, ADMIN)
     project = _register(admin, "alpha")["id"]
     viewer = _login(schema_dsn, VIEWER, "203.0.113.2")
@@ -115,9 +112,8 @@ def test_viewer_is_read_only_and_cannot_reach_credentials(schema_dsn):
 def test_registration_rejects_invalid_git_settings_before_writing(schema_dsn):
     import psycopg
 
-    from modules.project.infrastructure.project_registry import ProjectRegistry
 
-    ProjectRegistry(schema_dsn).migrate()
+    migrate_postgres(schema_dsn)
     admin = _login(schema_dsn, ADMIN)
     fields = {"key": "invalid", "name": "Invalid", "git_remote": REMOTE, "git_branch": "main"}
     invalid = (
@@ -141,7 +137,7 @@ def test_registration_rejects_invalid_git_settings_before_writing(schema_dsn):
 
 def test_registration_and_release_branch_length_limits():
     from modules.platform.git_branch import valid_branch
-    from modules.bootstrap.interface.management import validate_project, validate_release_branches
+    from modules.project.domain.management import validate_project, validate_release_branches
 
     fields = {"key": "valid", "name": "Valid", "git_remote": "https://example.test:443/repo.git"}
     assert validate_project({**fields, "git_branch": "a" * 255})[3] == "a" * 255
@@ -155,9 +151,8 @@ def test_registration_and_release_branch_length_limits():
 
 
 def test_unauthenticated_and_cross_origin_requests_are_rejected(schema_dsn):
-    from modules.project.infrastructure.project_registry import ProjectRegistry
 
-    ProjectRegistry(schema_dsn).migrate()
+    migrate_postgres(schema_dsn)
     anonymous = _client(schema_dsn)
     for path in ("projects", "audit", "session", "accounts", "projects/missing/setup"):
         assert anonymous.get(f"/api/admin/{path}").status_code == 401
@@ -173,9 +168,8 @@ def test_unauthenticated_and_cross_origin_requests_are_rejected(schema_dsn):
 def test_expired_session_is_rejected(schema_dsn):
     import psycopg
 
-    from modules.project.infrastructure.project_registry import ProjectRegistry
 
-    ProjectRegistry(schema_dsn).migrate()
+    migrate_postgres(schema_dsn)
     admin = _login(schema_dsn, ADMIN)
     assert admin.get("/api/admin/session").status_code == 200
     with psycopg.connect(schema_dsn) as db:
@@ -189,7 +183,7 @@ def test_credentials_issue_list_revoke_and_project_isolation(schema_dsn):
     from modules.project.infrastructure.project_registry import ProjectRegistry
 
     registry = ProjectRegistry(schema_dsn)
-    registry.migrate()
+    migrate_postgres(schema_dsn)
     admin = _login(schema_dsn, ADMIN)
     first, second = _register(admin, "first")["id"], _register(admin, "second")["id"]
 
@@ -233,10 +227,11 @@ def test_credentials_issue_list_revoke_and_project_isolation(schema_dsn):
 
 
 def test_release_branches_are_project_scoped_and_audited(schema_dsn):
-    from modules.project.infrastructure.project_registry import ProjectRegistry, ReviewBranch
+    from modules.project.domain.registration import ReviewBranch
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     registry = ProjectRegistry(schema_dsn)
-    registry.migrate()
+    migrate_postgres(schema_dsn)
     admin = _login(schema_dsn, ADMIN)
     viewer = _login(schema_dsn, VIEWER, "203.0.113.2")
     first = _register(admin, "first")["id"]
@@ -275,33 +270,31 @@ def test_release_branches_are_project_scoped_and_audited(schema_dsn):
     assert len(audit) == 2
     assert all(entry["project_id"] == first for entry in audit)
 
-def test_migration_021_preserves_configured_branches(schema_dsn, tmp_path, monkeypatch):
+def test_migration_021_preserves_configured_branches(schema_dsn, tmp_path):
     import psycopg
-    from pathlib import Path
 
+    from modules.project.domain.registration import ProjectRegistration, ReviewBranch
     from modules.project.infrastructure import project_registry
 
     migrations = tmp_path / "postgres_migrations"
     migrations.mkdir()
-    folder = Path(project_registry.__file__).with_name("postgres_migrations")
+    folder = POSTGRES_MIGRATIONS
     for migration in folder.glob("*.sql"):
         if int(migration.name.split("_", 1)[0]) <= 20:
             (migrations / migration.name).write_bytes(migration.read_bytes())
     registry = project_registry.ProjectRegistry(schema_dsn)
-    with monkeypatch.context() as patch:
-        patch.setattr(project_registry, "__file__", str(tmp_path / "project_registry.py"))
-        registry.migrate()
+    migrate_postgres(schema_dsn, directory=migrations)
     project, workflow = uuid4(), uuid4()
-    registry.register(project_registry.ProjectRegistration(project, "release", "Release", "", REMOTE, "main"),
+    registry.register(ProjectRegistration(project, "release", "Release", "", REMOTE, "main"),
                       workflow)
     with psycopg.connect(schema_dsn) as db:
         db.execute(
             "INSERT INTO project_release_branches (project_id, review_branch, main_branch) VALUES (%s, %s, %s)",
             (project, "release/review", "trunk"),
         )
-    registry.migrate()
-    registry.migrate()
-    assert registry.get_review_branch(project) == project_registry.ReviewBranch("release/review", 1)
+    migrate_postgres(schema_dsn)
+    migrate_postgres(schema_dsn)
+    assert registry.get_review_branch(project) == ReviewBranch("release/review", 1)
     admin = _login(schema_dsn, ADMIN)
     assert admin.get(f"/api/admin/projects/{project}/release-branches").json() == {
         "review_branch": "release/review", "main_branch": "trunk",
@@ -309,18 +302,19 @@ def test_migration_021_preserves_configured_branches(schema_dsn, tmp_path, monke
     with psycopg.connect(schema_dsn) as db:
         for target in ("release/other", "release/review"):
             db.execute("UPDATE project_release_branches SET review_branch=%s WHERE project_id=%s", (target, project))
-    assert registry.get_review_branch(project) == project_registry.ReviewBranch("release/review", 3)
+    assert registry.get_review_branch(project) == ReviewBranch("release/review", 3)
 
 
 def test_review_lookup_rejects_portal_branch_aba(schema_dsn):
     import asyncio
     from types import SimpleNamespace
 
-    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry, ReviewBranch
-    from modules.project.application.project_routing import ProjectRouter
+    from modules.project.domain.registration import ProjectRegistration, ReviewBranch
+    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from modules.bootstrap.interface.project_router import ProjectRouter
 
     registry = ProjectRegistry(schema_dsn)
-    registry.migrate()
+    migrate_postgres(schema_dsn)
     project, workflow, outsider = uuid4(), uuid4(), uuid4()
     registry.register(ProjectRegistration(project, "release", "Release", "", REMOTE, "main"), workflow)
     registry.register(ProjectRegistration(outsider, "outsider", "Outsider", "", REMOTE, "main"), uuid4())

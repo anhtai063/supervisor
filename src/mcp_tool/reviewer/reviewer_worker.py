@@ -15,6 +15,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from contextlib import ExitStack
 from pathlib import Path
 from uuid import UUID
 
@@ -150,10 +151,27 @@ async def run_codex_inference(
     snapshot_dir: Path,
     prompt: str,
     timeout_sec: float,
+    provider_base_url: str | None = None,
 ) -> dict:
     with tempfile.NamedTemporaryFile(prefix="codex-rev-", suffix=".json", delete=False) as tf:
         out_path = Path(tf.name)
-    try:
+    with ExitStack() as stack:
+        stack.callback(out_path.unlink, missing_ok=True)
+        env = sanitized_codex_env()
+        if provider_base_url is not None:
+            home = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="codex-provider-")))
+            env = {key: env[key] for key in ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL") if key in env}
+            env["CODEX_HOME"] = str(home)
+            (home / "config.toml").write_text(
+                'model_provider = "supervisor_portal"\n'
+                'approval_policy = "never"\n'
+                '[model_providers.supervisor_portal]\n'
+                'name = "Supervisor Reviewer"\n'
+                f'base_url = {json.dumps(provider_base_url)}\n'
+                'wire_api = "responses"\n'
+                'requires_openai_auth = false\n'
+                'supports_websockets = false\n', encoding="utf-8",
+            )
         rc, _, stderr = await _run_cmd(
             codex_bin,
             "exec",
@@ -167,7 +185,7 @@ async def run_codex_inference(
             "-",
             input_bytes=prompt.encode("utf-8"),
             timeout=timeout_sec,
-            env=sanitized_codex_env(),
+            env=env,
         )
         if rc != 0:
             raise RuntimeError(f"codex exec failed (rc={rc}): {stderr.decode(errors='replace').strip()[:300]}")
@@ -178,9 +196,6 @@ async def run_codex_inference(
         if not isinstance(data, dict) or "action" not in data or "reason" not in data:
             raise RuntimeError("codex exec output missing required fields")
         return data
-    finally:
-        out_path.unlink(missing_ok=True)
-
 
 async def process_one_decision(
     session: ClientSession,
@@ -193,6 +208,7 @@ async def process_one_decision(
     instructions_text: str,
     workflow_id: str,
     project_id: str,
+    inference=None,
 ) -> bool:
     decision_id = str(decision["decision_id"])
     context_digest = str(decision["context_digest"])
@@ -214,8 +230,11 @@ async def process_one_decision(
     snapshot_dir = Path(tempfile.mkdtemp(prefix="rev-snap-"))
     try:
         await prepare_git_snapshot(repo_path, commit_sha, snapshot_dir)
+        timeout_sec = compute_inference_timeout(decision.get("expires_ms"))
+        if timeout_sec is None:
+            return False
         prompt = build_prompt(decision, instructions_text)
-        result = await run_codex_inference(
+        result = await (inference or run_codex_inference)(
             codex_bin=codex_bin,
             model=model,
             schema_path=schema_path,

@@ -1,4 +1,6 @@
 """Cancelling queued setup jobs and invalidating setup steps through the management API."""
+import os
+from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
 import threading
 import time
 from uuid import uuid4
@@ -30,7 +32,7 @@ def _cancel(client, project, job):
 
 
 def _run(dsn):
-    return setup_jobs.run_one(dsn, "/unused", HOSTS)
+    return setup_jobs.run_one(dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ)
 
 
 def test_cancelling_a_queued_job_returns_the_step_to_pending(schema_dsn, monkeypatch):

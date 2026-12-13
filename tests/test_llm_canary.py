@@ -1,58 +1,21 @@
+"""A runtime advisory consumes quota once, even across a restart and replay."""
 import json
-from dataclasses import replace
-from unittest.mock import Mock
 
-import httpx
+import psycopg
 
-from modules.legacy import llm
-from modules.legacy import storage
-from modules.legacy.config import Config
-from modules.legacy.engine import Engine
-from modules.legacy.llm_metrics import metrics
-from modules.ops.interface.storage_admin import export_history
-from tests.test_llm import gateway, proposal
-from modules.verification.application.verifier import VerifyResult
+from tests.support.workflow import runtime
 
 
-async def test_isolated_llm_accounting_canary(tmp_path, monkeypatch, caplog):
-    data = tmp_path / "data"
+async def test_isolated_advisory_accounting_canary(runtime, schema_dsn, caplog):
     sentinel = "unique nonpattern private canary string"
-    cfg = Config(token="fake-token", data_dir=str(data), llm_url="https://gateway.invalid",
-                 llm_key="fixture-only-key", daily_strong_budget=5)
-    verifier = Mock()
-    verifier.verify.return_value = VerifyResult("pass", tasks_md="- [ ] test task")
-    engine = Engine(cfg, verifier)
-    monkeypatch.setattr(storage, "utc_day", lambda: "2026-12-05")
-    abandoned = engine.storage.reserve_llm_attempt(5, "abandoned", None, 1, None, "strong", "2", "2")
-    engine.storage.dispatch_llm_attempt(abandoned)
-    assert engine.storage.reserve_llm_attempt(5, "unsent", None, 1, None, "strong", "2", "2")
-
-    monkeypatch.setattr(storage, "utc_day", lambda: "2026-12-06")
-    engine.storage.reconcile_startup()
-    post = Mock(side_effect=[
-        gateway(proposal(assessment=sentinel)),
-        gateway(proposal(instruction="p\u200bush topic", assessment=sentinel)),
-        gateway("{invalid"),
-        gateway(proposal(assessment=sentinel)),
-        httpx.ReadTimeout(sentinel),
-    ])
-    monkeypatch.setattr(llm.httpx, "post", post)
-    for _ in range(5):
-        await engine.report_and_wait(sentinel, "a" * 40)
-    assert post.call_count == 5
-    assert Engine(replace(cfg, daily_strong_budget=1), verifier).storage.path == engine.storage.path
-    observed = metrics(data)
-    assert observed["fallback_over_eligible"] == {"numerator": 3, "denominator": 5}
-    assert observed["fallback_over_attempted"] == {"numerator": 2, "denominator": 4}
-    assert observed["retry_yield"] == {"numerator": 1, "denominator": 1}
-    assert observed["unknown_charges"] == 1 and observed["missing_usage"] == 2
-    assert observed["budget_denied"] == 1
-    assert observed["safety_rejections"] == {"forbidden_command": 1}
-    assert observed["utc_budget"] == {
-        "2026-12-05": {"quota_used": 1, "reserved": 0, "charged": 1, "pre_ledger": 0},
-        "2026-12-06": {"quota_used": 5, "reserved": 0, "charged": 5, "pre_ledger": 0},
-    }
-    export = tmp_path / "export.jsonl"
-    export_history(data, export)
-    assert sentinel.encode() not in engine.storage.path.read_bytes()
-    assert sentinel not in export.read_text(encoding="utf-8") + caplog.text + json.dumps(observed)
+    runtime.verifier.verify.return_value.log_tail = sentinel
+    for key in ("one", "one", "two"):
+        result = await runtime.report(runtime.operations(budget_limit=1), key, sentinel, output=sentinel)
+        assert result["verdict"] == "continue"
+        assert sentinel not in json.dumps(result)
+    with psycopg.connect(schema_dsn) as db:
+        assert db.execute("SELECT used FROM project_budget_days").fetchall() == [(1,)]
+        rows = db.execute("SELECT verification, review, response FROM managed_report_requests ORDER BY request_id").fetchall()
+    assert len(rows) == 2 and rows[0][1] is not None and rows[1][1] is None
+    assert sentinel not in json.dumps(rows) and sentinel not in caplog.text
+    assert runtime.verifier.verify.call_count == 2

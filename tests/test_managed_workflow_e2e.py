@@ -9,7 +9,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from server import Config
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+from modules.bootstrap.interface.server import Config
 from modules.verification.infrastructure.isolated_executor import network_isolation_available, scoping_available
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git
@@ -40,11 +41,12 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
 
     from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
     from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.domain.registration import ProjectRegistration
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     src = Path(__file__).resolve().parents[1] / "src"
     registry = ProjectRegistry(dsn)
-    registry.migrate()
+    migrate_postgres(dsn)
     env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(src / "backend"), str(src)))}
     env.pop("TEST_PROJECT_REGISTRY_POSTGRES_DSN", None)
     monkeypatch.setenv("MP12_FIRST_ENV", "first")

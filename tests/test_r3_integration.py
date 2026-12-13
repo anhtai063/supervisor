@@ -1,17 +1,26 @@
 import json
-from contextlib import closing
-from dataclasses import replace
 
-from modules.legacy.engine import Engine
-from modules.legacy.storage import Storage, connect
-from tests.conftest import start_server
-from tests.support.mcp import mcp_session
-from tests.test_task_commit import MARKERS, SPEC, pilot
+import psycopg
+
+from tests.gitrepo import Sandbox, git
+from tests.support.mcp import managed_server, mcp_session
+from tests.test_r2_integration import restart
+from tests.test_task_commit import MARKERS, SPEC
 from tests.test_task_manifest import REQUIRED, manifest
 
 
-async def test_pilot_gdc_001_requires_the_original_t07_completion_commit(pilot):
-    sb, cfg, _, baseline, _ = pilot
+def evidence_by_task(dsn, target):
+    with psycopg.connect(dsn) as db:
+        return dict(db.execute(
+            "SELECT evidence->>'task_id', evidence->>'commit_oid' FROM managed_report_requests "
+            "WHERE project_id = %s AND workflow_id = %s AND state = 'finalized' AND evidence IS NOT NULL",
+            (target.project, target.workflow),
+        ).fetchall())
+
+
+async def test_pilot_gdc_001_requires_the_original_t07_completion_commit(tmp_path, schema_dsn):
+    sb = Sandbox(tmp_path)
+    baseline = git(sb.dev, "rev-parse", "HEAD")
     tasks = [f"T{number:02d}" for number in range(1, 11)]
     spec = manifest(*(f"- [required] {task}@1: verify {task}" for task in tasks), baseline=baseline)
     markers = "# Task Completions\n"
@@ -23,15 +32,15 @@ async def test_pilot_gdc_001_requires_the_original_t07_completion_commit(pilot):
             changes["TASKS.md"] = "".join(f"- [x] {item}\n" for item in tasks)
         commits[task] = sb.commit(changes)
 
-    store = Storage(cfg.data_dir)
-    store.approve_manifest(1, spec)
+    approved = tmp_path / "approved.md"
+    approved.write_text(spec, encoding="utf-8")
 
     def scoped(task, *, sha=None, rev=1, request_id=None):
-        return {"request_id": request_id or task, "summary": "complete", "commit": sha or commits[task],
+        return {"workflow_id": str(target.workflow), "request_id": request_id or task, "summary": "complete", "commit": sha or commits[task],
                 "task_id": task, "manifest_revision": rev, "test_output": "client says pass"}
 
-    with start_server(replace(cfg, coverage_mode="enforce", max_rounds=20)) as (base, _):
-        async with mcp_session(base + "/v2") as session:
+    with managed_server(schema_dsn, sb, manifest_path=str(approved), max_rounds=20) as target:
+        async with mcp_session(target.base, token=target.agent) as session:
             for task in tasks:
                 if task == "T07":
                     continue
@@ -40,7 +49,7 @@ async def test_pilot_gdc_001_requires_the_original_t07_completion_commit(pilot):
             gap = json.loads(reported.content[0].text)
             assert gap["verdict"] == "continue"
             assert gap["assessment"] == "Missing PASS evidence for: T07"
-            assert len(store.recent(limit=-1)) == 9
+            assert len(evidence_by_task(schema_dsn, target)) == 9
 
             invalid_reports = [
                 (scoped("T07", sha=commits["T10"], request_id="inherited"), "exactly one"),
@@ -52,50 +61,58 @@ async def test_pilot_gdc_001_requires_the_original_t07_completion_commit(pilot):
                 assert rejected.isError and error in rejected.content[0].text
             duplicate = await session.call_tool("report_and_wait", scoped("T10"))
             assert duplicate.content[0].text == reported.content[0].text
-            assert len(store.recent(limit=-1)) == 9
+            assert len(evidence_by_task(schema_dsn, target)) == 9
 
             recovered = await session.call_tool("report_and_wait", scoped("T07"))
             assert not recovered.isError
             completed = await session.call_tool("report_and_wait", {
-                "request_id": "completion", "summary": "check full coverage", "commit": commits["T10"],
+                "workflow_id": str(target.workflow), "request_id": "completion", "summary": "check full coverage", "commit": commits["T10"],
             })
             assert not completed.isError
             assert json.loads(completed.content[0].text)["verdict"] == "done"
 
-    with closing(connect(store.path, "ro")) as db:
-        evidence = dict(db.execute("SELECT task_id, commit_oid FROM coverage_evidence"))
-    assert evidence == commits
-    assert len(store.recent(limit=-1)) == 11
+    assert evidence_by_task(schema_dsn, target) == commits
 
 
-async def test_completion_does_not_borrow_evidence_across_profile_revision_or_workflow(pilot):
-    sb, cfg, _, baseline, _ = pilot
-    cfg = replace(cfg, coverage_mode="enforce")
-    engine = Engine(cfg)
+async def test_completion_does_not_borrow_evidence_across_profile_revision_or_workflow(tmp_path, schema_dsn):
+    sb = Sandbox(tmp_path)
+    baseline = git(sb.dev, "rev-parse", "HEAD")
     spec = manifest(REQUIRED, baseline=baseline)
-    engine.storage.approve_manifest(1, spec)
+    approved = tmp_path / "approved.md"
+    approved.write_text(spec, encoding="utf-8")
     commit = sb.commit({SPEC: spec, MARKERS: "# Task Completions\n- T01@1\n", "TASKS.md": "- [x] T01\n"})
-    result = await engine.report_and_wait_v2("original", "complete", commit, task_id="T01", manifest_revision=1)
-    assert json.loads(result)["verdict"] == "done"
 
-    different_profile = Engine(replace(cfg, test_timeout_sec=cfg.test_timeout_sec + 1))
-    wrong_profile = await different_profile.report_and_wait_v2("wrong-profile", "check completion", commit)
-    assert json.loads(wrong_profile)["assessment"] == "Missing PASS evidence for: T01"
+    async def completion(target, base, request_id, sha, **selection):
+        async with mcp_session(base, token=target.agent) as client:
+            result = await client.call_tool("report_and_wait", {
+                "workflow_id": str(target.workflow), "request_id": request_id,
+                "summary": "check completion", "commit": sha, **selection,
+            })
+            assert not result.isError, result.content
+            return json.loads(result.content[0].text)
 
+    with managed_server(schema_dsn, sb, manifest_path=str(approved), test_timeout_sec=30) as target:
+        result = await completion(target, target.base, "original", commit, task_id="T01", manifest_revision=1)
+        assert result["verdict"] == "done"
+    assert evidence_by_task(schema_dsn, target) == {"T01": commit}
+
+    gap = "Missing PASS evidence for: T01"
+    profiles = json.loads(target.profile.read_text(encoding="utf-8"))
+    profiles[0]["test_timeout_sec"] = 31
+    target.profile.write_text(json.dumps(profiles), encoding="utf-8")
+    with restart(schema_dsn, target) as (base, _):
+        assert (await completion(target, base, "wrong-profile", commit))["assessment"] == gap
+
+    profiles[0]["test_timeout_sec"] = 30
+    target.profile.write_text(json.dumps(profiles), encoding="utf-8")
     revised = manifest(REQUIRED, revision=2, baseline=baseline)
-    engine.storage.approve_manifest(1, revised)
+    approved.write_text(revised, encoding="utf-8")
     candidate = sb.commit({SPEC: revised})
-    with closing(connect(engine.storage.path)) as db:
-        db.execute("INSERT INTO workflows VALUES (2, 1, 'different-run')")
-    engine.storage.approve_manifest(2, revised)
-    with closing(connect(engine.storage.path)) as db:
-        db.execute("INSERT INTO sessions VALUES (2, 1, 1, NULL, 0, 0, 1)")
-        db.execute("INSERT INTO rounds (workflow_id, session_no, round_no, verdict, history_json, origin) "
-                   "VALUES (2, 1, 1, 'done', '{}', 'live')")
-        db.execute(
-            "INSERT INTO coverage_evidence VALUES (2, 2, 'T01', 1, ?, ?, 1, 1, '2026-12-06T00:00:00+00:00')",
-            (commit, engine.verifier.coverage_profile()),
-        )
-    wrong_scope = await engine.report_and_wait_v2("wrong-scope", "check completion", candidate)
-    assert json.loads(wrong_scope)["assessment"] == "Missing PASS evidence for: T01"
-    assert engine.storage.evidence_commits(1, 2, engine.verifier.coverage_profile()) == []
+    with restart(schema_dsn, target) as (base, _):
+        assert (await completion(target, base, "wrong-revision", candidate))["assessment"] == gap
+
+    approved.write_text(spec, encoding="utf-8")
+    with managed_server(schema_dsn, sb, manifest_path=str(approved), test_timeout_sec=30) as other:
+        assert other.workflow != target.workflow
+        assert (await completion(other, other.base, "wrong-scope", commit))["assessment"] == gap
+        assert not evidence_by_task(schema_dsn, other)

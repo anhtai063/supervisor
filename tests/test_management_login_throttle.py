@@ -3,6 +3,8 @@ import os
 
 import pytest
 
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+
 ADMIN = "a" * 40
 VIEWER = "v" * 40
 ORIGIN = "https://admin.example.test"
@@ -24,10 +26,9 @@ def test_repeated_failures_lock_a_source_then_expire():
 
     import psycopg
 
-    from modules.project.infrastructure.project_registry import ProjectRegistry
 
-    ProjectRegistry(dsn).migrate()
-    ProjectRegistry(dsn).migrate()
+    migrate_postgres(dsn)
+    migrate_postgres(dsn)
     with psycopg.connect(dsn) as db:
         db.execute("DELETE FROM management_login_failures")
         locked_before = db.execute("SELECT count(*) FROM management_audit WHERE action='login_locked'").fetchone()[0]
@@ -60,9 +61,8 @@ def test_success_resets_counter_below_limit():
     if not dsn:
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required for real PostgreSQL verification")
 
-    from modules.project.infrastructure.project_registry import ProjectRegistry
 
-    ProjectRegistry(dsn).migrate()
+    migrate_postgres(dsn)
     client = _client(dsn, "198.51.100.9")
     for _ in range(4):
         assert client.post("/api/admin/login", json={"secret": "wrong"}).status_code == 401
@@ -81,9 +81,8 @@ def test_concurrent_guesses_cannot_exceed_the_limit():
 
     import psycopg
 
-    from modules.project.infrastructure.project_registry import ProjectRegistry
 
-    ProjectRegistry(dsn).migrate()
+    migrate_postgres(dsn)
     with psycopg.connect(dsn) as db:
         db.execute("DELETE FROM management_login_failures WHERE source='192.0.2.50'")
     statuses, lock = Counter(), threading.Lock()

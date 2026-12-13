@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import pytest
 
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
 from tests.test_mp12_acceptance import (DSN, agent_call, build_operations, head, make_flow, used)
 
 if DSN:
@@ -23,7 +24,7 @@ TASKS_OPEN = "# Tasks\n- [ ] TASK-1\n"
 def registry():
     from modules.project.infrastructure.project_registry import ProjectRegistry
     reg = ProjectRegistry(DSN)
-    reg.migrate()
+    migrate_postgres(DSN)
     return reg
 
 

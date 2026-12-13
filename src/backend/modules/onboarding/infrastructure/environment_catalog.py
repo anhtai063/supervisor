@@ -7,34 +7,21 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import socket
 import struct
 import subprocess
 import tempfile
 import time
 
-TOOLS = ("git", "python", "dotnet", "node", "npm", "pnpm", "psql")
+from modules.onboarding.domain.tool_versions import TOOLS, VERSION, compatible, version_tuple
+
 KINDS = {"postgresql", "redis"}
 MAX_ARTIFACT_BYTES = 256 * 1024 * 1024
-VERSION = re.compile(r"(?<![\w.])v?(\d{1,6}\.\d{1,6}(?:\.\d{1,6})?)(?:\.windows\.\d+)?(?![\w.-])")
 IDENT = re.compile(r"[a-z][a-z0-9-]{0,31}")
 
 
 class EnvironmentError(ValueError):
     """A stable diagnostic code safe to display in job history."""
-
-
-def version_tuple(version):
-    match = VERSION.fullmatch(version) if isinstance(version, str) else None
-    if not match or match.group(1) != version:
-        raise ValueError("invalid tool version")
-    return tuple(int(part) for part in (version.split(".") + ["0"])[:3])
-
-
-def compatible(observed, requested):
-    installed, required = version_tuple(observed), version_tuple(requested)
-    return installed[:2] == required[:2] and installed >= required
 
 
 @dataclass(frozen=True)
@@ -106,9 +93,9 @@ class Catalog:
         return {"tools": tools, "services": sorted(services)}
 
 
-def probe_env():
+def probe_env(source):
     names = {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP"}
-    env = {name: value for name, value in os.environ.items() if name.upper() in names}
+    env = {name: value for name, value in source.items() if name.upper() in names}
     env.update(LC_ALL="C", DOTNET_CLI_TELEMETRY_OPTOUT="1")
     return env
 
@@ -124,15 +111,15 @@ def observed_version(path, command):
     return match.group(1) if match else None
 
 
-def inventory(catalog):
+def inventory(catalog, *, source, which, probe_root):
     def probe(argv):
-        return subprocess.run(argv, env=probe_env(), cwd=Path(__file__).resolve().parents[4],
+        return subprocess.run(argv, env=probe_env(source), cwd=probe_root,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               timeout=2, check=True).stdout
 
     tools = []
     for name in TOOLS:
-        path = shutil.which(name)
+        path = which(name)
         version = observed_version(path, probe)
         tools.append({
             "name": name, "available": path is not None, "version": version,
@@ -171,8 +158,9 @@ def _check_service(service):
 class EnvironmentInstaller:
     """Installs only trusted, checksum-pinned standalone binaries into an operator-owned shared cache."""
 
-    def __init__(self, catalog, cache):
+    def __init__(self, catalog, cache, *, which):
         self.catalog = catalog
+        self._which = which
         self.cache = Path(cache).resolve(strict=True)
         if not self.cache.is_dir():
             raise ValueError("invalid environment cache")
@@ -197,7 +185,7 @@ class EnvironmentInstaller:
         def result(version, source):
             return {"name": release.tool, "requested": release.version, "version": version, "source": source}
 
-        installed = observed_version(shutil.which(release.tool), command)
+        installed = observed_version(self._which(release.tool), command)
         if installed and compatible(installed, release.version):
             return result(installed, "host")
         candidates = sorted(

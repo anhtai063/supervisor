@@ -7,8 +7,9 @@ from uuid import uuid4
 
 from starlette.testclient import TestClient
 
-from server import Config
-from server import build_app
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+from modules.bootstrap.interface.server import Config
+from modules.bootstrap.interface.server import build_app
 from tests.test_auth import INIT
 
 
@@ -17,12 +18,13 @@ def test_managed_mcp_routes_principals_without_opening_legacy_access(tmp_path):
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
 
-    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
-    from modules.project.application.project_routing import ProjectRouter
+    from modules.project.domain.registration import ProjectRegistration
+    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from modules.bootstrap.interface.project_router import ProjectRouter
 
     project_a, project_b, workflow_a, workflow_b = (uuid4() for _ in range(4))
     registry = ProjectRegistry(dsn)
-    registry.migrate()
+    migrate_postgres(dsn)
     for project, workflow in ((project_a, workflow_a), (project_b, workflow_b)):
         registry.register(ProjectRegistration(
             project, f"project-{project}", "Project", "", f"https://example.test/{project}", "main",
@@ -34,17 +36,35 @@ def test_managed_mcp_routes_principals_without_opening_legacy_access(tmp_path):
 
     class TestOperations:
         async def report_and_wait(self, context, request_id, summary, *args, **kwargs):
-            reports[context.project.id, context.workflow_id, request_id] = summary
-            return summary
+            reports[context.project.id, context.workflow_id, request_id] = {"summary": summary}
+            return {"summary": summary}
 
         async def get_report_status(self, context, request_id):
             return reports[context.project.id, context.workflow_id, request_id]
 
         async def list_pending_decisions(self, context):
-            return str(context.project.id)
+            return [{"project_id": str(context.project.id)}]
 
         async def submit_review(self, context, decision_id, submission_id, context_digest, action):
-            return str(context.project.id)
+            return {"project_id": str(context.project.id)}
+
+    class TestReviewSubmissions:
+        started = False
+
+        def start(self):
+            self.started = True
+
+        async def drain(self):
+            self.started = False
+
+        async def submit(self, context, digest, request_id, branch, commit, task_id, manifest_revision):
+            assert context.project.id == project_a and digest == registry.authenticate(agent_a.encode()).token_digest
+            assert (branch, commit, task_id, manifest_revision) == ("feature/TASK-1", "a" * 40, "TASK-1", 1)
+            return await self.status(context, request_id)
+
+        async def status(self, context, request_id):
+            assert context.workflow_id == workflow_a and self.started
+            return {"request_id": request_id, "status": "queued"}
 
     def post(client, token, payload, path="/mcp"):
         return client.post(path, json=payload, headers={
@@ -64,8 +84,12 @@ def test_managed_mcp_routes_principals_without_opening_legacy_access(tmp_path):
             return json.loads(event)["result"]
         return response.json()["result"]
 
-    app = build_app(Config(host="127.0.0.1", port=0), managed_router=ProjectRouter(registry, TestOperations()))
-    with TestClient(app) as client:
+    config = Config(host="127.0.0.1", port=8765)
+    submissions = TestReviewSubmissions()
+    app = build_app(config, managed_router=ProjectRouter(
+        registry, TestOperations(), review_submissions=submissions,
+    ))
+    with TestClient(app, base_url=f"http://{config.host}:{config.port}") as client:
         assert post(client, "invalid", INIT).status_code == 401
         assert post(client, agent_a, INIT, path="/v2/mcp").status_code == 401
         init = post(client, agent_a, INIT)
@@ -78,13 +102,26 @@ def test_managed_mcp_routes_principals_without_opening_legacy_access(tmp_path):
             first = executor.submit(call, client, agent_a, "report_and_wait", workflow_id=str(workflow_a), **report)
             second = executor.submit(call, client, agent_b, "report_and_wait", workflow_id=str(workflow_b),
                                      **{**report, "summary": "second"})
-            assert first.result()["content"][0]["text"] == "first"
-            assert second.result()["content"][0]["text"] == "second"
+            assert json.loads(first.result()["content"][0]["text"]) == {"summary": "first"}
+            assert json.loads(second.result()["content"][0]["text"]) == {"summary": "second"}
         result = call(client, agent_a, "get_report_status", workflow_id=str(workflow_a), request_id="same")
-        assert result["content"][0]["text"] == "first"
+        assert json.loads(result["content"][0]["text"]) == {"summary": "first"}
         assert call(client, agent_a, "get_report_status", workflow_id=str(workflow_b), request_id="same")["isError"]
         assert call(client, agent_a, "list_pending_decisions", workflow_id=str(workflow_a))["isError"]
         assert call(client, reviewer_a, "list_pending_decisions", workflow_id=str(workflow_b))["isError"]
         review = {"workflow_id": str(workflow_a), "decision_id": "one", "submission_id": "sub", "context_digest": "0" * 64}
         assert call(client, reviewer_a, "submit_review", action="done", **review)["isError"]
-        assert call(client, reviewer_a, "submit_review", action="continue", **review)["content"][0]["text"] == str(project_a)
+        assert json.loads(call(client, reviewer_a, "submit_review", action="continue", **review)["content"][0]["text"]) == {"project_id": str(project_a)}
+
+        request = {"workflow_id": str(workflow_a), "request_id": "submit-1"}
+        args = {**request, "branch": "feature/TASK-1", "commit": "a" * 40, "task_id": "TASK-1",
+                "manifest_revision": 1}
+        assert call(client, reviewer_a, "submit_for_review", **args)["isError"]
+        assert call(client, agent_b, "submit_for_review", **args)["isError"]
+        assert call(client, reviewer_a, "get_review_submission_status", **request)["isError"]
+        assert call(client, agent_b, "get_review_submission_status", **request)["isError"]
+        result = call(client, agent_a, "submit_for_review", **args)
+        assert json.loads(result["content"][0]["text"]) == {"request_id": "submit-1", "status": "queued"}
+        status = call(client, agent_a, "get_review_submission_status", **request)
+        assert status["content"] == result["content"]
+    assert not submissions.started

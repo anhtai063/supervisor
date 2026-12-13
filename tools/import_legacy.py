@@ -11,8 +11,8 @@ import psycopg
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "backend"))
 
-from modules.legacy.snapshot import read_snapshot, require_safe_budget_day
-from modules.legacy.storage import StorageError
+from modules.ops.infrastructure.sqlite_snapshot import read_snapshot, require_safe_budget_day
+from modules.ops.infrastructure.sqlite_schema import StorageError
 from modules.project.infrastructure.cutover import lock_target, save_cutover
 from modules.workflow.infrastructure.cutover import import_requests
 

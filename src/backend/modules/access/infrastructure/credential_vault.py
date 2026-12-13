@@ -145,17 +145,17 @@ def _audit(db, action: str, project_id: UUID, actor: UUID | None, actor_role: st
                (action, project_id, actor_role, actor))
 
 
-def _lock(db, project_id: UUID) -> None:
-    if not db.execute("SELECT 1 FROM projects WHERE id=%s FOR SHARE", (project_id,)).fetchone():
+def _lock(db, project_id: UUID, lock_project) -> None:
+    if not lock_project(db, project_id):
         raise VaultError("project not found")
     db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("git-credential:" + str(project_id),))
 
 
 def store(db, keyring: Keyring, project_id: UUID, host, username, secret, actor: UUID | None = None,
-          actor_role: str | None = None) -> UUID:
+          actor_role: str | None = None, *, lock_project) -> UUID:
     from psycopg.errors import UniqueViolation
     host, username, secret = normalize_host(host), _username(username), _secret(secret)
-    _lock(db, project_id)
+    _lock(db, project_id, lock_project)
     ident = uuid4()
     key_id, blob = keyring.encrypt(_aad(project_id, ident, host, 1), secret)
     try:
@@ -169,9 +169,9 @@ def store(db, keyring: Keyring, project_id: UUID, host, username, secret, actor:
 
 
 def rotate(db, keyring: Keyring, project_id: UUID, credential_id: UUID, secret, username=None,
-           actor: UUID | None = None, actor_role: str | None = None) -> None:
+           actor: UUID | None = None, actor_role: str | None = None, *, lock_project) -> None:
     secret = _secret(secret)
-    _lock(db, project_id)
+    _lock(db, project_id, lock_project)
     row = db.execute("SELECT host, username, version FROM git_credentials WHERE id=%s AND project_id=%s AND revoked_at IS NULL FOR UPDATE",
                      (credential_id, project_id)).fetchone()
     if not row:
@@ -184,8 +184,9 @@ def rotate(db, keyring: Keyring, project_id: UUID, credential_id: UUID, secret, 
     _audit(db, "git_credential_rotate", project_id, actor, actor_role)
 
 
-def revoke(db, project_id: UUID, credential_id: UUID, actor: UUID | None = None, actor_role: str | None = None) -> None:
-    _lock(db, project_id)
+def revoke(db, project_id: UUID, credential_id: UUID, actor: UUID | None = None,
+           actor_role: str | None = None, *, lock_project) -> None:
+    _lock(db, project_id, lock_project)
     row = db.execute("UPDATE git_credentials SET revoked_at=now(), revoked_by=%s, ciphertext=''::bytea "
                      "WHERE id=%s AND project_id=%s AND revoked_at IS NULL RETURNING id", (actor, credential_id, project_id)).fetchone()
     if not row:
@@ -197,8 +198,11 @@ def list_credentials(db, project_id: UUID) -> list[dict]:
     """Metadata only: the ciphertext column is never selected."""
     rows = db.execute("SELECT id, host, username, version, created_at, rotated_at, revoked_at FROM git_credentials "
                       "WHERE project_id=%s ORDER BY created_at DESC", (project_id,)).fetchall()
-    return [{"id": str(i), "host": h, "username": u, "version": v, "created_at": str(c),
-             "rotated_at": str(r) if r else None, "revoked": x is not None} for i, h, u, v, c, r, x in rows]
+    return [
+        {"id": ident, "host": host, "username": name, "version": version,
+         "created_at": created, "rotated_at": rotated, "revoked": revoked is not None}
+        for ident, host, name, version, created, rotated, revoked in rows
+    ]
 
 
 def resolve(db, keyring: Keyring, project_id: UUID, remote, actor: UUID | None = None,

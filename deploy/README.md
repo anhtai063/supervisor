@@ -44,7 +44,7 @@ Hai unit giữ thư mục làm việc `src/` và đọc cấu hình từ `src/.e
 Đặt `SUPERVISOR_POSTGRES_DSN` cho database fixture, rồi chọn cách cấu hình
 workflow:
 
-- **Profile do người vận hành quản lý.** Chạy `ProjectRegistry(dsn).migrate()`
+- **Profile do người vận hành quản lý.** Chạy `migrate_postgres(dsn)` từ `modules.bootstrap.infrastructure.postgres_migrations`
   và chuẩn bị project, workflow và token agent trong registry của candidate.
   Đặt `SUPERVISOR_MANAGED_PROFILES` trỏ tới file JSON chứa danh sách profile
   của workflow đã đăng ký. Dùng đường dẫn tuyệt đối trong profile và file

@@ -84,7 +84,7 @@ def _safe_text(value: str, secrets: tuple[str, ...]) -> bool:
     return not _SECRET.search(value) and not any(secret in value for secret in secrets)
 
 
-def failure_details(report: Path | None, exit_code: int | None, timed_out: bool, tracked_path) -> dict:
+def failure_details(report: Path | None, exit_code: int | None, timed_out: bool, tracked_path, *, process_env) -> dict:
     if report is None:
         return {"state": "timeout" if timed_out else "unavailable", "failures": [], "report_available": False}
     data = _read_report(report)
@@ -95,7 +95,7 @@ def failure_details(report: Path | None, exit_code: int | None, timed_out: bool,
     entries = data.get("failures")
     root = data.get("root")
     ini = data.get("config")
-    secrets = tuple(value for name, value in os.environ.items()
+    secrets = tuple(value for name, value in process_env.items()
                     if len(value) >= 4 and re.search(r"KEY|TOKEN|PASSWORD|SECRET|DSN", name, re.I))
     if (type(total) is not int or not 0 <= total <= 2**31 - 1 or not isinstance(entries, list)
             or len(entries) > min(total, _MAX_FAILURES)

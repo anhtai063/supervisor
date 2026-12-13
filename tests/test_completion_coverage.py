@@ -1,78 +1,41 @@
-import json
-from dataclasses import replace
-from pathlib import Path
-from unittest.mock import Mock
-
 import pytest
 
-from modules.legacy.config import Config
-from modules.legacy.engine import Engine
-from tests.test_storage import commit_round
-from tests.test_task_commit import MARKERS, SPEC, pilot
-from tests.test_task_manifest import OPTIONAL, REQUIRED, manifest
+from modules.policy.domain.task_manifest import TaskManifest, WorkflowTask
+from tests.support.workflow import SHA, runtime
 
 
-async def test_completion_requires_each_required_task_and_counts_current_round(pilot):
-    sb, cfg, verifier, baseline, _ = pilot
-    engine = Engine(replace(cfg, coverage_mode="enforce"), verifier)
-    spec = manifest(REQUIRED, OPTIONAL.replace("[optional]", "[required]"), baseline=baseline)
-    engine.storage.approve_manifest(1, spec)
-    candidate = sb.commit({
-        SPEC: spec, MARKERS: "# Task Completions\n- T01@1\n", "TASKS.md": "- [x] All checked\n",
-    })
-    first = json.loads(await engine.report_and_wait_v2(
-        "first", "done", candidate, task_id="T01", manifest_revision=1,
-    ))
-    assert first["verdict"] == "continue"
-    assert first["assessment"] == "Missing PASS evidence for: T02"
-    assert engine.storage.recent()[-1]["rule"] == "coverage_gap"
-
-    final = sb.commit({MARKERS: "# Task Completions\n- T01@1\n- T02@1\n"})
-    second = json.loads(await engine.report_and_wait_v2(
-        "second", "done", final, task_id="T02", manifest_revision=1,
-    ))
-    assert second["verdict"] == "done"
-    assert len(engine.storage.evidence_commits(1, 1, verifier.coverage_profile())) == 2
+@pytest.mark.parametrize("lineage", [True, False])
+async def test_required_markers_need_verified_commits_on_current_lineage(runtime, lineage):
+    tasks = tuple(WorkflowTask(name, 1, True, name) for name in ("T01", "T02"))
+    manifest = TaskManifest(1, "0" * 40, tasks)
+    verifier = runtime.verifier
+    verifier.verify.return_value.tasks_md = "- [x] Done"
+    verifier.validate_task_commit.side_effect = tasks
+    verifier.coverage_snapshot.return_value = {("T01", 1), ("T02", 1)}
+    verifier.marker_on_lineage.side_effect = lambda old, new, marker: lineage or old == new
+    ops = runtime.operations(manifest=manifest)
+    first = await runtime.report(ops, "first", task="T01")
+    assert first["verdict"] == "continue" and "T02" in first["assessment"]
+    second = "b" * 40
+    verifier.verify.return_value.resolved_commit = second
+    final = await runtime.report(ops, "second", task="T02", commit=second)
+    assert final["verdict"] == ("done" if lineage else "continue")
+    verifier.marker_on_lineage.assert_any_call(SHA, second, ("T01", 1))
 
 
-@pytest.mark.parametrize("stop", [True, False])
-async def test_stop_and_round_limit_precede_coverage(tmp_path, stop):
-    verifier = Mock()
-    engine = Engine(Config(token="token", repo_path=str(tmp_path), data_dir=str(tmp_path),
-                           coverage_mode="enforce", max_rounds=1), verifier)
-    commit_round(engine.storage)
-    if stop:
-        Path(tmp_path, "STOP").touch()
-    result = json.loads(await engine.report_and_wait_v2(
-        "limit", "done", "a" * 40, task_id="T01", manifest_revision=1,
-    ))
-    assert result["verdict"] == "blocked"
-    assert engine.storage.recent()[-1]["rule"] == ("stop" if stop else "max_rounds")
-    verifier.verify.assert_not_called()
+async def test_stop_and_round_limit_precede_coverage(runtime):
+    ops = runtime.operations(max_rounds=1)
+    await runtime.report(ops, "initial")
+    assert (await runtime.report(ops, "limit", task="T01"))["verdict"] == "blocked"
+    runtime.store.set_stop(*runtime.scope, True)
+    assert (await runtime.report(ops, "stop", task="T01"))["verdict"] == "blocked"
+    runtime.verifier.validate_task_commit.assert_not_called()
+    runtime.verifier.coverage_snapshot.assert_not_called()
 
 
-async def test_observe_compares_coverage_and_enforce_only_applies_to_new_v2_verdicts(pilot):
-    sb, cfg, verifier, _, spec = pilot
-    engine = Engine(cfg, verifier)
-    candidate = sb.commit({SPEC: spec, "TASKS.md": "- [x] checked without evidence\n"})
-    args = ("before-approval", "done", candidate)
-    before = await engine.report_and_wait_v2(*args)
-    assert json.loads(before)["verdict"] == "done"
-    assert engine.storage.recent()[-1]["coverage_status"] == "unknown"
-
-    engine.storage.approve_manifest(1, spec)
-    observed = await engine.report_and_wait_v2("observed", "done", candidate)
-    assert json.loads(observed)["verdict"] == "done"
-    row = engine.storage.recent()[-1]
-    assert row["coverage_status"] == "gap"
-    assert row["coverage_missing_count"] == 1 and row["coverage_manifest_revision"] == 1
-
-    enforced = Engine(replace(cfg, coverage_mode="enforce"), verifier)
-    assert await enforced.report_and_wait_v2(*args) == before
-    legacy = json.loads(await enforced.report_and_wait("done", candidate))
-    assert set(legacy) == {"verdict", "assessment", "next_instruction"}
-    assert legacy["verdict"] == "done"
-    assert enforced.storage.recent()[-1].get("coverage_status", "unknown") == "unknown"
-    gated = json.loads(await enforced.report_and_wait_v2("enforced", "done", candidate))
-    assert gated["verdict"] == "continue" and "T01" in gated["assessment"]
-    assert enforced.storage.evidence_commits(1, 1, verifier.coverage_profile()) == []
+async def test_no_manifest_cannot_complete_and_replay_preserves_verdict(runtime):
+    runtime.verifier.verify.return_value.tasks_md = ""
+    reply = await runtime.report(runtime.operations(), "missing")
+    assert reply["verdict"] == "blocked"
+    assert await runtime.report(runtime.operations(), "missing") == reply
+    runtime.verifier.verify.assert_called_once()

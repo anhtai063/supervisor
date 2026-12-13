@@ -2,6 +2,7 @@
 
 Process tests need POSIX (rlimits, process groups). PostgreSQL tests use one schema each.
 """
+from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
 import json
 import logging
 import os
@@ -190,7 +191,7 @@ def test_a_clone_growing_past_the_size_bound_is_stopped_and_removed(tmp_path, mo
     root.mkdir()
     project = uuid4()
     with pytest.raises(JobLimitExceeded) as caught:
-        setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS)
+        setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS, os.environ)
     assert caught.value.code == "size_limit"
     assert not (root / str(project)).exists()  # a retry starts clean
     assert _wait_dead(int((root / "pid").read_text()))
@@ -204,7 +205,7 @@ def test_one_huge_file_is_cut_off_by_the_file_size_limit(tmp_path, monkeypatch, 
     root.mkdir()
     project = uuid4()
     with pytest.raises(JobLimitExceeded) as caught:
-        setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS)
+        setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS, os.environ)
     assert caught.value.code == "size_limit" and not (root / str(project)).exists()
 
 
@@ -223,7 +224,7 @@ def test_failed_job_stores_only_a_fixed_word_and_the_step_can_be_retried(schema_
 
     monkeypatch.setattr(setup_jobs, "execute", fail)
     _queue(admin, project, 2)
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is True
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
     assert _jobs(db, project) == [(2, "failed", {"error": expected})]
     assert "secret" not in json.dumps(admin.get(f"/api/admin/projects/{project}/jobs").json())
     assert _steps(db, project)[2] == "failed"
@@ -240,7 +241,7 @@ def test_a_real_timeout_through_the_worker_path_leaves_no_trace_in_evidence(sche
     _queue(admin, project, 2)
     with psycopg.connect(schema_dsn) as conn:
         assert setup_jobs.reconcile_interrupted(conn) == 0
-        assert setup_jobs.process_next(conn, str(root), {"example.test"}, JobLimits(timeout_sec=1))[1] == "failed"
+        assert setup_jobs.process_next(conn, str(root), {"example.test"}, JobLimits(timeout_sec=1), verifier_factory=portal_verifier, process_env=os.environ)[1] == "failed"
         conn.commit()
     state, evidence = db.execute("SELECT state,evidence FROM setup_jobs WHERE project_id=%s", (project,)).fetchone()
     assert (state, evidence) == ("failed", {"error": "timeout"})

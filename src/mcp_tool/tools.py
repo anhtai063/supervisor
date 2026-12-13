@@ -49,6 +49,22 @@ def register_tools(mcp: FastMCP, managed_router, *, delegate_actions: Collection
             principal = require_role(ctx, "agent", missing_principal="preflight requires a managed project agent")
             return json.dumps(await managed_router.get_preflight_status(principal, workflow_id, request_id))
 
+    if getattr(managed_router, "review_submissions", None) is not None:
+        @mcp.tool()
+        async def submit_for_review(workflow_id: UUID, request_id: str, branch: str, commit: str,
+                                    task_id: str, manifest_revision: int, ctx: Context) -> str:
+            """Queue preflight and GitHub PR submission once for a pushed SHA and approved task."""
+            principal = require_role(ctx, "agent", missing_principal="review submission requires a managed project agent")
+            return json.dumps(await managed_router.submit_for_review(
+                principal, workflow_id, request_id, branch, commit, task_id, manifest_revision,
+            ))
+
+        @mcp.tool()
+        async def get_review_submission_status(workflow_id: UUID, request_id: str, ctx: Context) -> str:
+            """Read preflight and pull request status without resubmitting the commit."""
+            principal = require_role(ctx, "agent", missing_principal="review submission requires a managed project agent")
+            return json.dumps(await managed_router.get_review_submission_status(principal, workflow_id, request_id))
+
     if getattr(managed_router, "github_reviews", None):
         @mcp.tool()
         async def get_github_review_context(workflow_id: UUID, pull_number: int, request_id: str,

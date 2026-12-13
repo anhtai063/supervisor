@@ -1,9 +1,10 @@
-from modules.legacy import llm
-from modules.legacy import storage
+from pathlib import Path
+
+from modules.ops.infrastructure import sqlite_schema
 
 
-def test_legacy_resources_resolve():
-    assert (storage._MIGRATION_DIR / "001_r1.sql").is_file()
-    assert (storage._MIGRATION_DIR / "010_decision_context.sql").is_file()
-    assert llm._PROMPT.name == "supervisor_system.txt"
-    assert llm._PROMPT.is_file()
+def test_sqlite_source_schema_resources_resolve():
+    migrations = Path(sqlite_schema.__file__).with_name("migrations")
+    assert (migrations / "001_r1.sql").is_file()
+    assert (migrations / "010_decision_context.sql").is_file()
+    assert len(list(migrations.glob("*.sql"))) == sqlite_schema.VERSION

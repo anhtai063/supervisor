@@ -1,4 +1,4 @@
-"""MP-12-01 acceptance: foreign access, replay, fencing, STOP, manifest, budget and legacy parity.
+"""MP-12-01 acceptance: foreign access, replay, fencing, STOP, manifest, budget and hard-rule outcomes.
 
 Real PostgreSQL and real Git. Every test registers its own random projects, so the
 suite is safe on a shared disposable database.
@@ -14,8 +14,8 @@ from uuid import uuid4
 
 import pytest
 
-from modules.legacy.config import Config
-from modules.legacy.engine import Engine
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+from modules.policy.domain.rules import HALT_INSTRUCTION
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command
 from tests.support.mcp import mcp_session
@@ -46,7 +46,7 @@ class Flow:
 
 def make_flow(tmp_path, label, registry, *, tasks=("TASK-1",), budget=1, test_script=PASS_SCRIPT,
               project=None, review_timeout=1, done=True):
-    from modules.project.infrastructure.project_registry import ProjectRegistration
+    from modules.project.domain.registration import ProjectRegistration
 
     project, workflow = project or uuid4(), uuid4()
     sandbox = Sandbox(tmp_path / label)
@@ -114,7 +114,7 @@ def used(project):
 def registry():
     from modules.project.infrastructure.project_registry import ProjectRegistry
     reg = ProjectRegistry(DSN)
-    reg.migrate()
+    migrate_postgres(DSN)
     return reg
 
 
@@ -602,7 +602,7 @@ async def test_shared_endpoint_rejects_foreign_wrong_role_revoked_and_legacy_cre
     first = make_flow(tmp_path, "ep-a", registry, budget=0)
     second = make_flow(tmp_path, "ep-b", registry, budget=0)
     router = build_operations([first, second])
-    from server import Config as ServerConfig
+    from modules.bootstrap.interface.server import Config as ServerConfig
     config = ServerConfig(host="127.0.0.1", port=0)
     unknown = str(uuid4())
     ok_args = lambda flow, rid: {"request_id": rid, "workflow_id": str(flow.workflow), "commit": head(flow),
@@ -645,29 +645,18 @@ async def test_shared_endpoint_rejects_foreign_wrong_role_revoked_and_legacy_cre
             assert (await http.post(base + "/v2/mcp", json={})).status_code == 401
 
 
-# --------------------------------------------------------------- legacy parity
-
-async def test_managed_and_legacy_agree_on_the_hard_rules(tmp_path, registry):
-    """Same repository content and commit through both paths must yield the same verdict and rule text."""
-    cases = {
-        "pass-tasks-left": dict(test_script=PASS_SCRIPT, done=False),
-        "fail": dict(test_script="raise SystemExit(3)\n", done=False),
-    }
-    for label, kw in cases.items():
-        flow = make_flow(tmp_path, label, registry, budget=0, **kw)
-        legacy_cfg = Config(token="legacy-parity-token", repo_path=flow.sandbox.repo, build_cmd="",
-                            test_cmd=command(sys.executable, "t.py"), test_timeout_sec=20, max_rounds=10,
-                            max_same_error=3, data_dir=str(tmp_path / f"{label}-legacy"))
-        legacy = json.loads(await Engine(legacy_cfg).report_and_wait_v2("p1", "s", head(flow), ""))
-        router = build_operations([flow])
-        managed = json.loads(await agent_call(router, flow, "p1", summary="s"))
-        assert managed["verdict"] == legacy["verdict"], label
-        assert managed["assessment"] == legacy["assessment"], label
-    # BLOCKED self-report: identical halt behaviour, no verification, no budget.
+async def test_managed_hard_rule_outcomes(tmp_path, registry):
+    for label, script in (("pass-tasks-left", PASS_SCRIPT), ("fail", "raise SystemExit(3)\n")):
+        flow = make_flow(tmp_path, label, registry, budget=0, test_script=script, done=False)
+        managed = json.loads(await agent_call(build_operations([flow]), flow, "p1", summary="s"))
+        assert managed["verdict"] == "continue", label
+        if label == "pass-tasks-left":
+            assert managed["assessment"] == "Build và test pass."
+            assert "TASK-1" in managed["next_instruction"]
+        else:
+            assert managed["assessment"].startswith("Kiểm chứng thất bại:")
+            assert "code=test_failed" in managed["next_instruction"]
     flow = make_flow(tmp_path, "blocked", registry, budget=3)
-    legacy_cfg = Config(token="legacy-parity-token", repo_path=flow.sandbox.repo, build_cmd="", test_cmd=command(sys.executable, "t.py"),
-                        data_dir=str(tmp_path / "blocked-legacy"))
-    legacy = json.loads(await Engine(legacy_cfg).report_and_wait_v2("p1", "BLOCKED: need help", head(flow), ""))
     managed = json.loads(await agent_call(build_operations([flow]), flow, "p1", summary="BLOCKED: need help"))
-    assert (managed["verdict"], managed["next_instruction"]) == (legacy["verdict"], legacy["next_instruction"])
+    assert (managed["verdict"], managed["next_instruction"]) == ("blocked", HALT_INSTRUCTION)
     assert used(flow.project) == 0

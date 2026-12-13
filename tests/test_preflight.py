@@ -5,14 +5,14 @@ import sys
 import time
 from dataclasses import asdict
 from types import SimpleNamespace
-from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 
-from modules.legacy.config import Config
+from modules.bootstrap.infrastructure.postgres_migrations import POSTGRES_MIGRATIONS, migrate_postgres
+from modules.bootstrap.interface.server import Config
 from tests.conftest import start_server
 from tests.gitrepo import Sandbox, command, git
 
@@ -25,12 +25,12 @@ def registry():
     from modules.project.infrastructure.project_registry import ProjectRegistry
 
     registry = ProjectRegistry(dsn)
-    registry.migrate()
+    migrate_postgres(dsn)
     return dsn, registry
 
 
 def register(registry, remote):
-    from modules.project.infrastructure.project_registry import ProjectRegistration
+    from modules.project.domain.registration import ProjectRegistration
 
     project, workflow = uuid4(), uuid4()
     registry.register(ProjectRegistration(project, f"preflight-{project}", "Preflight", "", remote, "main"), workflow)
@@ -39,13 +39,16 @@ def register(registry, remote):
 
 def test_verifier_fingerprint_preserves_persisted_preflight_format():
     from modules.verification.infrastructure.isolated_executor import ExecutionPolicy
+    from modules.bootstrap.infrastructure.process_execution import build_process_execution
     from modules.verification.application.verifier import Verifier
 
     settings = {"scope_filesystem": True, "require_namespaces": True, "export_tree": True}
     restricted = Verifier("repo", "build", "test", 20, expected_branch="main",
-                          policy=ExecutionPolicy(network="none", **settings), tool_paths=("tools",))
+                          policy=ExecutionPolicy(network="none", **settings), tool_paths=("tools",),
+                          execution_factory=build_process_execution)
     loopback = Verifier("repo", "build", "test", 20, expected_branch="main",
-                        policy=ExecutionPolicy(network="loopback", **settings), tool_paths=("tools",))
+                        policy=ExecutionPolicy(network="loopback", **settings), tool_paths=("tools",),
+                        execution_factory=build_process_execution)
     previous_values = (restricted.coverage_profile(), asdict(restricted.policy), restricted.tool_paths)
     previous_digest = hashlib.sha256(json.dumps(previous_values, sort_keys=True, default=str).encode()).hexdigest()
     assert restricted.execution_policy_fingerprint() == previous_digest
@@ -55,7 +58,7 @@ def test_verifier_fingerprint_preserves_persisted_preflight_format():
 
 
 
-def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path, monkeypatch):
+def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path):
     dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
@@ -69,7 +72,7 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
     schema = f"preflight_upgrade_{uuid4().hex}"
     migrations = tmp_path / "postgres_migrations"
     migrations.mkdir()
-    for migration in Path(project_registry.__file__).with_name("postgres_migrations").glob("*.sql"):
+    for migration in POSTGRES_MIGRATIONS.glob("*.sql"):
         if int(migration.name.split("_", 1)[0]) <= 18:
             (migrations / migration.name).write_bytes(migration.read_bytes())
 
@@ -78,9 +81,7 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
         try:
             isolated_dsn = make_conninfo(dsn, options=f"-c search_path={schema}")
             registry = project_registry.ProjectRegistry(isolated_dsn)
-            with monkeypatch.context() as patch:
-                patch.setattr(project_registry, "__file__", str(tmp_path / "project_registry.py"))
-                registry.migrate()
+            migrate_postgres(isolated_dsn, directory=migrations)
             with psycopg.connect(isolated_dsn) as db:
                 assert db.execute("SELECT max(version), to_regclass('preflight_runs') "
                                   "FROM supervisor_schema_migrations").fetchone() == (18, None)
@@ -95,10 +96,10 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
                     """, (project, workflow, b"0" * 32, Jsonb(response)))
 
             for _ in range(2):
-                registry.migrate()
+                migrate_postgres(isolated_dsn)
                 with psycopg.connect(isolated_dsn) as db:
                     assert db.execute("SELECT version FROM supervisor_schema_migrations ORDER BY version").fetchall() == [
-                        (version,) for version in range(1, 22)
+                        (version,) for version in range(1, 26)
                     ]
                     assert db.execute("SELECT to_regclass('preflight_dispatch')::text").fetchone() == (
                         "preflight_dispatch",
@@ -160,7 +161,7 @@ def test_preflight_postgres_limits_reclaim_and_fencing(registry):
 
 
 def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeypatch):
-    from modules.verification.application import verifier as verifier_module
+    from modules.verification.infrastructure.verifier_execution import ProcessExecution
     from modules.verification.infrastructure.isolated_executor import scoping_available
     from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
 
@@ -168,7 +169,7 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
     # subprocesses and MCP for synthetic fixture programs. Production stays fail-closed.
     if not scoping_available():
         assert not os.getenv("TEST_PREFLIGHT_REQUIRE_NAMESPACES"), "Linux namespace isolation unavailable"
-        monkeypatch.setattr(verifier_module, "wrap_command", lambda args, *_: args)
+        monkeypatch.setattr(ProcessExecution, "wrap_command", staticmethod(lambda args, *_: args))
 
     dsn, registry = registry
     profiles, requests = [], []
@@ -231,7 +232,7 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
         return finish(claim, result)
 
     monkeypatch.setattr(queue, "finish", expire_before_first_completion)
-    config = Config(token="test-legacy", host="127.0.0.1", port=0, data_dir=str(tmp_path / "legacy"))
+    config = Config(host="127.0.0.1", port=0)
     with start_server(config, managed_router=router) as (url, _):
         def call(token, name, args):
             response = httpx.post(f"{url}/mcp", headers={
@@ -286,7 +287,9 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
             "number": 10, "task": "TASK-1", "commit": first["commit"], "criteria": "Review the current diff",
         }
         assert "unavailable" in call(requests[-1][0], "get_github_review_context", review)
-        assert "managed project credential" in call(config.token, "get_github_review_context", review)
+        with pytest.raises(httpx.HTTPStatusError) as denied:
+            call("not-a-project-token", "get_github_review_context", review)
+        assert denied.value.response.status_code == 401
         assert "approved task manifest" in call(
             first_token, "get_github_review_context", {**review, "manifest_revision": 2},
         )

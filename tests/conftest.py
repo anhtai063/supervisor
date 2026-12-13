@@ -9,10 +9,8 @@ import httpx
 import pytest
 import uvicorn
 
-from modules.legacy.config import Config
-from server import build_app
-
-TOKEN = "test-token-123"
+from modules.bootstrap.interface.server import Config, build_app
+from tests.test_management_api import schema_dsn
 
 
 def _clear_runtime_config(monkeypatch):
@@ -46,7 +44,7 @@ def _free_port() -> int:
 
 
 @contextlib.contextmanager
-def start_server(config: Config, *, managed_router=None):
+def start_server(config: Config, *, managed_router):
     """Chạy server thật trên cổng trống; config.port=0 nghĩa là tự chọn. Trả (base_url, port)."""
     port = config.port or _free_port()
     config = dataclasses.replace(config, port=port)
@@ -71,9 +69,10 @@ def start_server(config: Config, *, managed_router=None):
         assert not t.is_alive(), "test server did not finish shutting down"
 
 
-@pytest.fixture(scope="session")
-def server_url(tmp_path_factory):
-    data_dir = tmp_path_factory.mktemp("transport-server-data")
-    with start_server(Config(token=TOKEN, host="127.0.0.1", port=0,
-                             data_dir=str(data_dir))) as (base, _):
-        yield base
+@pytest.fixture
+def mcp_target(tmp_path, schema_dsn):
+    from tests.gitrepo import Sandbox
+    from tests.support.mcp import managed_server
+
+    with managed_server(schema_dsn, Sandbox(tmp_path)) as target:
+        yield target

@@ -3,8 +3,8 @@ khi bind 0.0.0.0 (cấu hình triển khai). Khi bind loopback, SDK bật chặn
 import httpx
 import pytest
 
-from modules.legacy.config import Config
-from tests.conftest import TOKEN, start_server
+from tests.gitrepo import Sandbox
+from tests.support.mcp import managed_server
 
 INIT = {
     "jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -13,35 +13,25 @@ INIT = {
 }
 
 
-def _init(base, host, port):
+def _init(target, host):
     return httpx.post(
-        base + "/mcp", json=INIT, timeout=5,
+        target.base + "/mcp", json=INIT, timeout=5,
         headers={
-            "Host": f"{host}:{port}",
-            "Authorization": f"Bearer {TOKEN}",
+            "Host": f"{host}:{target.port}",
+            "Authorization": f"Bearer {target.agent}",
             "Accept": "application/json, text/event-stream",
             "Content-Type": "application/json",
         },
     )
 
 
-@pytest.fixture(scope="module")
-def wildcard_server(tmp_path_factory):
-    data_dir = tmp_path_factory.mktemp("wildcard-server-data")
-    with start_server(Config(token=TOKEN, host="0.0.0.0", port=0,
-                             data_dir=str(data_dir))) as (base, port):
-        yield base, port
-
-
 @pytest.mark.parametrize("host", ["linux.tailnet.ts.net", "100.101.102.103"])
-def test_bind_all_accepts_tailnet_hosts(wildcard_server, host):
-    base, port = wildcard_server
-    assert _init(base, host, port).status_code == 200
+def test_bind_all_accepts_tailnet_hosts(schema_dsn, tmp_path, host):
+    with managed_server(schema_dsn, Sandbox(tmp_path), host="0.0.0.0") as target:
+        assert _init(target, host).status_code == 200
 
 
-def test_loopback_bind_blocks_foreign_host(tmp_path):
-    with start_server(Config(token=TOKEN, host="127.0.0.1", port=0,
-                             data_dir=str(tmp_path))) as (base, port):
-        assert _init(base, "127.0.0.1", port).status_code == 200
-        assert _init(base, "linux.tailnet.ts.net", port).status_code == 421
-        assert _init(base, "100.101.102.103", port).status_code == 421
+def test_loopback_bind_blocks_foreign_host(mcp_target):
+    assert _init(mcp_target, "127.0.0.1").status_code == 200
+    assert _init(mcp_target, "linux.tailnet.ts.net").status_code == 421
+    assert _init(mcp_target, "100.101.102.103").status_code == 421

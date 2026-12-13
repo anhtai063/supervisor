@@ -7,6 +7,8 @@ from uuid import uuid4
 import pytest
 
 
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+
 def test_managed_report_registry_isolation_replay_and_fencing():
     dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
     if not dsn:
@@ -20,10 +22,11 @@ def test_managed_report_registry_isolation_replay_and_fencing():
         ManagedReportStorage,
     )
     from modules.project.infrastructure.project_budget import ProjectBudget
-    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.domain.registration import ProjectRegistration
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     registry = ProjectRegistry(dsn)
-    registry.migrate()
+    migrate_postgres(dsn)
     store = ManagedReportStorage(dsn)
     workflow_id = uuid4()
     first, second = uuid4(), uuid4()

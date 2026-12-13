@@ -1,10 +1,7 @@
-import json
-import sys
-
 import pytest
 
-from modules.legacy.storage import Storage
-from modules.ops.interface.storage_admin import main
+from tests.gitrepo import Sandbox, git
+from tests.support.mcp import managed_server
 from modules.policy.domain.task_manifest import ManifestError, parse_manifest
 
 
@@ -31,29 +28,22 @@ def test_manifest_rejects_implicit_or_ambiguous_scope(rows):
         parse_manifest(manifest(*rows))
 
 
-def test_approval_is_persisted_and_conflicting_revisions_are_rejected(tmp_path):
-    store = Storage(tmp_path)
-    assert store.approved_manifest(1) is None
-    accepted = store.approve_manifest(1, manifest(REQUIRED, OPTIONAL))
-    assert Storage(tmp_path).approved_manifest(1) == accepted
-    assert store.approve_manifest(1, manifest(OPTIONAL, REQUIRED)) == accepted
-    with pytest.raises(ManifestError, match="manifest revision"):
-        store.approve_manifest(1, manifest(REQUIRED))
-    with pytest.raises(ManifestError, match="advanced task revision"):
-        store.approve_manifest(1, manifest(REQUIRED + " changed", revision=2))
-    store.approve_manifest(1, manifest(OPTIONAL, revision=2))
-    with pytest.raises(ManifestError, match="advanced task revision"):
-        store.approve_manifest(1, manifest(REQUIRED, OPTIONAL, revision=3))
-    revised = store.approve_manifest(1, manifest(REQUIRED.replace("@1", "@2"), OPTIONAL, revision=3))
-    assert Storage(tmp_path).approved_manifest(1) == revised
+def test_revision_and_scope_changes_invalidate_manifest_identity():
+    approved = parse_manifest(manifest(REQUIRED, OPTIONAL))
+    for spec in (
+        manifest(REQUIRED), manifest(REQUIRED, OPTIONAL, revision=2),
+        manifest(REQUIRED + " changed", OPTIONAL), manifest(REQUIRED.replace("@1", "@2"), OPTIONAL),
+    ):
+        assert parse_manifest(spec).digest != approved.digest
 
 
-def test_operator_can_register_approved_manifest_from_file(tmp_path, monkeypatch, capsys):
+def test_operator_supplies_approved_manifest_from_file(tmp_path, schema_dsn):
+    repo = Sandbox(tmp_path)
     source = tmp_path / "approved.md"
-    source.write_text(manifest(REQUIRED), encoding="utf-8")
-    data = tmp_path / "data"
-    monkeypatch.setattr(sys, "argv", ["storage_admin", "approve-manifest", str(data), str(source)])
-    main()
-    response = json.loads(capsys.readouterr().out)
-    approved = Storage(data).approved_manifest(1)
-    assert response == {"revision": approved.revision, "digest": approved.digest}
+    source.write_text(manifest(REQUIRED, baseline=git(repo.dev, "rev-parse", "HEAD")), encoding="utf-8")
+    with managed_server(schema_dsn, repo, manifest_path=str(source)) as target:
+        assert target.registry.get_workflow(target.project, target.workflow) is not None
+    source.write_text(manifest(REQUIRED, REQUIRED), encoding="utf-8")
+    with pytest.raises(ManifestError):
+        with managed_server(schema_dsn, repo, manifest_path=str(source)):
+            pytest.fail("ambiguous scope accepted")

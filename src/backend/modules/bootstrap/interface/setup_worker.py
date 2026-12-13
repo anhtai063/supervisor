@@ -12,7 +12,9 @@ No secret, remote URL or exception text is logged; job ids and states only.
 """
 import logging
 import os
+import shutil
 import sys
+from functools import partial
 
 from modules.bootstrap.infrastructure.vault_config import load_vault_keys
 from modules.onboarding.application.setup_worker import SetupWorker, WorkerAlreadyRunning, WorkerLost
@@ -29,6 +31,33 @@ def poll_interval(env):
         return min(60.0, max(0.5, float(env.get("SUPERVISOR_SETUP_POLL_SEC", "2"))))
     except ValueError:
         return 2.0
+
+
+def run_one(dsn, root, allowed_hosts):
+    """Run one setup job with the worker's production dependencies."""
+    from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
+
+    return setup_jobs.run_one(
+        dsn, root, allowed_hosts, verifier_factory=portal_verifier, process_env=os.environ,
+    )
+
+
+def build_worker(dsn, root, allowed_hosts, poll_interval=2.0, limits=None, keyring=None, installer=None):
+    import psycopg
+    from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
+
+    return SetupWorker(
+        connect=partial(psycopg.connect, dsn),
+        database_error=psycopg.Error,
+        try_lock=setup_jobs.try_worker_lock,
+        reconcile=setup_jobs.reconcile_interrupted,
+        process_next=partial(
+            setup_jobs.process_next, root=root, allowed_hosts=set(allowed_hosts),
+            limits=limits or setup_jobs.JobLimits(), keyring=keyring, installer=installer,
+            verifier_factory=portal_verifier, process_env=os.environ,
+        ),
+        poll_interval=poll_interval,
+    )
 
 
 def main(env=None):
@@ -67,12 +96,12 @@ def main(env=None):
         try:
             if not filename or not cache:
                 raise ValueError("incomplete environment settings")
-            installer = EnvironmentInstaller(Catalog.load(filename), cache)
+            installer = EnvironmentInstaller(Catalog.load(filename), cache, which=shutil.which)
         except (OSError, ValueError, TypeError, KeyError):
             log.error("invalid setup worker environment catalog or cache")
             return EXIT_CONFIG
-    worker = SetupWorker(env["SUPERVISOR_POSTGRES_DSN"], env["SUPERVISOR_SETUP_ROOT"], hosts,
-                         poll_interval(env), limits, keyring, installer)
+    worker = build_worker(env["SUPERVISOR_POSTGRES_DSN"], env["SUPERVISOR_SETUP_ROOT"], hosts,
+                          poll_interval(env), limits, keyring, installer)
     install_signal_handlers(worker)
     try:
         interrupted = worker.start()

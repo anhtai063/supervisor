@@ -12,4 +12,16 @@ Ordinary managed reports require activation. The activation check uses the proje
 
 An admin can change the daily review limit after activation in Web Admin. The activation API accepts an integer from 1 to 100 or `null` as the budget. It also accepts a `review_timeout` from 1 to 300 seconds, with a default of 45 seconds for portal-managed workflows. An update that omits the timeout preserves the existing value.
 
-The legacy MCP authorization and decision rules still apply to their existing workflows.
+## Automatic activation for approved projects
+
+Set `SUPERVISOR_PORTAL_ACTIVATION_PROFILES` to an operator-owned JSON file. The file maps project UUIDs to approved `workflow_id`, `commit` (full SHA), `manifest` (text), `build_cmd`, `test_cmd`, and `timeout` fields. Leave it unset to use manual activation. Web Admin enables **Xác minh và kích hoạt** once Git, Discovery and Environment have passed.
+
+Run one `python -m modules.bootstrap.interface.activation_worker` process from `src/backend/` for each portal database. Configure the same `SUPERVISOR_POSTGRES_DSN`, `SUPERVISOR_SETUP_ROOT`, `SUPERVISOR_TOOL_CACHE`, vault keys and profile file as the API. Set `SUPERVISOR_PORTAL_REVIEWER_MCP_URL` to the API's loopback HTTP `/mcp` URL and `SUPERVISOR_PORTAL_REVIEWER_CODEX` to the Codex CLI path. When using the operator-configured Codex provider as a fallback, set `SUPERVISOR_PORTAL_REVIEWER_PROVIDER_MODELS` to a JSON object mapping portal model aliases to provider model IDs and configure the provider in the service's Codex configuration.
+
+The worker uses the project's bound agent and reviewer credentials and stores their encrypted form under its vault key ring. Keep the vault keys available when restoring the database. Existing project tokens can be revoked through the portal.
+
+## Web Admin Reviewer connection
+
+An admin can open **Cấu hình LLM** to enter the OpenAI Responses base URL, API key and two model IDs. Web Admin checks both models before saving. The activation worker uses the cheap model for onboarding proofs. To use the strong model for runtime advisories, launch `python -m modules.bootstrap.interface.activation_worker --bindings /path/to/reviewer-bindings.json --mcp-url http://127.0.0.1:PORT/mcp` from `src/backend/` with the same PostgreSQL and vault configuration. Supply the reviewer token using the `token_env` entry in each trusted binding. Both modes reload the provider settings for each poll and pass requests through a short-lived loopback proxy, keeping the provider key in the bootstrap process.
+
+To limit which OpenAI Responses URLs admins can configure, set the same comma-separated `SUPERVISOR_REVIEWER_ALLOWED_ORIGINS` on the API and worker services. Each entry is a scheme, host and optional port. Keep the previous vault keys during rotation until the provider settings have been saved again. Saving the same base URL with an empty API key keeps its existing key and encrypts it with the current vault key.

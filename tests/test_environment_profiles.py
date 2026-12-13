@@ -1,8 +1,10 @@
 """Environment profile gating and trusted installation against real PostgreSQL when configured."""
+from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 import pytest
@@ -32,10 +34,10 @@ def test_inventory_probes_from_the_source_root(monkeypatch):
         calls.append((argv, cwd))
         return subprocess.CompletedProcess(argv, 0, stdout=b"git version 2.49.1")
 
-    monkeypatch.setattr(environment.shutil, "which", lambda name: name if name == "git" else None)
     monkeypatch.setattr(environment.subprocess, "run", probe)
 
-    environment.inventory(environment.Catalog({}, {}))
+    environment.inventory(environment.Catalog({}, {}), source=os.environ, probe_root=source,
+                          which=lambda name: name if name == "git" else None)
 
     assert source.is_dir()
     assert calls == [(["git", "--version"], source)]
@@ -58,14 +60,15 @@ def test_catalog_rejects_unpinned_artifacts_and_unapproved_profile_input(tmp_pat
             catalog.validate(spec)
 
 
-def test_checksum_rejects_binary_before_execution(tmp_path, monkeypatch):
-    monkeypatch.setattr(environment.shutil, "which", lambda name: None)
+def test_checksum_rejects_binary_before_execution(tmp_path):
     cache = tmp_path / "cache"
     cache.mkdir()
     artifact = tmp_path / "artifact"
     artifact.write_bytes(b"bad artifact")
     release = environment.Release("node", "22.14.5", artifact, "a" * 64)
-    installer = environment.EnvironmentInstaller(environment.Catalog({("node", release.version): release}, {}), cache)
+    installer = environment.EnvironmentInstaller(
+        environment.Catalog({("node", release.version): release}, {}), cache, which=lambda name: None,
+    )
 
     def unexpected(argv):
         pytest.fail(f"unexpected executable probe: {argv}")
@@ -85,7 +88,7 @@ def test_profiles_install_reuse_and_invalidate_through_setup_api(schema_dsn, tmp
     host_tool = tmp_path / "git"
     host_tool.write_text("#!/bin/sh\nprintf 'git version 2.39.9\\n'\n", encoding="utf-8")
     host_tool.chmod(0o700)
-    monkeypatch.setattr(environment.shutil, "which", lambda name: str(host_tool) if name == "git" else None)
+    monkeypatch.setattr(shutil, "which", lambda name: str(host_tool) if name == "git" else None)
     settings = conninfo_to_dict(schema_dsn)
     if settings["host"].startswith("/"):
         pytest.skip("This test needs a TCP PostgreSQL endpoint")
@@ -126,10 +129,10 @@ def test_profiles_install_reuse_and_invalidate_through_setup_api(schema_dsn, tmp
         git = next(tool for tool in releases["inventory"] if tool["name"] == "git")
         assert git["version"] == "2.39.9" and git["compatible"] == ["2.39.3"]
 
-        installer = environment.EnvironmentInstaller(environment.Catalog.load(catalog_path), cache)
+        installer = environment.EnvironmentInstaller(environment.Catalog.load(catalog_path), cache, which=shutil.which)
         assert admin.post(first_path + "/jobs", json={"step": 4}).status_code == 202
         assert admin.post(first_path + "/jobs", json={"step": 4}).status_code == 409
-        assert setup_jobs.process_next(db, tmp_path, HOSTS, installer=installer)[1] == "passed"
+        assert setup_jobs.process_next(db, tmp_path, HOSTS, installer=installer, verifier_factory=portal_verifier, process_env=os.environ)[1] == "passed"
         evidence = admin.get(first_path + "/jobs").json()[0]["evidence"]
         assert {tool["name"]: tool["source"] for tool in evidence["tools"]} == {"git": "host", "node": "installed"}
         assert evidence["services"] == [{"id": "db", "kind": "postgresql", "protocol_verified": True}]
@@ -139,7 +142,7 @@ def test_profiles_install_reuse_and_invalidate_through_setup_api(schema_dsn, tmp
             "tools": {"node": "22.14.1"}, "services": [],
         }).status_code == 200
         assert admin.post(second_path + "/jobs", json={"step": 4}).status_code == 202
-        assert setup_jobs.process_next(db, tmp_path, HOSTS, installer=installer)[1] == "passed"
+        assert setup_jobs.process_next(db, tmp_path, HOSTS, installer=installer, verifier_factory=portal_verifier, process_env=os.environ)[1] == "passed"
         assert admin.get(second_path + "/jobs").json()[0]["evidence"]["tools"] == [
             {"name": "node", "requested": "22.14.1", "version": "22.14.5", "source": "cache"},
         ]

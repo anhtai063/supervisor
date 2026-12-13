@@ -9,67 +9,55 @@ from threading import Event
 
 import pytest
 
-from modules.legacy.config import Config
-from modules.legacy.engine import Engine
-from modules.legacy.runtime_owner import runtime_owner
-from modules.legacy.storage import StorageError
-from modules.verification.application.verifier import Verifier, VerifyResult
+from uuid import uuid4
+
+from modules.bootstrap.infrastructure.process_execution import build_process_execution
+from modules.verification.application.verifier import Verifier
+from tests.support.workflow import runtime
 
 
-class WaitingVerifier:
-    def __init__(self):
-        self.started = Event()
-        self.release = Event()
+async def test_waiter_cancellation_does_not_cancel_execution(runtime):
+    started, release = Event(), Event()
+    passed = runtime.verifier.verify.return_value
 
-    def verify(self, commit):
-        self.started.set()
-        if not self.release.wait(10):
-            raise TimeoutError
-        return VerifyResult(status="pass", tasks_md="")
+    def wait(commit):
+        started.set()
+        assert release.wait(10)
+        return passed
 
-
-async def test_waiter_cancellation_does_not_cancel_execution(tmp_path):
-    verifier = WaitingVerifier()
-    engine = Engine(Config(token="token", data_dir=str(tmp_path)), verifier)
-    args = ("disconnect", "report", "a" * 40)
-    waiter = asyncio.create_task(engine.report_and_wait_v2(*args))
+    runtime.verifier.verify.side_effect = wait
+    ops = runtime.operations()
+    waiter = asyncio.create_task(runtime.report(ops, "disconnect"))
     try:
-        assert await asyncio.to_thread(verifier.started.wait, 5)
+        assert await asyncio.to_thread(started.wait, 5)
         waiter.cancel()
         with pytest.raises(asyncio.CancelledError):
             await waiter
     finally:
-        verifier.release.set()
-        await engine.drain()
-    response = await engine.report_and_wait_v2(*args)
-    assert '"verdict": "done"' in response
-    assert len(engine.storage.recent()) == 1
+        release.set()
+        await ops.drain()
+    reply = await runtime.report(runtime.operations(), "disconnect")
+    assert reply["verdict"] == "continue"
+    assert runtime.verifier.verify.call_count == 1
 
 
-async def test_startup_fences_ambiguous_requests_and_preserves_stop(tmp_path):
-    store_dir = tmp_path / "data"
-    (tmp_path / "STOP").touch()
-    cfg = Config(token="token", data_dir=str(store_dir), repo_path=str(tmp_path))
-    verifier = WaitingVerifier()
-    engine = Engine(cfg, verifier)
-    store = engine.storage
-    fingerprint = "a" * 64
-    store.register_request("ambiguous", fingerprint, executable=("a" * 40, False))
-    claim = store.claim_request("ambiguous", "dead-worker")
-    assert claim is not None
-    store.register_request("unstarted", fingerprint, executable=("a" * 40, False))
-    with runtime_owner(store_dir):
-        with pytest.raises(StorageError, match="already owns"):
-            with runtime_owner(store_dir):
-                pytest.fail("opened an already owned authority")
-        store.reconcile_startup()
-        store.reconcile_startup()
-    assert not store.reconcile_claim(claim)
-    assert store.register_request("ambiguous", fingerprint).state == "reconcile"
-    assert store.claim_request("ambiguous", "new-worker") is None
-    assert store.register_request("unstarted", fingerprint).state == "registered"
-    assert '"verdict": "blocked"' in await engine.report_and_wait_v2("stop", "ready", "a" * 40)
-    assert not verifier.started.is_set()
+async def test_startup_fences_ambiguous_requests_and_preserves_stop(runtime):
+    store, scope = runtime.store, runtime.scope
+    claim = runtime.claim("ambiguous")
+    store.register(*scope, "unstarted", "a" * 64)
+    store.set_stop(*scope, True)
+    with store.acquire_runtime_owner():
+        with pytest.raises(RuntimeError, match="already has an owner"):
+            store.acquire_runtime_owner()
+        assert store.reconcile_startup() == 1
+        assert store.reconcile_startup() == 0
+    assert not store.finalize(claim, {"verdict": "continue"})
+    assert store.status(*scope, "ambiguous").state == "interrupted"
+    assert store.status(*scope, "unstarted").state == "queued"
+    assert (await runtime.report(runtime.operations(), "stop"))["verdict"] == "blocked"
+    runtime.verifier.verify.assert_not_called()
+    store.set_stop(*scope, False)
+    assert store.claim(*scope, "ambiguous", uuid4()) is None
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows Job Object integration")
@@ -96,7 +84,8 @@ def test_windows_descendants_stop_after_timeout_or_supervisor_exit(tmp_path, cra
         )
         assert subprocess.run([sys.executable, "-c", driver], timeout=10).returncode == 17
     else:
-        result = Verifier("", "", "", 3)._run(command, None, 3, dict(os.environ))
+        result = Verifier("", "", "", 3,
+                          execution_factory=build_process_execution)._run(command, None, 3, dict(os.environ))
         assert result.timed_out
 
     deadline = time.monotonic() + 3

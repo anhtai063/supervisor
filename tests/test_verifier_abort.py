@@ -1,6 +1,6 @@
 """FIX-001: abort() ends a running command in bounded time on every platform.
 
-The Windows branch (`Verifier._run_windows`) cannot run on Linux, so most of it is covered two ways: the shared
+The Windows branch (`ProcessExecution._run_windows`) cannot run on Linux, so most of it is covered two ways: the shared
 wait loop is tested with fake processes, and `_run_windows` itself is driven through a stand-in launcher that
 uses real processes. The tests marked `windows_only` run the real Job Object and are skipped elsewhere; a skip is
 not a pass.
@@ -15,9 +15,9 @@ import time
 
 import pytest
 
-from modules.verification.application import verifier as verifier_module
-from modules.verification.infrastructure import windows_job
+from modules.verification.infrastructure import verifier_execution, windows_job
 from tests.gitrepo import Sandbox, command
+from modules.bootstrap.infrastructure.process_execution import build_process_execution
 from modules.verification.application.verifier import Verifier
 
 windows_only = pytest.mark.skipif(os.name != "nt", reason="Windows Job Object")
@@ -46,7 +46,7 @@ def stopped(beat, quiet=1.0):
 
 
 def bare():
-    return Verifier("", "", "x", 5)
+    return Verifier("", "", "x", 5, execution_factory=build_process_execution)
 
 
 class FakeProc:
@@ -80,7 +80,7 @@ def test_wait_ends_promptly_after_abort_and_kills_the_tree_once():
     v, proc, tree_kills = bare(), FakeProc(), []
     threading.Timer(0.3, v.abort).start()
     started = time.monotonic()
-    code = v._wait(proc, 60, lambda: (tree_kills.append(1), setattr(proc, "killed", True)))
+    code = v._execution._wait(proc, 60, lambda: (tree_kills.append(1), setattr(proc, "killed", True)))
     assert time.monotonic() - started < 2, "abort must end the wait long before the 60 s timeout"
     assert code == -9 and tree_kills == [1]
 
@@ -88,7 +88,7 @@ def test_wait_ends_promptly_after_abort_and_kills_the_tree_once():
 def test_wait_returns_the_real_code_when_the_process_finished_before_abort_was_seen():
     v, proc, tree_kills = bare(), FakeProc(exits_after=0.0, code=0), []
     v.abort()
-    assert v._wait(proc, 60, lambda: tree_kills.append(1)) == 0
+    assert v._execution._wait(proc, 60, lambda: tree_kills.append(1)) == 0
     assert tree_kills == [], "nothing to kill: completion won the race"
 
 
@@ -96,17 +96,17 @@ def test_wait_timeout_is_unchanged_and_does_not_use_the_abort_kill():
     v, proc, tree_kills = bare(), FakeProc(), []
     started = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
-        v._wait(proc, 0.5, lambda: tree_kills.append(1))
+        v._execution._wait(proc, 0.5, lambda: tree_kills.append(1))
     assert 0.4 <= time.monotonic() - started < 2 and tree_kills == []
 
 
 def test_wait_gives_up_in_bounded_time_on_an_unkillable_leader(monkeypatch):
-    monkeypatch.setattr(verifier_module, "_REAP_SEC", 0.2)
+    monkeypatch.setattr(verifier_execution, "_REAP_SEC", 0.2)
     v, proc = bare(), FakeProc(killable=False)
     v.abort()
     started = time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
-        v._wait(proc, 60, lambda: None)
+        v._execution._wait(proc, 60, lambda: None)
     assert time.monotonic() - started < 3 and proc.kills == 1
 
 
@@ -136,14 +136,14 @@ def group_launcher(args, *, cwd, env, out):
 
 @posix_only
 def test_windows_branch_abort_ends_a_running_command_and_its_descendants(tmp_path, monkeypatch):
-    monkeypatch.setattr(verifier_module, "launch_windows", group_launcher, raising=False)
+    monkeypatch.setattr(verifier_execution, "launch_windows", group_launcher, raising=False)
     beat = tmp_path / "beat"
     script = PARENT.format(child=HEARTBEAT.format(beat=str(beat)))
-    v, result = Verifier("", "", "x", 120), {}
+    v, result = Verifier("", "", "x", 120, execution_factory=build_process_execution), {}
 
     def run():
         with open(tmp_path / "out", "w+b") as out:
-            result["code"] = v._run_windows([sys.executable, "-c", script], None, dict(os.environ), out, 120)
+            result["code"] = v._execution._run_windows([sys.executable, "-c", script], None, dict(os.environ), out, 120)
 
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
@@ -161,12 +161,12 @@ def test_windows_branch_abort_ends_a_running_command_and_its_descendants(tmp_pat
 
 @posix_only
 def test_windows_branch_timeout_still_kills_the_tree(tmp_path, monkeypatch):
-    monkeypatch.setattr(verifier_module, "launch_windows", group_launcher, raising=False)
+    monkeypatch.setattr(verifier_execution, "launch_windows", group_launcher, raising=False)
     beat = tmp_path / "beat"
     script = PARENT.format(child=HEARTBEAT.format(beat=str(beat)))
-    v = Verifier("", "", "x", 1)
+    v = Verifier("", "", "x", 1, execution_factory=build_process_execution)
     with open(tmp_path / "out", "w+b") as out, pytest.raises(subprocess.TimeoutExpired):
-        v._run_windows([sys.executable, "-c", script], None, dict(os.environ), out, 1)
+        v._execution._run_windows([sys.executable, "-c", script], None, dict(os.environ), out, 1)
     assert stopped(beat)
 
 
@@ -176,7 +176,8 @@ def _slow_verifier(tmp_path, *, timeout=120):
     sb = Sandbox(tmp_path)
     beat = tmp_path / "beat"
     sha = sb.commit({"t.py": HEARTBEAT.format(beat=str(beat))})
-    return sb, beat, sha, Verifier(sb.repo, "", command(sys.executable, "t.py"), timeout, work_root=sb.work_root)
+    return sb, beat, sha, Verifier(sb.repo, "", command(sys.executable, "t.py"), timeout, work_root=sb.work_root,
+                                   execution_factory=build_process_execution)
 
 
 def test_abort_during_a_run_returns_aborted_cleans_the_worktree_and_stops_the_command(tmp_path):
@@ -203,7 +204,8 @@ def test_abort_during_a_run_returns_aborted_cleans_the_worktree_and_stops_the_co
 def test_an_abort_that_races_a_finished_command_is_never_a_pass_or_a_test_failure(tmp_path, monkeypatch, script):
     sb = Sandbox(tmp_path)
     sha = sb.commit({"t.py": script})
-    v = Verifier(sb.repo, "", command(sys.executable, "t.py"), 20, work_root=sb.work_root)
+    v = Verifier(sb.repo, "", command(sys.executable, "t.py"), 20, work_root=sb.work_root,
+                 execution_factory=build_process_execution)
     real = v._run
 
     def finished_then_aborted(argv, *args, **kwargs):
@@ -221,7 +223,8 @@ def test_an_abort_that_races_a_finished_command_is_never_a_pass_or_a_test_failur
 def test_without_an_abort_the_same_verification_still_passes_and_fails_normally(tmp_path):
     sb = Sandbox(tmp_path)
     ok, bad = sb.commit({"t.py": "print('ok')\n"}), sb.commit({"t.py": "raise SystemExit(3)\n"})
-    v = Verifier(sb.repo, "", command(sys.executable, "t.py"), 20, work_root=sb.work_root)
+    v = Verifier(sb.repo, "", command(sys.executable, "t.py"), 20, work_root=sb.work_root,
+                 execution_factory=build_process_execution)
     assert v.verify(ok).status == "pass"
     failed = v.verify(bad)
     assert (failed.status, failed.phase, failed.exit_code) == ("fail", "test", 3)
@@ -231,10 +234,10 @@ def test_without_an_abort_the_same_verification_still_passes_and_fails_normally(
 
 def test_cleanup_waits_for_locked_files_but_only_for_a_bounded_time(tmp_path, monkeypatch):
     sb = Sandbox(tmp_path)
-    v = Verifier(sb.repo, "", "x", 5)
-    monkeypatch.setattr(verifier_module, "_RETRY_CLEANUP", True)
-    monkeypatch.setattr(verifier_module, "_CLEANUP_RETRY_SEC", 1.0)
-    real, calls = verifier_module.shutil.rmtree, []
+    v = Verifier(sb.repo, "", "x", 5, execution_factory=build_process_execution)
+    monkeypatch.setattr(verifier_execution, "_RETRY_CLEANUP", True)
+    monkeypatch.setattr(verifier_execution, "_CLEANUP_RETRY_SEC", 1.0)
+    real, calls = verifier_execution.shutil.rmtree, []
 
     def locked_at_first(path, *args, **kwargs):
         calls.append(path)
@@ -245,14 +248,14 @@ def test_cleanup_waits_for_locked_files_but_only_for_a_bounded_time(tmp_path, mo
     parent = tmp_path / "parent"
     (parent / "wt").mkdir(parents=True)
     (parent / "wt" / "f").write_text("x")
-    monkeypatch.setattr(verifier_module.shutil, "rmtree", locked_at_first)
+    monkeypatch.setattr(verifier_execution.shutil, "rmtree", locked_at_first)
     v._cleanup(str(parent), str(parent / "wt"))
     assert not parent.exists() and len(calls) >= 5
 
     calls.clear()
     stuck = tmp_path / "stuck"
     stuck.mkdir()
-    monkeypatch.setattr(verifier_module.shutil, "rmtree", lambda *a, **k: calls.append(a))  # never succeeds
+    monkeypatch.setattr(verifier_execution.shutil, "rmtree", lambda *a, **k: calls.append(a))  # never succeeds
     started = time.monotonic()
     v._cleanup(str(stuck), str(stuck / "wt"))
     assert time.monotonic() - started < 4, "cleanup must give up instead of hanging"
@@ -272,7 +275,7 @@ def test_job_accounting_structure_matches_the_windows_layout():
 def test_windows_abort_kills_the_whole_job_in_bounded_time(tmp_path):
     beat = tmp_path / "beat"
     script = PARENT.format(child=HEARTBEAT.format(beat=str(beat)))
-    v, result = Verifier("", "", "x", 120), {}
+    v, result = Verifier("", "", "x", 120, execution_factory=build_process_execution), {}
     thread = threading.Thread(target=lambda: result.update(r=v._run([sys.executable, "-c", script], None, 120, dict(os.environ))), daemon=True)
     thread.start()
     assert wait_for(lambda: beat.exists() and beat.read_text())

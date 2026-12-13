@@ -13,7 +13,10 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 from urllib.parse import urlsplit
 
-from modules.onboarding.domain.git_remote import https_git_host
+from modules.project.infrastructure import sql_fragments
+from modules.onboarding.application import setup_jobs as lifecycle
+from modules.onboarding.application.setup_jobs import JobOutcome, QueueFull as QueueFull
+from modules.platform.git_remote import https_git_host
 
 from modules.onboarding.infrastructure.environment_catalog import EnvironmentError, probe_env
 from modules.onboarding.infrastructure.setup_state import cancel_queued as cancel_queued
@@ -53,10 +56,6 @@ class JobLimits:
                    max_queued=number('SUPERVISOR_SETUP_MAX_QUEUED', 20, 1, 1000))
 
 
-class QueueFull(ValueError):
-    """Too many jobs are waiting; the caller should retry later."""
-
-
 QUEUE_LOCK = 1733795860  # serializes the queue-size check across projects (transaction-level advisory lock)
 
 
@@ -73,30 +72,38 @@ def queue_limit(env):
 
 
 def enqueue(db, project, step, max_queued=None, *, env=None):
-    if type(step) is not int or step not in (2, 3, 4, 6):
-        raise ValueError('step not implemented')
-    rows = db.execute('SELECT step,state,revision FROM project_setup_steps WHERE project_id=%s ORDER BY step FOR UPDATE',(project,)).fetchall()
-    if len(rows)!=8 or any(s!='passed' for n,s,r in rows if n<step):
-        raise ValueError('previous steps incomplete')
-    _, state, revision = rows[step-1]
-    if state not in ('pending','failed'):
-        raise ValueError('step unavailable')
-    if step == 4 and not db.execute("SELECT 1 FROM project_environment_profiles WHERE project_id=%s", (project,)).fetchone():
-        raise ValueError('environment profile required')
-    if step == 6 and not db.execute("SELECT 1 FROM portal_workflow_activation WHERE project_id=%s", (project,)).fetchone():
-        raise ValueError('agent configuration required')
-    # A project may have one active job; a step invalidated mid-run can look pending while its old job still runs.
-    if db.execute("SELECT 1 FROM setup_jobs WHERE project_id=%s AND state IN ('queued','running')",(project,)).fetchone():
-        raise ValueError('job active')
-    # Lock order: this project's steps (above), then the queue lock; nothing takes them the other way round.
-    db.execute('SELECT pg_advisory_xact_lock(%s)',(QUEUE_LOCK,))
-    cap = queue_limit({} if env is None else env) if max_queued is None else max_queued
-    if db.execute("SELECT count(*) FROM setup_jobs WHERE state='queued'").fetchone()[0] >= cap:
-        raise QueueFull('queue full')
-    job = uuid4()
-    db.execute("INSERT INTO setup_jobs(id,project_id,step,revision,state) VALUES (%s,%s,%s,%s,'queued')",(job,project,step,revision))
-    db.execute("UPDATE project_setup_steps SET state='running' WHERE project_id=%s AND step=%s",(project,step))
-    return str(job)
+    def lock_steps():
+        return db.execute('SELECT step,state,revision FROM project_setup_steps WHERE project_id=%s ORDER BY step FOR UPDATE', (project,)).fetchall()
+
+    def has_profile():
+        return db.execute("SELECT 1 FROM project_environment_profiles WHERE project_id=%s", (project,)).fetchone()
+
+    def has_agent():
+        return db.execute("SELECT 1 FROM portal_workflow_activation WHERE project_id=%s", (project,)).fetchone()
+
+    def has_active_job():
+        return db.execute("SELECT 1 FROM setup_jobs WHERE project_id=%s AND state IN ('queued','running')", (project,)).fetchone()
+
+    def lock_queue():
+        db.execute('SELECT pg_advisory_xact_lock(%s)', (QUEUE_LOCK,))
+
+    def capacity():
+        return queue_limit({} if env is None else env) if max_queued is None else max_queued
+
+    def queued_count():
+        return db.execute("SELECT count(*) FROM setup_jobs WHERE state='queued'").fetchone()[0]
+
+    def create_job(revision):
+        job = uuid4()
+        db.execute("INSERT INTO setup_jobs(id,project_id,step,revision,state) VALUES (%s,%s,%s,%s,'queued')", (job, project, step, revision))
+        db.execute("UPDATE project_setup_steps SET state='running' WHERE project_id=%s AND step=%s", (project, step))
+        return job
+
+    return lifecycle.enqueue(
+        step, lock_steps=lock_steps, has_profile=has_profile, has_agent=has_agent,
+        has_active_job=has_active_job, lock_queue=lock_queue, queue_limit=capacity,
+        queued_count=queued_count, create_job=create_job,
+    )
 
 
 def _lock_steps(db, project):
@@ -113,18 +120,24 @@ def cancel(db, project, job):
     end as 'passed' (see process_next). Repeating the request is harmless. Raises LookupError if the job is
     not in the project and ValueError if it already finished."""
     from psycopg.types.json import Jsonb
-    _lock_steps(db, project)
-    row = db.execute("UPDATE setup_jobs SET state='failed',finished_at=now(),evidence=%s WHERE id=%s AND project_id=%s AND state='queued' RETURNING step,revision",
-                     (Jsonb({'error':'cancelled'}),job,project)).fetchone()
-    if row:
-        step, revision = row
-        db.execute("UPDATE project_setup_steps SET state='pending' WHERE project_id=%s AND step=%s AND revision=%s AND state='running'",(project,step,revision))
-        return 'cancelled'
-    if db.execute("UPDATE setup_jobs SET cancel_requested_at=COALESCE(cancel_requested_at,now()) WHERE id=%s AND project_id=%s AND state='running' RETURNING 1",(job,project)).fetchone():
-        return 'cancelling'
-    if db.execute('SELECT 1 FROM setup_jobs WHERE id=%s AND project_id=%s',(job,project)).fetchone():
-        raise ValueError('job is not active')
-    raise LookupError('job not found')
+
+    def cancel_waiting():
+        return db.execute("UPDATE setup_jobs SET state='failed',finished_at=now(),evidence=%s WHERE id=%s AND project_id=%s AND state='queued' RETURNING step,revision",
+                          (Jsonb({'error': 'cancelled'}), job, project)).fetchone()
+
+    def reset_step(step, revision):
+        db.execute("UPDATE project_setup_steps SET state='pending' WHERE project_id=%s AND step=%s AND revision=%s AND state='running'", (project, step, revision))
+
+    def request_cancellation():
+        return db.execute("UPDATE setup_jobs SET cancel_requested_at=COALESCE(cancel_requested_at,now()) WHERE id=%s AND project_id=%s AND state='running' RETURNING 1", (job, project)).fetchone()
+
+    def job_exists():
+        return db.execute('SELECT 1 FROM setup_jobs WHERE id=%s AND project_id=%s', (job, project)).fetchone()
+
+    return lifecycle.cancel(
+        lock_steps=lambda: _lock_steps(db, project), cancel_queued=cancel_waiting, reset_step=reset_step,
+        request_cancellation=request_cancellation, job_exists=job_exists,
+    )
 
 
 def jobs(db, project):
@@ -303,7 +316,7 @@ def _discard_partial_clone(repo):
         pass  # best effort; the original failure is what the caller must see
 
 
-def execute(root, project, step, remote, branch, allowed_hosts):
+def execute(root, project, step, remote, branch, allowed_hosts, process_env):
     if https_git_host(remote) not in allowed_hosts:
         raise ValueError('remote not allowed')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,254}',branch) or '..' in branch:
@@ -312,7 +325,7 @@ def execute(root, project, step, remote, branch, allowed_hosts):
     repo = root / str(project)
     if repo.is_symlink() or repo.resolve().parent != root:
         raise ValueError('invalid workspace')
-    env = {k:v for k,v in os.environ.items() if k.upper() in ('PATH','SYSTEMROOT','WINDIR','TEMP','TMP','LANG')}
+    env = {k:v for k,v in process_env.items() if k.upper() in ('PATH','SYSTEMROOT','WINDIR','TEMP','TMP','LANG')}
     env.update(GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull,GIT_TERMINAL_PROMPT='0',GIT_ALLOW_PROTOCOL='https',GIT_LFS_SKIP_SMUDGE='1')
     def git(*args, network=False, **kw):
         auth_env = getattr(_ctx, 'fetch_environment', None)
@@ -368,7 +381,7 @@ def reconcile_interrupted(db):
     return db.execute("UPDATE setup_jobs SET state='failed',finished_at=now(),evidence=CASE WHEN cancel_requested_at IS NULL THEN '{\"error\":\"interrupted\"}'::jsonb ELSE '{\"error\":\"cancelled\"}'::jsonb END WHERE state='running'").rowcount
 
 
-def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=None):
+def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=None, *, verifier_factory, process_env):
     """Run the oldest queued job, if any. Returns (job id, final state) or None. The caller holds WORKER_LOCK
     and commits; the 'running' state is committed here so a crash is visible and reconciled on restart.
 
@@ -376,47 +389,49 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=N
     starts. A request that arrives after the work finished still wins: the result is recorded as cancelled
     and never passes the step, so an accepted cancel is never followed by a pass."""
     from psycopg.types.json import Jsonb
-    row = db.execute("""
-        SELECT j.id,j.project_id,j.step,j.revision,p.git_remote,p.git_branch,e.profile,a.agent
-        FROM setup_jobs j JOIN projects p ON p.id=j.project_id
+
+    def lock_next():
+        row = db.execute(f"""
+        SELECT j.id,j.project_id,j.step,j.revision,{sql_fragments.SETUP_FIELDS},e.profile,a.agent
+        FROM setup_jobs j {sql_fragments.SETUP_JOIN}
         LEFT JOIN project_environment_profiles e ON e.project_id=j.project_id AND j.step=4
         LEFT JOIN portal_workflow_activation a ON a.project_id=j.project_id AND j.step=6
         WHERE j.state='queued' ORDER BY j.created_at LIMIT 1 FOR UPDATE OF j SKIP LOCKED
     """).fetchone()
-    if not row:
-        return None
-    ident,project,step,revision,remote,branch,profile,agent=row
-    db.execute("UPDATE setup_jobs SET state='running' WHERE id=%s",(ident,))
-    db.commit()
+        return lifecycle.SetupJob(*row) if row else None
 
-    def requested():
-        flag=db.execute('SELECT cancel_requested_at IS NOT NULL FROM setup_jobs WHERE id=%s',(ident,)).fetchone()[0]
-        db.commit()  # keep no transaction open while a command runs
-        return flag
-
-    def fetch_environment():
-        from modules.access.infrastructure.credential_vault import git_env, resolve
-
-        auth = resolve(db, keyring, project, remote)
+    def mark_running(ident):
+        db.execute("UPDATE setup_jobs SET state='running' WHERE id=%s",(ident,))
         db.commit()
-        return git_env(auth) if auth is not None else {}
 
-    cancelled=False
-    _ctx.check=requested
-    _ctx.limits=limits
-    _ctx.fetch_environment = fetch_environment if keyring is not None else None
-    try:
-        if step == 4:
+    def run(job):
+        ident, project, remote, branch = job.ident, job.project, job.remote, job.branch
+
+        def requested():
+            flag=db.execute('SELECT cancel_requested_at IS NOT NULL FROM setup_jobs WHERE id=%s',(ident,)).fetchone()[0]
+            db.commit()  # keep no transaction open while a command runs
+            return flag
+
+        def fetch_environment():
+            from modules.access.infrastructure.credential_vault import git_env, resolve
+
+            auth = resolve(db, keyring, project, remote)
+            db.commit()
+            return git_env(auth) if auth is not None else {}
+
+        def install(profile):
             if installer is None:
                 raise EnvironmentError("environment_unconfigured")
-            env = probe_env()
+            env = probe_env(process_env)
 
             def probe(args):
                 return _run_command(args, env=env, cwd=installer.cache, timeout=min(5, _limits().timeout_sec))
 
-            evidence = installer.apply(profile, probe, raise_if_cancelled, _limits().timeout_sec)
-        elif step == 6:
-            from modules.onboarding.infrastructure.portal_activation import ActivationError, verify_onboarding
+            return installer.apply(profile, probe, raise_if_cancelled, _limits().timeout_sec)
+
+        def verify(agent):
+            from modules.onboarding.application.portal_activation import verify_onboarding
+            from modules.onboarding.domain.activation import ActivationError
 
             if urlsplit(remote).scheme != 'https' or urlsplit(remote).hostname not in allowed_hosts:
                 raise EnvironmentError("remote_not_allowed")
@@ -432,46 +447,55 @@ def process_next(db, root, allowed_hosts, limits=None, keyring=None, installer=N
 
             try:
                 raise_if_cancelled()
-                evidence = verify_onboarding(root, installer.cache if installer else None, project, remote,
+                return verify_onboarding(root, installer.cache if installer else None, project, remote,
                                              branch, agent, fetch_environment if keyring else lambda: {},
-                                             cancelled_verification)
+                                             cancelled_verification, verifier_factory=verifier_factory)
             except ActivationError as failure:
                 code = str(failure)
                 raise EnvironmentError(code if re.fullmatch(r"[a-z_]+", code) else "verification_failed") from None
-        else:
-            evidence=execute(root,project,step,remote,branch,allowed_hosts)
-        state='passed'
-    except JobCancelled:
-        evidence={'error':'cancelled'}
-        state='failed'
-        cancelled=True
-    except JobLimitExceeded as exc:
-        evidence={'error':exc.code}  # a fixed word only
-        state='failed'
-    except EnvironmentError as exc:
-        evidence={'error':str(exc)}
-        state='failed'
-    except (OSError,ValueError,subprocess.SubprocessError):
-        evidence={'error':'execution_failed'}
-        state='failed'
-    finally:
-        _ctx.check=None
-        _ctx.limits=None
-        _ctx.fetch_environment = None
-    # Lock order: project steps, then the job row (same as cancel, invalidate and enqueue).
-    db.execute('SELECT step FROM project_setup_steps WHERE project_id=%s ORDER BY step FOR UPDATE',(project,)).fetchall()
-    if db.execute('SELECT cancel_requested_at IS NOT NULL FROM setup_jobs WHERE id=%s FOR UPDATE',(ident,)).fetchone()[0] and not cancelled:
-        evidence={'error':'cancelled'}
-        state='failed'
-        cancelled=True
-    db.execute('UPDATE setup_jobs SET state=%s,evidence=%s,finished_at=now() WHERE id=%s',(state,Jsonb(evidence),ident))
-    changed=db.execute("UPDATE project_setup_steps SET state=%s WHERE project_id=%s AND step=%s AND revision=%s AND state='running' RETURNING step",('pending' if cancelled else state,project,step,revision)).fetchone()
-    if changed and state=='passed':
+
+        def checkout(step):
+            return execute(root, project, step, remote, branch, allowed_hosts, process_env)
+
+        _ctx.check=requested
+        _ctx.limits=limits
+        _ctx.fetch_environment = fetch_environment if keyring is not None else None
+        try:
+            evidence = lifecycle.execute_step(job, install=install, verify=verify, checkout=checkout)
+            return JobOutcome('passed', evidence)
+        except JobCancelled:
+            return JobOutcome.cancellation()
+        except JobLimitExceeded as exc:
+            return JobOutcome.failed(exc.code)  # a fixed word only
+        except EnvironmentError as exc:
+            return JobOutcome.failed(str(exc))
+        except (OSError,ValueError,subprocess.SubprocessError):
+            return JobOutcome.failed('execution_failed')
+        finally:
+            _ctx.check=None
+            _ctx.limits=None
+            _ctx.fetch_environment = None
+
+    def lock_completion(project, ident):
+        # Lock order: project steps, then the job row (same as cancel, invalidate and enqueue).
+        db.execute('SELECT step FROM project_setup_steps WHERE project_id=%s ORDER BY step FOR UPDATE',(project,)).fetchall()
+        return db.execute('SELECT cancel_requested_at IS NOT NULL FROM setup_jobs WHERE id=%s FOR UPDATE',(ident,)).fetchone()[0]
+
+    def record(job, outcome):
+        ident, project, step, revision = job.ident, job.project, job.step, job.revision
+        db.execute('UPDATE setup_jobs SET state=%s,evidence=%s,finished_at=now() WHERE id=%s',(outcome.state, Jsonb(outcome.evidence), ident))
+        return db.execute("UPDATE project_setup_steps SET state=%s WHERE project_id=%s AND step=%s AND revision=%s AND state='running' RETURNING step",(outcome.step_state, project, step, revision)).fetchone()
+
+    def advance(project, step):
         db.execute("UPDATE project_setup_steps SET state='pending' WHERE project_id=%s AND step=%s AND state='locked'",(project,step+1))
-    return ident,state
+
+    return lifecycle.process_next(
+        lock_next=lock_next, mark_running=mark_running, run=run,
+        lock_completion=lock_completion, record=record, advance=advance,
+    )
 
 
-def run_one(dsn, root, allowed_hosts):
+def run_one(dsn, root, allowed_hosts, *, verifier_factory, process_env):
     """One-shot variant (tests and manual runs). The supervised service is setup_worker.py."""
     import psycopg
     with psycopg.connect(dsn) as db:
@@ -479,4 +503,6 @@ def run_one(dsn, root, allowed_hosts):
         if not try_worker_lock(db):
             return False
         reconcile_interrupted(db)
-        return process_next(db,root,allowed_hosts) is not None
+        return process_next(
+            db, root, allowed_hosts, verifier_factory=verifier_factory, process_env=process_env,
+        ) is not None

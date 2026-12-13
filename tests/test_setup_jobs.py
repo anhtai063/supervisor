@@ -3,6 +3,9 @@
 Each test runs in its own schema (see test_management_api.schema_dsn). Git execution is replaced
 by a stub in lifecycle tests; `execute` input validation is tested separately without Git.
 """
+import os
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
 import threading
 from uuid import uuid4
 
@@ -17,10 +20,9 @@ HOSTS = {"example.test"}
 def _setup(dsn):
     import psycopg
 
-    from modules.project.infrastructure.project_registry import ProjectRegistry
 
-    ProjectRegistry(dsn).migrate()
-    ProjectRegistry(dsn).migrate()
+    migrate_postgres(dsn)
+    migrate_postgres(dsn)
     admin = _login(dsn, ADMIN)
     project = _register(admin, "alpha")["id"]
     return admin, project, psycopg.connect(dsn, autocommit=True)
@@ -93,16 +95,16 @@ def test_concurrent_enqueues_create_exactly_one_job(schema_dsn):
 def test_worker_runs_steps_in_order_and_unlocks_the_next(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
     calls = []
-    monkeypatch.setattr(setup_jobs, "execute", lambda root, p, step, remote, branch, hosts: calls.append((str(p), step, remote, branch)) or {"step": step})
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is False  # empty queue
+    monkeypatch.setattr(setup_jobs, "execute", lambda root, p, step, remote, branch, hosts, process_env: calls.append((str(p), step, remote, branch)) or {"step": step})
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is False  # empty queue
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2})
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is True
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is False
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is False
     assert calls == [(project, 2, REMOTE, "main")]
     steps = _steps(db, project)
     assert (steps[2], steps[3], steps[4]) == ("passed", "pending", "locked")
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 3})
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is True
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
     steps = _steps(db, project)
     assert (steps[3], steps[4], steps[5]) == ("passed", "pending", "locked")
     # Step 4 becomes pending but has no executor yet, so it cannot be queued.
@@ -124,11 +126,11 @@ def test_failure_is_recorded_without_detail_and_retry_succeeds(schema_dsn, monke
     monkeypatch.setattr(setup_jobs, "execute", stub)
     base = f"/api/admin/projects/{project}/jobs"
     admin.post(base, json={"step": 2})
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is True
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
     assert _jobs(db, project) == [(2, "failed", {"error": "execution_failed"})]  # no exception text leaks
     assert _steps(db, project)[2] == "failed" and _steps(db, project)[3] == "locked"
     assert admin.post(base, json={"step": 2}).status_code == 202  # explicit retry
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is True
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
     assert [(s, st) for s, st, e in _jobs(db, project)] == [(2, "failed"), (2, "passed")]
     assert _steps(db, project)[3] == "pending"
 
@@ -142,7 +144,7 @@ def test_saved_project_can_still_be_read_and_retried(schema_dsn, tmp_path):
         assert admin.get("/api/admin/projects").json()[0]["git_remote"] == old_remote
         for _ in range(2):
             assert admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2}).status_code == 202
-            assert setup_jobs.run_one(schema_dsn, tmp_path, HOSTS) is True
+            assert setup_jobs.run_one(schema_dsn, tmp_path, HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
         assert _jobs(db, project) == [(2, "failed", {"error": "execution_failed"})] * 2
 
 
@@ -152,7 +154,7 @@ def test_interrupted_job_is_failed_on_restart_and_never_resumed(schema_dsn, monk
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2})
     db.execute("UPDATE setup_jobs SET state='running' WHERE project_id=%s", (project,))  # the worker died mid-run
     assert admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2}).status_code == 409
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is False
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is False
     assert _jobs(db, project) == [(2, "failed", {"error": "interrupted"})]
     assert _steps(db, project)[2] == "failed"
     monkeypatch.setattr(setup_jobs, "execute", lambda *a: {"ok": True})
@@ -171,10 +173,10 @@ def test_only_one_worker_runs_at_a_time(schema_dsn, monkeypatch):
     monkeypatch.setattr(setup_jobs, "execute", slow)
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2})
     result = []
-    worker = threading.Thread(target=lambda: result.append(setup_jobs.run_one(schema_dsn, "/unused", HOSTS)))
+    worker = threading.Thread(target=lambda: result.append(setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ)))
     worker.start()
     assert entered.wait(20)
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is False  # second worker backs off
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is False  # second worker backs off
     assert _jobs(db, project)[0][1] == "running"
     release.set()
     worker.join(20)
@@ -195,7 +197,7 @@ def test_invalidation_during_execution_fences_the_result(schema_dsn, monkeypatch
 
     monkeypatch.setattr(setup_jobs, "execute", stub)
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2})
-    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS) is True
+    assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
     assert _jobs(db, project) == [(2, "passed", {"stale": True})]  # recorded as history only
     steps = dict(db.execute("SELECT step,state FROM project_setup_steps WHERE project_id=%s", (project,)).fetchall())
     assert (steps[2], steps[3]) == ("pending", "locked")  # the stale result neither passed the step nor unlocked the next
@@ -224,12 +226,12 @@ def test_execute_rejects_unsafe_input_before_running_git(tmp_path):
                    "file:///tmp/repo", "ssh://git@example.test/r.git", "example.test/r.git"]
     for remote in bad_remotes:
         with pytest.raises(ValueError):
-            setup_jobs.execute(tmp_path, project, 2, remote, "main", HOSTS)
+            setup_jobs.execute(tmp_path, project, 2, remote, "main", HOSTS, os.environ)
     for branch in ("--help", "a..b", "-x", "", "a b"):
         with pytest.raises(ValueError):
-            setup_jobs.execute(tmp_path, project, 2, REMOTE, branch, HOSTS)
+            setup_jobs.execute(tmp_path, project, 2, REMOTE, branch, HOSTS, os.environ)
     with pytest.raises(ValueError, match="unsupported step"):
-        setup_jobs.execute(tmp_path, project, 9, REMOTE, "main", HOSTS)
+        setup_jobs.execute(tmp_path, project, 9, REMOTE, "main", HOSTS, os.environ)
     outside = tmp_path / "outside"
     outside.mkdir()
     root = tmp_path / "root"
@@ -239,7 +241,7 @@ def test_execute_rejects_unsafe_input_before_running_git(tmp_path):
     except OSError:
         pytest.skip("symlinks unavailable")
     with pytest.raises(ValueError, match="invalid workspace"):
-        setup_jobs.execute(root, project, 2, REMOTE, "main", HOSTS)
+        setup_jobs.execute(root, project, 2, REMOTE, "main", HOSTS, os.environ)
 
 
 def test_discovery_reports_only_file_presence():

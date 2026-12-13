@@ -1,12 +1,38 @@
 import asyncio
 import hashlib
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
 from mcp_tool.reviewer import reviewer_worker as worker
+from mcp_tool.reviewer import activation_client
 from tests.gitrepo import Sandbox
+
+
+def test_activation_client_cleans_up_when_parent_closes_control_pipe(monkeypatch):
+    async def exercise():
+        active = asyncio.Event()
+        stopped = asyncio.Event()
+
+        async def review(request):
+            try:
+                active.set()
+                await asyncio.Future()
+            finally:
+                stopped.set()
+
+        monkeypatch.setattr(activation_client, "review", review)
+        read, write = os.pipe()
+        with os.fdopen(read, "rb") as control:
+            with os.fdopen(write, "wb"):
+                task = asyncio.create_task(activation_client.run({}, control.fileno()))
+                await asyncio.wait_for(active.wait(), 5)
+            assert await asyncio.wait_for(task, 5) is False
+            assert stopped.is_set()
+
+    asyncio.run(exercise())
 
 
 def test_worker_reviews_two_bound_git_snapshots(tmp_path, monkeypatch):

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+from functools import partial
 from pathlib import Path
 from uuid import UUID
 
@@ -14,15 +15,23 @@ from modules.verification.infrastructure.isolated_executor import ExecutionPolic
 from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
 from modules.workflow.application.managed_workflow import ManagedWorkflowOperations, WorkflowExecution
 from modules.project.infrastructure.project_registry import ProjectRegistry
-from modules.project.application.project_routing import ProjectRouter
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+from modules.onboarding.interface.portal_status import format_portal_status
+from modules.bootstrap.interface.project_router import ProjectRouter
 from modules.policy.domain.task_manifest import parse_manifest
+from modules.bootstrap.infrastructure.process_execution import build_process_execution
 from modules.verification.application.verifier import Verifier
+
+
+format_activation_status = partial(
+    format_portal_status, reviewer_directory=Path(__file__).resolve().parents[4] / "mcp_tool" / "reviewer",
+)
 
 
 def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=None,
                          tool_cache=None, reviewer_models=("strong",), vault_keys=None) -> ProjectRouter:
     registry = ProjectRegistry(dsn)
-    registry.migrate()
+    migrate_postgres(dsn)
     profiles = json.loads(Path(profiles_path).read_text(encoding="utf-8")) if profiles_path else []
     if not isinstance(profiles, list) or (not profiles and not portal_root):
         raise ValueError("managed profiles must be a non-empty list")
@@ -69,20 +78,46 @@ def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=Non
             raise ValueError("invalid managed git fetch identity")
         verifier = Verifier(str(repo), build, test, timeout, expected_remote=project.git_remote,
                             expected_branch=project.git_branch, policy=ExecutionPolicy(**values),
-                            fetch_identity=None if fetch is None else FetchIdentity(**fetch))
+                            fetch_identity=None if fetch is None else FetchIdentity(**fetch),
+                            execution_factory=build_process_execution)
         executions[scope] = WorkflowExecution(verifier, manifest, budget, review_timeout, max_rounds, max_same_error)
     store = ManagedReportStorage(dsn)
     portal = None
     if portal_root:
-        from modules.onboarding.infrastructure.portal_activation import PortalActivation
+        from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
+        from modules.onboarding.application.portal_activation import PortalActivationService
+        from modules.onboarding.infrastructure.portal_activation import PortalStorage
 
-        portal = PortalActivation(dsn, portal_root, tool_cache, reviewer_models, executions.keys(), vault_keys)
+        loopback_projects = json.loads(os.environ.get("SUPERVISOR_PORTAL_PRIVATE_LOOPBACK_PROJECTS", "[]"))
+        if not isinstance(loopback_projects, list) or any(not isinstance(project, str) for project in loopback_projects):
+            raise ValueError("portal private loopback requires a list of project UUIDs")
+        portal = PortalActivationService(
+            PortalStorage(dsn), portal_root, tool_cache, reviewer_models, executions.keys(), vault_keys,
+            verifier_factory=portal_verifier,
+            format_status=format_activation_status,
+            verifier_loopback_projects={UUID(project) for project in loopback_projects},
+        )
+        automatic_profiles = os.getenv("SUPERVISOR_PORTAL_ACTIVATION_PROFILES")
+        if automatic_profiles:
+            from modules.onboarding.application.automatic_activation import AutomaticActivation
+            from modules.onboarding.infrastructure.automatic_activation import (
+                AutomaticActivationStorage,
+                load_activation_profiles,
+            )
+            from modules.onboarding.infrastructure.setup_jobs import enqueue
+
+            portal.automatic = AutomaticActivation(
+                portal, vault_keys, load_activation_profiles(automatic_profiles),
+                storage=AutomaticActivationStorage(), enqueue_job=partial(enqueue, env=os.environ),
+            )
     operations = ManagedWorkflowOperations(store, executions, resolve_execution=portal.execution if portal else None)
     preflight = None
     prefixes = json.loads(os.environ.get("SUPERVISOR_PREFLIGHT_BRANCH_PREFIXES", "{}"))
     if not isinstance(prefixes, dict):
         raise ValueError("preflight branch prefixes must be mapped by workflow UUID")
     if prefixes:
+        import psycopg
+
         from modules.verification.application.preflight import Preflight, valid_branch
         from modules.verification.infrastructure.preflight_queue import PreflightQueue
 
@@ -99,13 +134,22 @@ def build_managed_router(dsn: str, profiles_path: str | None, *, portal_root=Non
 
         queue = PreflightQueue(dsn, parallel=int(os.environ.get("SUPERVISOR_PREFLIGHT_PARALLEL", "2")),
                                per_project=int(os.environ.get("SUPERVISOR_PREFLIGHT_PER_PROJECT", "1")))
-        preflight = Preflight(queue, registry, resolve, allowed, operations.owns_runtime)
+        preflight = Preflight(queue, registry, resolve, allowed, operations.owns_runtime,
+                              database_error=psycopg.Error)
     github_reviews = {}
+    review_submissions = None
     review_config = os.getenv("SUPERVISOR_GITHUB_REVIEW_CONFIG")
     if review_config:
+        import psycopg
+
+        from modules.verification.application.review_submission import ReviewSubmissions
         from modules.verification.infrastructure.github_review import load_github_reviews
 
         github_reviews = load_github_reviews(review_config)
         if preflight is None or not github_reviews.keys() <= preflight.allowed_prefixes.keys():
             raise ValueError("GitHub review requires preflight on each configured workflow")
-    return ProjectRouter(registry, operations, portal, preflight=preflight, github_reviews=github_reviews)
+        review_submissions = ReviewSubmissions(registry, preflight, github_reviews, database_errors=(psycopg.Error,))
+    return ProjectRouter(
+        registry, operations, portal, preflight=preflight, github_reviews=github_reviews,
+        review_submissions=review_submissions,
+    )

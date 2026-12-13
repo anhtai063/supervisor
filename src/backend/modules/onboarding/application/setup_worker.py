@@ -2,8 +2,6 @@
 import logging
 import threading
 
-from modules.onboarding.infrastructure import setup_jobs
-
 log = logging.getLogger("setup_worker")
 
 
@@ -16,11 +14,13 @@ class WorkerLost(RuntimeError):
 
 
 class SetupWorker:
-    def __init__(self, dsn, root, allowed_hosts, poll_interval=2.0, limits=None, keyring=None, installer=None):
-        self._dsn, self._root, self._hosts, self._poll = dsn, root, set(allowed_hosts), poll_interval
-        self._limits = limits or setup_jobs.JobLimits()
-        self._keyring = keyring
-        self._installer = installer
+    def __init__(self, *, connect, database_error, try_lock, reconcile, process_next, poll_interval):
+        self._connect = connect
+        self._database_error = database_error
+        self._try_lock = try_lock
+        self._reconcile = reconcile
+        self._process_next = process_next
+        self._poll = poll_interval
         self._stop = threading.Event()
         self._db = None
 
@@ -33,13 +33,11 @@ class SetupWorker:
 
     def start(self):
         """Take the worker lock and reconcile interrupted jobs. Returns how many jobs were failed."""
-        import psycopg
-
-        db = psycopg.connect(self._dsn)
+        db = self._connect()
         try:
-            if not setup_jobs.try_worker_lock(db):
+            if not self._try_lock(db):
                 raise WorkerAlreadyRunning()
-            interrupted = setup_jobs.reconcile_interrupted(db)
+            interrupted = self._reconcile(db)
             db.commit()
         except BaseException:
             db.close()
@@ -49,15 +47,12 @@ class SetupWorker:
 
     def run(self):
         """Process queued jobs until a stop is requested; returns the number processed."""
-        import psycopg
-
         processed = 0
         while not self._stop.is_set():
             try:
-                result = setup_jobs.process_next(self._db, self._root, self._hosts, self._limits,
-                                                 self._keyring, self._installer)
+                result = self._process_next(self._db)
                 self._db.commit()
-            except psycopg.Error:
+            except self._database_error:
                 raise WorkerLost() from None
             if result:
                 processed += 1

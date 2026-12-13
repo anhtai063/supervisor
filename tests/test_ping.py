@@ -1,42 +1,26 @@
-import time
+"""Transport liveness and managed tool contract."""
+import json
+
+import pytest
 
 from tests.support.mcp import mcp_session
 
 
-async def test_lists_ping_tool(server_url):
-    async with mcp_session(server_url) as s:
-        assert {t.name for t in (await s.list_tools()).tools} == {"ping", "report_and_wait"}
+async def test_managed_tool_discovery(mcp_target):
+    async with mcp_session(mcp_target.base, token=mcp_target.agent) as session:
+        names = {tool.name for tool in (await session.list_tools()).tools}
+        assert {"report_and_wait", "get_report_status", "list_pending_decisions", "submit_review"} <= names
+        assert "ping" not in names
+        await session.send_ping()
 
 
-async def test_ping_returns_pong(server_url):
-    async with mcp_session(server_url) as s:
-        res = await s.call_tool("ping", {})
-        assert res.content[0].text == "pong"
-
-
-async def test_ping_sleep(server_url):
-    async with mcp_session(server_url) as s:
-        t0 = time.monotonic()
-        res = await s.call_tool("ping", {"sleep_seconds": 2})
-        assert time.monotonic() - t0 >= 1.9
-        assert res.content[0].text == "pong"
-
-
-async def test_ping_rejects_negative(server_url):
-    async with mcp_session(server_url) as s:
-        res = await s.call_tool("ping", {"sleep_seconds": -1})
-        assert res.isError
-        assert "[0, 300]" in res.content[0].text
-
-
-async def test_ping_rejects_above_max(server_url):
-    async with mcp_session(server_url) as s:
-        res = await s.call_tool("ping", {"sleep_seconds": 301})
-        assert res.isError
-        assert "301" in res.content[0].text
-
-
-async def test_ping_boundaries_accepted(server_url):
-    async with mcp_session(server_url) as s:
-        res = await s.call_tool("ping", {"sleep_seconds": 0})
-        assert not res.isError and res.content[0].text == "pong"
+@pytest.mark.parametrize("request_id", ["", "bad id", "x" * 129, "x", "x" * 128])
+async def test_status_request_boundaries(mcp_target, request_id):
+    async with mcp_session(mcp_target.base, token=mcp_target.agent) as session:
+        result = await session.call_tool("get_report_status", {
+            "workflow_id": str(mcp_target.workflow), "request_id": request_id,
+        })
+        if request_id in ("", "bad id") or len(request_id) > 128:
+            assert result.isError
+        else:
+            assert not result.isError and json.loads(result.content[0].text)["status"] == "unknown_request"

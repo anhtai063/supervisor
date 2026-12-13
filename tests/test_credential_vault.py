@@ -9,8 +9,10 @@ import pytest
 if not os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN"):
     pytest.importorskip("cryptography")
 
+from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
 from modules.access.infrastructure import credential_vault as vault
 from modules.access.infrastructure.credential_vault import Keyring, VaultError
+from modules.project.infrastructure.management_queries import lock_project
 
 TOKEN = "ghp_exampleTokenValue1234567890"
 
@@ -90,8 +92,7 @@ def db():
     if not dsn:
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required")
     import psycopg
-    from modules.project.infrastructure.project_registry import ProjectRegistry
-    ProjectRegistry(dsn).migrate()
+    migrate_postgres(dsn)
     with psycopg.connect(dsn) as conn:
         yield conn
         conn.rollback()
@@ -110,7 +111,7 @@ def audit_actions(db, p):
 
 def test_store_resolve_list_without_leaking_the_secret(db):
     keys, p = ring(), project(db)
-    cred = vault.store(db, keys, p, "GitHub.com", "bot", TOKEN, actor_role="admin")
+    cred = vault.store(db, keys, p, "GitHub.com", "bot", TOKEN, actor_role="admin", lock_project=lock_project)
     stored = db.execute("SELECT ciphertext FROM git_credentials WHERE id=%s", (cred,)).fetchone()[0]
     assert TOKEN.encode() not in bytes(stored)
     listing = vault.list_credentials(db, p)
@@ -123,23 +124,23 @@ def test_store_resolve_list_without_leaking_the_secret(db):
 
 def test_one_active_credential_per_project_and_host(db):
     keys, p = ring(), project(db)
-    vault.store(db, keys, p, "github.com", "bot", TOKEN)
+    vault.store(db, keys, p, "github.com", "bot", TOKEN, lock_project=lock_project)
     with pytest.raises(VaultError, match="rotate or revoke"):
-        vault.store(db, keys, p, "github.com", "bot2", TOKEN + "2")
-    vault.store(db, keys, p, "gitlab.com", "bot", TOKEN)  # another host is fine
+        vault.store(db, keys, p, "github.com", "bot2", TOKEN + "2", lock_project=lock_project)
+    vault.store(db, keys, p, "gitlab.com", "bot", TOKEN, lock_project=lock_project)  # another host is fine
     with pytest.raises(VaultError, match="project not found"):
-        vault.store(db, keys, uuid4(), "github.com", "bot", TOKEN)
+        vault.store(db, keys, uuid4(), "github.com", "bot", TOKEN, lock_project=lock_project)
 
 
 def test_cross_project_denial(db):
     keys, a, b = ring(), project(db), project(db)
-    cred = vault.store(db, keys, a, "github.com", "bot", TOKEN)
+    cred = vault.store(db, keys, a, "github.com", "bot", TOKEN, lock_project=lock_project)
     assert vault.resolve(db, keys, b, "https://github.com/o/r") is None  # same host, other project
     assert vault.list_credentials(db, b) == []
     with pytest.raises(VaultError, match="credential not found"):
-        vault.rotate(db, keys, b, cred, TOKEN + "2")
+        vault.rotate(db, keys, b, cred, TOKEN + "2", lock_project=lock_project)
     with pytest.raises(VaultError, match="credential not found"):
-        vault.revoke(db, b, cred)
+        vault.revoke(db, b, cred, lock_project=lock_project)
     assert vault.resolve(db, keys, a, "https://github.com/o/r").secret.reveal() == TOKEN  # untouched
     # Moving the row to another project (a database-level tamper) makes it undecryptable, not readable.
     db.execute("UPDATE git_credentials SET project_id=%s WHERE id=%s", (b, cred))
@@ -149,8 +150,8 @@ def test_cross_project_denial(db):
 
 def test_rotation_replaces_the_secret_and_bumps_the_version(db):
     keys, p = ring(), project(db)
-    cred = vault.store(db, keys, p, "github.com", "bot", TOKEN)
-    vault.rotate(db, keys, p, cred, TOKEN + "-new", username="bot2")
+    cred = vault.store(db, keys, p, "github.com", "bot", TOKEN, lock_project=lock_project)
+    vault.rotate(db, keys, p, cred, TOKEN + "-new", username="bot2", lock_project=lock_project)
     auth = vault.resolve(db, keys, p, "https://github.com/o/r")
     assert auth.secret.reveal() == TOKEN + "-new" and auth.username == "bot2"
     row = vault.list_credentials(db, p)[0]
@@ -160,22 +161,22 @@ def test_rotation_replaces_the_secret_and_bumps_the_version(db):
 
 def test_revocation_erases_the_ciphertext_and_allows_a_new_credential(db):
     keys, p = ring(), project(db)
-    cred = vault.store(db, keys, p, "github.com", "bot", TOKEN)
-    vault.revoke(db, p, cred, actor_role="admin")
+    cred = vault.store(db, keys, p, "github.com", "bot", TOKEN, lock_project=lock_project)
+    vault.revoke(db, p, cred, actor_role="admin", lock_project=lock_project)
     assert vault.resolve(db, keys, p, "https://github.com/o/r") is None
     assert db.execute("SELECT octet_length(ciphertext) FROM git_credentials WHERE id=%s", (cred,)).fetchone()[0] == 0
     assert vault.list_credentials(db, p)[0]["revoked"] is True
     with pytest.raises(VaultError):  # a revoked credential cannot be revoked or rotated again
-        vault.revoke(db, p, cred)
+        vault.revoke(db, p, cred, lock_project=lock_project)
     with pytest.raises(VaultError):
-        vault.rotate(db, keys, p, cred, TOKEN + "2")
-    vault.store(db, keys, p, "github.com", "bot", TOKEN + "-next")
+        vault.rotate(db, keys, p, cred, TOKEN + "2", lock_project=lock_project)
+    vault.store(db, keys, p, "github.com", "bot", TOKEN + "-next", lock_project=lock_project)
 
 
 def test_key_rotation_moves_credentials_to_the_new_key(db):
     old = ring("k1")
     p = project(db)
-    vault.store(db, old, p, "github.com", "bot", TOKEN)
+    vault.store(db, old, p, "github.com", "bot", TOKEN, lock_project=lock_project)
     # Build a ring that keeps k1 for decryption and uses k2 for new data.
     new = Keyring({**old._keys, "k2": os.urandom(32)}, "k2")
     assert vault.resolve(db, new, p, "https://github.com/o/r").secret.reveal() == TOKEN
@@ -187,6 +188,6 @@ def test_key_rotation_moves_credentials_to_the_new_key(db):
 
 def test_unknown_key_fails_closed(db):
     p = project(db)
-    vault.store(db, ring("k1"), p, "github.com", "bot", TOKEN)
+    vault.store(db, ring("k1"), p, "github.com", "bot", TOKEN, lock_project=lock_project)
     with pytest.raises(VaultError, match="cannot be decrypted"):
         vault.resolve(db, ring("k9"), p, "https://github.com/o/r")

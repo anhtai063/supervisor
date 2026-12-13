@@ -4,7 +4,7 @@ from contextlib import closing
 from hashlib import sha256
 import json
 
-from modules.legacy.storage import VERSION, StorageError, connect, initialize, user_tables, validate_contents
+from modules.ops.infrastructure.sqlite_schema import VERSION, StorageError, connect, initialize, user_tables, validate_contents
 
 
 def _layout(db):
@@ -118,7 +118,7 @@ def restore_copy(destination, dsn, schema):
     from tempfile import TemporaryDirectory
 
     from psycopg import connect as pg_connect, sql
-    from modules.legacy.storage import publish_new
+    from modules.ops.infrastructure.sqlite_schema import publish_new
 
     layout = _canonical_layout()
     with pg_connect(dsn) as db:

@@ -6,6 +6,7 @@ import time
 import pytest
 
 from tests.gitrepo import Sandbox, command, git
+from modules.bootstrap.infrastructure.process_execution import build_process_execution
 from modules.verification.application.verifier import VerifyResult, Verifier, error_signature
 
 
@@ -16,7 +17,8 @@ def sb(tmp_path):
 
 def make_verifier(sb, **kw):
     cfg = sb.config(**kw)
-    return Verifier(cfg.repo_path, cfg.build_cmd, cfg.test_cmd, cfg.test_timeout_sec, work_root=sb.work_root)
+    return Verifier(cfg.repo_path, cfg.build_cmd, cfg.test_cmd, cfg.test_timeout_sec, work_root=sb.work_root,
+                    execution_factory=build_process_execution)
 
 
 def assert_clean(sb):
@@ -49,7 +51,8 @@ def test_managed_verifier_only_executes_commits_on_its_approved_remote_and_branc
     unapproved_sha = git(sb.repo, "rev-parse", "origin/unapproved")
     cfg = sb.config()
     verifier = Verifier(cfg.repo_path, cfg.build_cmd, cfg.test_cmd, cfg.test_timeout_sec,
-                        work_root=sb.work_root, expected_remote=sb.origin, expected_branch="main")
+                        work_root=sb.work_root, expected_remote=sb.origin, expected_branch="main",
+                        execution_factory=build_process_execution)
 
     assert verifier.verify(unapproved_sha).diagnostic()["code"] == "git_commit_outside_branch"
     assert verifier.verify(approved_sha[:8]).diagnostic()["code"] == "commit_invalid"
@@ -262,7 +265,8 @@ def test_same_failure_gives_same_signature_across_runs(sb):
 
 def test_aborted_verifier_refuses_new_work_without_running_anything(tmp_path):
     marker = tmp_path / "ran"
-    verifier = Verifier(str(tmp_path), "", f"python -c \"open(r'{marker}', 'w')\"", 5)
+    verifier = Verifier(str(tmp_path), "", f"python -c \"open(r'{marker}', 'w')\"", 5,
+                        execution_factory=build_process_execution)
     verifier.abort()
     result = verifier.verify("a" * 40)
     assert result.status == "error"

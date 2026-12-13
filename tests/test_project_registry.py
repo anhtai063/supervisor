@@ -1,15 +1,14 @@
 """Integration test against a disposable, empty PostgreSQL database."""
 import os
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
+from modules.bootstrap.infrastructure.postgres_migrations import POSTGRES_MIGRATIONS, migrate_postgres
+
 
 def test_registry_resolves_packaged_migrations():
-    from modules.project.infrastructure import project_registry
-
-    migrations = Path(project_registry.__file__).with_name("postgres_migrations")
+    migrations = POSTGRES_MIGRATIONS
     assert (migrations / "001_project_registry.sql").is_file()
     assert (migrations / "021_review_branch_revision.sql").is_file()
 
@@ -20,11 +19,12 @@ def test_registry_isolates_workflows_and_rolls_back_duplicate_projects():
 
     from psycopg.errors import NotNullViolation, UniqueViolation
 
-    from modules.project.infrastructure.project_registry import ProjectRegistration, ProjectRegistry
+    from modules.project.domain.registration import ProjectRegistration
+    from modules.project.infrastructure.project_registry import ProjectRegistry
 
     registry = ProjectRegistry(dsn)
-    registry.migrate()
-    registry.migrate()
+    migrate_postgres(dsn)
+    migrate_postgres(dsn)
     first = ProjectRegistration(uuid4(), f"first-{uuid4()}", "First", "", "https://example.test/first", "main")
     second = ProjectRegistration(uuid4(), f"second-{uuid4()}", "Second", "", "https://example.test/second", "main")
     first_workflow, second_workflow = uuid4(), uuid4()
