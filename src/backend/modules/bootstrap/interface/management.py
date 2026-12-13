@@ -14,6 +14,7 @@ from modules.bootstrap.infrastructure.management_runtime import build_management
 
 COOKIE = 'supervisor_admin'
 CONNECTOR_EXCHANGE = '/api/connector/exchange'
+CONNECTOR_PATHS = (CONNECTOR_EXCHANGE, '/api/connector/device/start', '/api/connector/device/poll')
 
 
 def set_session(response, token):
@@ -53,7 +54,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         from starlette.concurrency import run_in_threadpool
         data = None
         if request.method == 'POST':
-            if request.scope['path'] == CONNECTOR_EXCHANGE:
+            if request.scope['path'] in CONNECTOR_PATHS:
                 if request.scope['scheme'] != 'https' or request.headers.get('origin', origin) != origin:
                     return error('secure exchange required', 403)
             elif request.headers.get('origin') != origin:
@@ -79,7 +80,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         return await run_in_threadpool(handle, command, data)
 
     routes = [
-        Route(CONNECTOR_EXCHANGE, api, methods=['POST']),
+        *(Route(path, api, methods=['POST']) for path in CONNECTOR_PATHS),
         Route('/api/admin/projects/{project_id}/connectors', api, methods=['GET', 'POST']),
         Route('/api/admin/login', api, methods=['POST']),
         Route('/api/admin/logout', api, methods=['POST']),
@@ -107,7 +108,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         routes.append(Mount('/admin', app=StaticFiles(directory=static_dir, html=True)))
     async def no_cache(request, call_next):
         response = await call_next(request)
-        if request.scope['path'].startswith('/api/admin/') or request.scope['path'] == CONNECTOR_EXCHANGE:
+        if request.scope['path'].startswith('/api/admin/') or request.scope['path'] in CONNECTOR_PATHS:
             response.headers['Cache-Control'] = 'no-store'
         return response
     # Declared through the constructor: the Starlette.middleware decorator was removed in Starlette 1.x.

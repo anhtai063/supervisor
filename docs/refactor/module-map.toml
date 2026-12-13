@@ -111,6 +111,7 @@ bootstrap = [
 ]
 reviewer = ["mcp_tool/reviewer/reviewer_worker", "mcp_tool/reviewer/activation_client"]
 connector = [
+    "cli/supervisor_cli",
     "mcp_tool/connector/supervisor_connector/__init__",
     "mcp_tool/connector/supervisor_connector/__main__",
     "mcp_tool/connector/supervisor_connector/domain",
