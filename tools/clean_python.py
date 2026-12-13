@@ -26,7 +26,7 @@ def main():
                 dirs.remove(name)
                 continue
             is_venv = name in {'.venv', 'venv'}
-            match = (name in cache or name.endswith('.egg-info') or rel in {'build', 'dist', 'src/build', 'src/dist'}
+            match = (name in cache or name.endswith('.egg-info') or rel in {'build', 'dist', 'src/build', 'src/dist', 'src/backend/build', 'src/backend/dist'}
                      or (is_venv and args.include_venv and (path / 'pyvenv.cfg').is_file()))
             if match and rel not in parents and rel not in tracked:
                 candidates.append(path)

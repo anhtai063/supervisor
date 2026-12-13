@@ -13,7 +13,7 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src' / 'backend'))
 
 
 def read_password(from_stdin):
@@ -35,7 +35,7 @@ def main(argv=None):
         raise SystemExit('SUPERVISOR_POSTGRES_DSN is not set.')
     password = read_password(args.password_stdin)
     import psycopg
-    import accounts
+    from modules.bootstrap.infrastructure import accounts
     try:
         with psycopg.connect(dsn) as db:  # commits on success, rolls back on error
             accounts.create_account(db, args.username, password, 'admin')

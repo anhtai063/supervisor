@@ -1,0 +1,173 @@
+# Rà soát kiến trúc backend ngày 12/12/2026
+
+## Tổng hợp toàn bộ backend
+
+| Phạm vi | Kết quả sau các lượt refactor |
+| --- | --- |
+| Platform và Policy | Platform giữ tiện ích Git và lệnh chung. Quy tắc Policy dùng các kiểu dữ liệu nội bộ và thư viện chuẩn. |
+| Access và Project | Access quyết định quyền theo thao tác nghiệp vụ. Project sở hữu việc cấp và thu hồi token. Interface định dạng phản hồi audit. PostgreSQL được migrate tại Bootstrap, với đường dẫn tài nguyên và ledger hiện hành. |
+| Verification và Workflow | Verification sở hữu hợp đồng thực thi và dữ liệu đầu vào Preflight. Workflow xây dựng kết quả nghiệp vụ, biên MCP mã hóa phản hồi. Fingerprint và digest giữ cách mã hóa theo hợp đồng hiện hành. |
+| Onboarding và Bootstrap | Onboarding Application điều phối setup, hủy job, invalidation và audit. Bootstrap cung cấp Verifier, đường dẫn reviewer và ngữ cảnh dò công cụ. |
+| SQL liên module | Quyết định trong [DECISIONS.md](../../src/backend/DECISIONS.md#project-sql-ownership) giới hạn sáu câu SQL nguyên tử. Caller chịu trách nhiệm câu lệnh và transaction. Project sở hữu các biểu thức truy cập bảng Project. |
+| Legacy và launcher | Kiểm tra tĩnh chỉ thấy SQLite trong Ops phục vụ công cụ offline. Các đường tương thích còn duy trì và điều kiện gỡ được ghi tại [shims.md](shims.md). |
+
+Các mục bên dưới lưu lịch sử phát hiện. Kết quả kiểm tra cuối lượt nằm ở cuối báo cáo.
+
+Phạm vi gồm toàn bộ `src/backend`. Báo cáo ghi các phát hiện chưa có trong lần rà soát trước và đối chiếu ba phần vừa refactor. Kiểm tra bằng cách đọc mã, truy vết nơi gọi và đối chiếu với HEAD khi cần. Không chạy test.
+
+## Phát hiện mới
+
+1. **Shim `setup_jobs` không giữ chữ ký gọi một lượt.** [Launcher](../../src/backend/setup_jobs.py#L10) trỏ thẳng sang module Onboarding, trong khi [`run_one`](../../src/backend/modules/onboarding/infrastructure/setup_jobs.py#L498) đã thêm hai tham số bắt buộc `verifier_factory` và `process_env` so với HEAD. Cách gọi cũ nhận `TypeError`. [Tài liệu shim](shims.md#L8) vẫn liệt kê đường import tương thích. Nếu tiếp tục hỗ trợ cách gọi cũ, ghép hai dependency tại launcher hoặc Bootstrap.
+2. **Các truy vấn nguyên khối vẫn vượt ranh giới sở hữu bảng.** [Setup Jobs](../../src/backend/modules/onboarding/infrastructure/setup_jobs.py#L393), [Workflow](../../src/backend/modules/workflow/infrastructure/managed_report_storage.py#L175) và [Preflight](../../src/backend/modules/verification/infrastructure/preflight_queue.py#L117) tự thực thi SQL đọc bảng Project qua các đoạn SQL dùng chung. Tập trung hằng SQL đã giảm lặp nhưng vẫn còn vi phạm quy tắc sở hữu dữ liệu trong [AGENTS.md](../../AGENTS.md#L36). Cần thống nhất nơi sở hữu toàn bộ câu truy vấn với các module liên quan. Giữ nguyên câu SQL nguyên khối, transaction và thứ tự khóa.
+3. **Project Application điều phối nghiệp vụ của các tầng trên.** [ProjectRouter](../../src/backend/modules/project/application/project_routing.py#L42) quản lý vòng đời preflight, điều phối tra cứu GitHub và trộn runtime advisory với onboarding proof qua JSON. Bootstrap truyền các dependency vào nên chiều import vẫn hợp lệ. Nên giữ phân giải phạm vi project trong Project, đưa điều phối liên module lên use case phù hợp và mã hóa JSON về interface.
+4. **ProjectRegistry chạy migration cho toàn hệ thống.** [`ProjectRegistry.migrate`](../../src/backend/modules/project/infrastructure/project_registry.py#L19) chạy cả migration của Access, Workflow, Onboarding và Verification. [Bootstrap](../../src/backend/modules/bootstrap/infrastructure/managed_runtime.py#L26) gọi phương thức này khi dựng runtime. Có thể tách bộ chạy migration cấp hệ thống khỏi registry. Giữ nguyên ledger, đường dẫn tài nguyên, thứ tự phiên bản và cơ chế khóa.
+5. **Một số handler Management đi thẳng vào SQL.** [Access Interface](../../src/backend/modules/access/interface/account_management.py#L20) kiểm tra tài khoản đầu tiên qua SQL, bên cạnh kiểm tra trong [Access Application](../../src/backend/modules/access/application/account_management.py#L61). [Project Interface](../../src/backend/modules/project/interface/management.py#L9) cũng gọi trực tiếp truy vấn đọc. Đưa quyết định và use case đọc về Application, giữ nguyên mã HTTP, thứ tự kiểm tra và transaction hiện tại.
+6. **Đường import tương thích chưa được ghi nhận đầy đủ.** Một số caller test vẫn lấy kiểu Domain qua [Project Registry](../../src/backend/modules/project/infrastructure/project_registry.py#L12) hoặc [Access Infrastructure](../../src/backend/modules/access/infrastructure/accounts.py#L9). Nếu đây là đường tương thích tạm thời, chuyển caller về đường chuẩn và ghi điều kiện gỡ trong [shims.md](shims.md).
+
+Không phát hiện thêm route MCP v1 hoặc backend runtime mở SQLite. Các chỗ dùng `sqlite3` tìm thấy thuộc Ops phục vụ migration và khôi phục offline theo [quyết định Managed-only](../../src/backend/DECISIONS.md#L192). Chưa xác minh hành vi khi chạy ứng dụng. Chỉ tạo báo cáo, không sửa mã nguồn.
+
+## Nhật ký điều phối
+
+**Cập nhật sau rà soát.** Điểm 2 đã có quyết định sở hữu trong [DECISIONS.md](../../src/backend/DECISIONS.md). Với sáu câu SQL được liệt kê, module gọi sở hữu thao tác và transaction. Project sở hữu các đoạn SQL đọc hoặc khóa dữ liệu Project. Các vị trí nguồn phía trên ghi lại thời điểm phát hiện.
+
+- Explorer lõi đọc Platform, Policy, Access và Project. Ghi nhận các điểm về điều phối, migration, handler và đường import.
+- Explorer runtime đọc Workflow, Verification và Ops. Đối chiếu lịch sử SQLite và truy vấn runtime. Các vấn đề vận hành ngoài phạm vi kiến trúc không đưa vào danh sách.
+- Explorer ngoài đọc Onboarding, Bootstrap và launcher. Ghi nhận chữ ký shim và ranh giới SQL.
+- Agent chính đối chiếu các vị trí nguồn, xác nhận chữ ký `run_one` với HEAD và truy vết các đoạn SQL dùng chung trước khi ghi báo cáo.
+
+## Rà soát bổ sung ngày 13/12/2026
+
+1. **Workflow Application trả phản hồi MCP dưới dạng chuỗi JSON.** `list_pending_decisions` mã hóa danh sách advisory. Khi portal bật, router giải mã chuỗi này, nối thêm onboarding proof rồi mã hóa lại. Có thể trả danh sách từ Application và mã hóa tại biên MCP. Phần JSON dùng tính fingerprint hoặc digest có hợp đồng riêng và nằm ngoài phát hiện này. [Workflow](../../src/backend/modules/workflow/application/managed_workflow.py#L331) · [Router](../../src/backend/modules/bootstrap/interface/project_router.py#L99)
+2. **Adapter lưu trữ Onboarding biết cấu trúc thư mục của reviewer.** `PortalStorage.reviewer_directory` lần ngược bốn cấp từ file nguồn để tìm gói `mcp_tool/reviewer`. Khi đổi bố cục đóng gói reviewer, adapter PostgreSQL cũng phải đổi dù nghiệp vụ lưu trữ vẫn như cũ. Bootstrap có thể cung cấp đường dẫn tài nguyên cho phần dựng phản hồi. [PortalStorage](../../src/backend/modules/onboarding/infrastructure/portal_activation.py#L85) · [Nơi dùng](../../src/backend/modules/onboarding/interface/portal_status.py#L13)
+
+Quét tĩnh toàn bộ backend chưa phát hiện thêm đường chạy MCP v1 hoặc SQLite trực tuyến. Không chạy test.
+
+**Nhật ký điều phối.** Ba Explorer được giao các nhóm module lõi, runtime và Bootstrap/Onboarding ở chế độ chỉ đọc. Explorer Bootstrap/Onboarding dừng do hạn mức. Hai Explorer còn lại chưa có kết quả xác nhận trong phiên tiếp tục. Agent chính trực tiếp rà soát các tham chiếu dưới `src/backend`, đối chiếu hai chuỗi gọi trên và cập nhật duy nhất file báo cáo.
+
+## Rà soát ngày 13/12 sau khi sửa phản hồi advisory và đường dẫn reviewer
+
+1. **Access Domain phụ thuộc vào địa chỉ và phương thức HTTP.** Router truyền trực tiếp `request.method` và tên route cho `role_allows`. Quyền viewer phụ thuộc vào các chuỗi như `git-credentials`, `logout` và `password`, nên khi đổi route phải đối chiếu cả chính sách Domain. Interface có thể ánh xạ yêu cầu sang thao tác nghiệp vụ để Domain quyết định quyền. Phát hiện này liên quan đến cách biểu diễn chính sách, chưa ghi nhận trường hợp cấp sai quyền. [Domain](../../src/backend/modules/access/domain/management.py#L31) · [Router](../../src/backend/modules/bootstrap/interface/management_router.py#L88)
+2. **Hợp đồng thực thi của Verification dùng tên nội bộ của Application.** Phương thức `run` khai báo trả về `_Run`, còn adapter tiến trình import trực tiếp kiểu này cùng `_TAIL_BYTES` và `_diagnostic`. Hai tầng cùng dùng giới hạn byte khi đánh giá và cắt đầu ra. Nếu tách hợp đồng công khai, cần giữ cùng một ngưỡng cho cả hai nơi. Đây là phụ thuộc giữa hai tầng bên trong Verification. [Hợp đồng](../../src/backend/modules/verification/application/verifier.py#L55) · [Adapter](../../src/backend/modules/verification/infrastructure/verifier_execution.py#L13)
+3. **Interface của Onboarding điều phối một phần thao tác vô hiệu hóa bước setup.** Handler gọi `setup_state.invalidate` trước khi chuyển sang Application để hủy job đang chờ và ghi audit. Thứ tự nghiệp vụ hiện phải đọc ở hai tầng. Có thể gom chuỗi thao tác vào Application với cùng kết nối và giữ phạm vi lỗi hiện được ánh xạ sang HTTP 409. [Handler](../../src/backend/modules/onboarding/interface/management.py#L58) · [Application](../../src/backend/modules/onboarding/application/management.py#L40)
+
+Qua rà soát tĩnh chưa phát hiện thêm code legacy đang chạy. Các import `sqlite3` tìm được nằm trong Ops phục vụ công cụ offline. Không chạy test.
+
+**Nhật ký điều phối.** Ba Explorer rà soát lần lượt Platform/Policy/Access/Project, Verification/Workflow/Ops và Bootstrap/Onboarding/các launcher. Mỗi nhóm ghi nhận một điểm. Agent chính đối chiếu từng định nghĩa với nơi gọi và cập nhật báo cáo.
+
+## Trạng thái sau lượt refactor tổng thể
+
+Cả ba điểm trên đã được xử lý trong mã nguồn. Bootstrap ánh xạ route sang thao tác phân quyền. Verification dùng hợp đồng thực thi công khai tại `verification/application/execution.py`. Onboarding Application điều phối invalidation, hủy job và audit trên cùng kết nối.
+
+Các nơi gọi liên quan cũng đã được chuyển cùng lượt. Project quản lý thao tác cấp và thu hồi token Project. Router MCP mã hóa các phản hồi Workflow, còn Workflow giữ cách mã hóa dùng tính fingerprint và digest. Kết quả kiểm tra ở đây chỉ bao gồm đối chiếu mã nguồn, cú pháp và module map. Chưa chạy test.
+
+**Nhật ký điều phối.** Ba implementer phụ trách Access/Project, Verification và Onboarding. Agent chính xử lý biên MCP của Workflow, tích hợp module map và đối chiếu các nơi gọi.
+
+## Kết quả lượt rà soát và xử lý toàn bộ `src/backend`
+
+- Chuyển quy tắc HTTPS Git remote dùng chung từ Onboarding sang Platform. Project và setup worker gọi cùng triển khai. Cập nhật module map và chuyển nơi gọi kiểm tra đăng ký về Project Domain.
+- Tách việc tạo bản ghi Project khỏi điều phối đăng ký. Bootstrap gọi lần lượt tạo Project và workflow, khởi tạo setup, rồi ghi audit trên cùng kết nối. Đường đăng ký qua Registry giữ trách nhiệm riêng.
+- Bootstrap cung cấp thư mục `src` cho quá trình dò công cụ. Adapter Onboarding nhận thư mục làm việc qua tham số.
+- Verification khai báo hợp đồng `PreflightExecution` cho verifier và manifest. Bootstrap truyền loại lỗi cơ sở dữ liệu vào Preflight, giữ nguyên việc bắt `psycopg.Error` ở runtime.
+- Application giữ UUID và timestamp ở kiểu gốc khi đọc tài khoản và Git credential. Interface định dạng các trường đó khi trả HTTP. Luồng đọc Git credential đi qua Access Application.
+
+Đối chiếu tĩnh cho thấy 80 file Python backend khớp module map. Script phân tích cú pháp backend và tests thành công, đồng thời rà các import tuyệt đối dạng `from modules...` ở mọi scope. `git diff --check` đạt. Reviewer độc lập xác nhận đường đăng ký, kiểm tra STOP và token, transaction và thứ tự khóa trong phần sửa. Chưa chạy suite hoặc cổng kiến trúc nên kết luận giới hạn ở mã nguồn đã kiểm tra.
+
+**Nhật ký điều phối.** Implementer lõi phụ trách Platform, Policy, Access và Project. Implementer runtime phụ trách Verification, Workflow và Ops. Implementer ngoài phụ trách Onboarding, Bootstrap và launcher. Reviewer độc lập chỉ đọc, xác nhận lại các thay đổi sau khi sửa import tại entry point. Agent chính tích hợp module map, kiểm tra cú pháp, chiều import và diff, đồng thời cập nhật báo cáo chung này.
+
+## Kết quả chạy cổng kiến trúc và full suite
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `python -m pytest -q tests/test_architecture.py` | 3 passed. Full suite chạy lại cũng bao gồm cổng này. |
+| `python -m pytest -q` trong sandbox | 241 passed, 360 skipped, 24 failed, 42 errors. Git for Windows bị chặn khi tạo tiến trình con. |
+| `python -m pytest -q --tb=short` ngoài sandbox | 569 errors khi pytest chuẩn bị fixture. Thư mục tạm mặc định bị lỗi quyền. |
+| Chạy ngoài sandbox với `--basetemp` riêng | 257 passed, 360 skipped, 8 failed, 42 errors. Phân loại được lỗi mock migration và nhóm lỗi cấu hình Git. |
+| `python -m pytest -q --tb=short -p no:cacheprovider --basetemp <thư-mục-tạm-riêng>` ngoài sandbox, với các biến `GIT_CONFIG_COUNT/KEY_n/VALUE_n` được gỡ riêng cho tiến trình | **304 passed, 363 skipped, 0 failed, 0 errors** trong 203,13 giây. |
+
+Đã sửa một regression của fixture tại [test_isolated_executor.py](../../tests/test_isolated_executor.py). Test cấu hình cgroup từng giả lập `ProjectRegistry.migrate()`. Sau khi tách bộ chạy migration, fixture giả lập đúng `managed_runtime.migrate_postgres()` để tiếp tục kiểm tra cấu hình mà không mở kết nối PostgreSQL. Không đổi assertion hoặc mã runtime.
+
+Đối chiếu với [baseline Windows](baseline.md), cả bốn ca verifier được ghi nhận lỗi trước đây đều đã chạy và đạt trong lượt cuối. Không còn lỗi mới trong các ca đã chạy. Môi trường hiện dùng Python 3.14 và pytest 9.0.3, còn baseline dùng Python 3.12 và pytest 9.2. Chưa cấu hình DSN kiểm thử PostgreSQL. 363 ca skip không được tính là đã xác minh, và số ca thu thập khác baseline do suite hiện tại đã thay đổi.
+
+**Nhật ký điều phối.** Agent chính trực tiếp chạy cổng, chẩn đoán các lỗi môi trường, sửa một fixture và chạy lại toàn bộ suite. Reviewer của lượt refactor đã đối chiếu mã runtime trước khi chạy kiểm thử.
+
+## Kiểm thử lại với PostgreSQL riêng
+
+Dùng PostgreSQL 16 trong container Docker cục bộ, chỉ công bố cổng trên `127.0.0.1`. Mỗi lượt chạy full suite dùng database riêng. Biến `TEST_PROJECT_REGISTRY_POSTGRES_DSN` chỉ được đặt cho tiến trình kiểm thử.
+
+- [test_managed_mcp.py](../../tests/test_managed_mcp.py) đặt URL của `TestClient` theo host và port trong cấu hình để qua kiểm tra Host của MCP. Ca bị HTTP 421 ở lượt đầu và đạt khi chạy lại riêng.
+- [test_preflight.py](../../tests/test_preflight.py) chuyển mock `wrap_command` sang adapter `ProcessExecution` sau khi tách Verification. Test nâng cấp cũng cập nhật kỳ vọng đến migration 022, vốn đã tồn tại ở HEAD. Cả hai ca Preflight đạt khi chạy lại riêng trên PostgreSQL trong 36,73 giây.
+
+Lượt full suite đầu tiên với DSN chạy 617 trên 667 ca thu thập, so với 304 ca chạy được khi chưa có DSN. Kết quả là 614 passed, 3 failed và 50 skipped trong 27 phút 33 giây. Ba lỗi là các ca MCP và Preflight nêu trên. Cổng kiến trúc chạy lại riêng đạt 3 passed, và `git diff --check` đạt.
+
+Lượt full suite bắt đầu sau khi sửa MCP và trước khi sửa hai ca Preflight có 615 passed, 2 failed và 50 skipped trong 30 phút 31 giây. Ca MCP đã đạt. Danh sách skip không còn lý do thiếu DSN. Những ca còn skip cần POSIX/Linux, namespace, cgroup v2 được ủy quyền hoặc các checkout fixture riêng.
+
+Lượt xác nhận sau cả ba sửa đổi dùng `python -m pytest -q --tb=short -rs -p no:cacheprovider --basetemp <thư-mục-tạm-riêng>` trên database mới. Kết quả **617 passed, 50 skipped, 0 failed, 0 errors** trong 28 phút 29 giây, mã thoát 0. Không còn ca skip do thiếu DSN. Hai cảnh báo deprecation đến từ websockets và uvicorn. Cả bốn ca verifier từng lỗi trong [baseline Windows](baseline.md) đều đạt. Baseline dùng Python 3.12, pytest 9.2 và không có DSN, còn lượt này dùng Python 3.14, pytest 9.0.3 và PostgreSQL 16.
+
+**Nhật ký điều phối.** Agent chính dựng PostgreSQL, chạy cổng và các lượt kiểm thử, phân loại lỗi, cập nhật hai file fixture và xác nhận kết quả. Phạm vi sửa trong lượt này chỉ gồm file test và báo cáo.
+
+## Kiểm thử Linux cho 50 ca skip trên Windows
+
+- Dùng Debian Bookworm, Python 3.12.16 và pytest 9.2.0 trong container riêng. Mã nguồn được sao chép từ workspace, mount gốc ở chế độ chỉ đọc. Các lượt xác nhận dùng database PostgreSQL kiểm thử riêng.
+- Bổ sung `iproute2` để nâng interface loopback trong network namespace. Ca loopback ban đầu fail khi thiếu gói. Một lượt chạy song song cũng ghi nhận ca giới hạn CPU hết thời gian thực. Hai ca đạt khi chạy lại riêng (`2 passed` trong 3,51 giây). Một lượt khởi động song song trên cùng database gặp runtime owner lock. Lượt xác nhận dùng database mới, không có lượt khác chia sẻ.
+- Fixture Git HTTPS chạy trên loopback trong container với CA và credential thử nghiệm. `tests/test_setup_https_e2e.py` đạt (`1 passed`), xác minh từ chối clone khi thiếu credential và retry thành công qua worker.
+- Dùng lại bundle từ lượt nghiệm thu trước. R6 đọc sample-pilot tại `b0ed5bb0a96d9e3a9de2031524f83afb816781e3`. MP-70 dùng Supervisor `27052d34e58e79810eab335702d20475538f46ad` và AI Learning Companion `66963b233777aeddf44c93b5bf8fadb813f1b495`. Hai ca chạy chung đạt (`2 passed` trong 16,10 giây), gồm cả ca MP-70 từng timeout trong đối chiếu trước.
+
+| Lượt xác nhận | Lệnh và kết quả |
+| --- | --- |
+| Container Linux, PostgreSQL mới và đầy đủ fixture | `python -m pytest -q --tb=short -rs -p no:cacheprovider` với 10 file `test_architecture`, `test_environment_profiles`, `test_isolated_executor`, `test_managed_workflow_e2e`, `test_mp12_shutdown`, `test_r6_acceptance`, `test_setup_https_e2e`, `test_setup_job_cancel_running`, `test_setup_job_limits` và `test_verifier_abort`. **147 passed, 4 skipped, 0 failed** trong 117,52 giây. Bốn ca skip trong lượt này gồm hai ca dành cho Windows và hai ca cgroup dành cho guest bên dưới. |
+| Guest Debian QEMU, kernel 6.1.0-58-amd64, tắt NIC | `python -B -m pytest -vv -ra --tb=short -p no:cacheprovider tests/test_isolated_executor.py -k real_cgroup`. **2 passed** trong 2,99 giây, mã thoát pytest 0. Log kernel xác nhận giới hạn memory thực sự kích hoạt OOM trong cgroup. Ca PID xác nhận giới hạn số tiến trình của cả cây workload. |
+
+Ca PID ban đầu trả mã 127 khi tiến trình pytest ở ngoài cây được ủy quyền. Đặt runner và nhóm chứa workload dưới cùng cây cgroup v2, cấp quyền trên `cgroup.procs` của tổ tiên chung và bật controller `memory`/`pids` cho workload đã giải quyết lỗi fixture. Giữ nguyên nội dung test trong lượt xác nhận.
+
+**Kết luận.** Cả **50/50 ca từng skip trên Windows đã thực thi và đạt** trên Linux, gồm 48 ca trong container và hai ca cgroup trong guest. Không phát hiện lỗi mới do refactor. Giữ kết quả full suite Windows ở mục trước và dùng hai lượt Linux để bổ sung độ phủ. Cổng kiến trúc cũng đạt trong lượt xác nhận Linux.
+
+**Nhật ký điều phối.** Agent chính dựng container `supervisor-linux-check-179712`, cấu hình database và fixture, đối chiếu đúng Git SHA, chạy kiểm thử và xác minh quá trình OOM trong log kernel. Container Linux đã dừng sau kiểm thử và giữ lại để có thể chạy lại. Lượt này chỉ cập nhật báo cáo trong workspace.
+
+## Kế hoạch xử lý ba lỗi P1 từ review cuối
+
+1. Giữ nguyên các migration đã phát hành trên `origin/main`, cấp số mới cho cutover và xác minh đường nâng cấp từ cơ sở dữ liệu đã áp dụng migration production.
+2. Khôi phục gửi và theo dõi GitHub review qua MCP, cùng automatic activation và cấu hình Reviewer provider trong Web Admin. Giữ kiểm tra quyền, ràng buộc project và cách quản lý credential.
+3. Tích hợp, chạy kiểm thử hồi quy, cổng kiến trúc và full suite. Review độc lập trước khi commit và push nhánh `agent/supervisor`.
+
+### Kết quả xử lý ba lỗi P1
+
+| Phạm vi | Thay đổi |
+| --- | --- |
+| PostgreSQL | Migration 001–024 khớp từng byte với `origin/main`. Cutover SQLite chuyển sang số 025, giữ nguyên SQL. Ca nâng cấp kiểm tra ledger, dữ liệu cấu hình Reviewer và tính lặp lại của migration. |
+| GitHub review qua MCP | Khôi phục hai công cụ gửi và đọc trạng thái review. Giữ xác thực Agent theo project, phân tách token GitHub đọc và ghi, kiểm tra preflight, ghi nhận và phát lại kết quả qua PostgreSQL. |
+| Web Admin và Reviewer | Khôi phục automatic activation, trang cấu hình Reviewer và đường gọi worker. Credential được cấp theo project. Worker Reviewer nhận quyền tạm thời qua proxy cục bộ, còn bootstrap giữ khóa provider. |
+
+Reviewer xác nhận cả ba P1 đã được xử lý và phát hiện giới hạn 210 giây ở launcher có thể ngắt review còn trong thời hạn. Đã sửa launcher để client dùng deadline của từng review và dọn Git, Codex khi bị hủy. Lượt review cuối **PASS**.
+
+| Lượt xác minh | Kết quả |
+| --- | --- |
+| Windows, PostgreSQL 16 mới, `python -m pytest -q` với các ca nâng cấp và nhập SQLite | **4 passed**. |
+| Windows, PostgreSQL mới, cổng kiến trúc và các nhóm Reviewer, Portal, Management API, Review Submission, GitHub và Managed MCP | **49 passed**. |
+| Windows sau sửa deadline, cổng kiến trúc và các nhóm Reviewer Worker, Reviewer Provider, Portal Activation | **21 passed**. |
+| Linux sau sửa deadline, cổng kiến trúc và các nhóm Reviewer Worker, Reviewer Provider | **17 passed, 1 skipped**. Ca yêu cầu PostgreSQL đã chạy ở lượt Windows. |
+| Windows, `tests/test_cancellation_recovery.py`, `tests/test_verifier_abort.py` và ca `test_timeout_kills_and_cleans` | **17 passed, 2 skipped**. Hai ca POSIX có trong full suite Linux. Bốn ca lỗi trong baseline Windows đều đạt. |
+| Guest Debian với cgroup v2 được ủy quyền, `tests/test_isolated_executor.py -k real_cgroup` | **2 passed**, xác minh giới hạn bộ nhớ và PID. |
+| Full suite Linux trên bản cuối, PostgreSQL mới, fixture Git HTTPS và Git pin, `python -m pytest -q --tb=short -rs -p no:cacheprovider` | **679 passed, 6 skipped, 0 failed, 0 errors** trong 348,14 giây. Bốn ca Windows Job Object và hai ca cgroup đã đạt ở hai lượt riêng trên. Cảnh báo còn lại là deprecation của Starlette TestClient. |
+| `pnpm install --frozen-lockfile` và `pnpm build` tại `src/frontend` | Thành công, có route Web Admin `/llm`. |
+
+Các ca GitHub dùng fixture. Database kiểm thử cũ từng ghi migration cutover chưa phát hành với số 022 cần tạo lại. Migration đã phát hành trên `origin/main` giữ nguyên.
+
+`git push origin HEAD:refs/heads/agent/supervisor` thành công. `git ls-remote --exit-code origin refs/heads/agent/supervisor` xác nhận SHA refactor `0b742c3e5f17ce0ce76397f89bf1c9b64746effd`. SHA được bổ sung bằng commit chỉ sửa báo cáo. Phiên làm việc không có kết nối Supervisor MCP để nộp SHA qua MCP.
+
+**Nhật ký điều phối.** `migration_p1` phụ trách SQL migration và ca nâng cấp. `review_submission` phụ trách giao diện MCP, dịch vụ Verification, hàng đợi và GitHub adapter. `activation_provider` phụ trách cài đặt Web Admin, Onboarding và Reviewer, gồm bản sửa deadline. `final_refactor_review` đọc toàn bộ diff và trả PASS sau khi xác minh bản sửa. Agent chính tích hợp bootstrap và module map, chạy các lượt kiểm thử, xác nhận Git blob của cả 24 migration đã phát hành và kiểm tra `git diff --cached --check`. Các bản ghi audit có sẵn ngoài phạm vi được giữ trong workspace.
+
+## Agent Connector · 2026-12-13
+
+Kế hoạch gồm ba phần. Tạo connector STDIO độc lập dùng Windows Credential Manager, ghép nối một lần qua Web Admin, rồi bổ sung quản lý thiết bị, đổi khóa và thu hồi. Xác minh hai project mở đồng thời, kiểm tra quyền và chạy các cổng trước khi bàn giao.
+
+Migration 026 bổ sung thông tin thiết bị và grant theo workflow. Chỉ Admin quản lý thiết bị. Đổi mã dùng một lần kiểm tra Git remote, hạn năm phút, thế hệ STOP và trạng thái workflow trước khi đổi credential trong transaction. Connector chỉ công bố công cụ Agent và tự gắn workflow. Cách cài đặt, xử lý lỗi sau khi đổi mã và rollback được ghi trong [hướng dẫn triển khai](../../deploy/README.md).
+
+Hai thư mục Git tạm, hai credential thử nghiệm trong Windows Credential Manager và hai thread đồng thời trong cùng `codex app-server` đi kèm Codex Desktop đã chạy thành công. Cả hai kết nối `supervisor_connector` báo `ready`. Cùng gọi `get_report_status` với cùng request ID qua STDIO và MCP HTTPS loopback. Fixture kiểm tra từng bearer và trả đúng workflow riêng. Đã dọn credential thử nghiệm. Công cụ UI không liệt kê cửa sổ Codex Desktop nên phép thử dừng ở runtime, chưa xác minh giao diện chuyển project. Windows Credential Manager dùng chung trong một tài khoản Windows.
+
+Lượt đầu phát hiện lỗi mã hóa CredWrite và xung đột cấu hình với kết nối HTTP toàn cục. Đã sửa cả hai. Reviewer phát hiện rủi ro phát lại mã và đổi khóa khi chọn sai repo. Đã kiểm tra hồi quy hai tình huống này, bổ sung hướng dẫn rollback trước khi dùng API cũ.
+
+Lệnh `pnpm build` tại frontend và cài gói connector trong venv tạm đều thành công. Nhóm xác nhận Linux trên bản cuối có 28 ca đạt, gồm kiến trúc, quản lý, connector, nâng cấp migration và preflight. Trên Windows, ca `test_verifier_abort.py` với tham số `finished-failing` tái hiện lỗi Git worktree trong baseline khi chạy nhóm và đạt khi chạy riêng trên cả bản mới và HEAD trước thay đổi.
+
+Full suite Linux với PostgreSQL 16 và fixture HTTPS chạy `python -m pytest -q --tb=short -rs -p no:cacheprovider` đạt 691 passed, 6 skipped, 0 failed trong 452,87 giây. Bốn ca Windows Job Object và hai ca cgroup v2 đã đạt ở Windows và QEMU tương ứng. Snapshot full suite đi trước chỉnh sửa cuối về cấu hình HTTP kế thừa và thông báo lỗi connector. Lượt 28 ca nêu trên và kiểm thử app-server dùng phiên bản cuối. Không có lỗi mới so với baseline. `git diff --cached --check` đạt.
+
+**Nhật ký điều phối.** `connector_api` phụ trách backend, migration và test API. `desktop_ui` phụ trách Web Admin. `desktop_connector` phụ trách gói Python và kiểm thử STDIO. `connector_review` rà soát độc lập, kết luận PASS sau sửa. Agent chính cập nhật module map, cổng kiến trúc, ledger và hướng dẫn, kiểm tra diff, chạy build, thử hai thread của app-server và chạy test trên Windows, Linux.
