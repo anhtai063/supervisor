@@ -7,6 +7,7 @@ from modules.access.domain.management import ManagementOperation, role_allows
 from modules.onboarding.interface.management import onboarding_actions
 from modules.onboarding.application.management import automatic_activation_for
 from modules.project.interface.management import project_actions
+from modules.project.interface.connectors import connector_actions
 
 
 @dataclass(frozen=True)
@@ -19,7 +20,7 @@ class ManagementRequest:
 
 
 def _management_operation(method, action):
-    if action in ('credentials', 'git-credentials', 'accounts', 'manage', 'activation', 'reviewer-provider'):
+    if action in ('connectors', 'credentials', 'git-credentials', 'accounts', 'manage', 'activation', 'reviewer-provider'):
         return ManagementOperation.ADMINISTRATION
     if action in ('logout', 'password'):
         return ManagementOperation.SELF_SERVICE
@@ -32,7 +33,10 @@ def build_handler(*, connect, unique_violation, admin_secret, viewer_secret, sec
                   origin, portal, vault_keys, catalog, environment_enabled, enqueue_job,
                   respond, error, accounts, vault, access_sql, project_sql,
                   onboarding_sql, setup_jobs, setup_state, environment_catalog, inventory, account_endpoint,
-                  register, audit, reviewer_provider_endpoint):
+                  register, audit, reviewer_provider_endpoint, devices):
+    administer_devices, exchange = connector_actions(
+        devices=devices, project_sql=project_sql, audit=audit, respond=respond, error=error, origin=origin,
+    )
     authorized, login, logout = session_actions(
         connect=connect, accounts=accounts, access_sql=access_sql, secret_login=secret_login,
         admin_secret=admin_secret, viewer_secret=viewer_secret, audit=audit, respond=respond, error=error,
@@ -69,6 +73,8 @@ def build_handler(*, connect, unique_violation, admin_secret, viewer_secret, sec
             return release_branches(db, request, data, project, role, account)
         if path == 'git-credentials':
             return git_credential_endpoint(db, request, data, project, role, account)
+        if path == 'connectors':
+            return administer_devices(db, request, data, project, role, account)
         if path == 'activation':
             return portal_activation(db, request, data, project, role, account)
         if path == 'environment-profile':
@@ -92,6 +98,9 @@ def build_handler(*, connect, unique_violation, admin_secret, viewer_secret, sec
 
     def handle(request, data):
         path = request.action
+        if path == 'exchange' and request.method == 'POST':
+            with connect() as db:
+                return exchange(db, data)
         if path == 'login':
             return login(request, data)
         session = authorized(request)
@@ -112,7 +121,7 @@ def build_handler(*, connect, unique_violation, admin_secret, viewer_secret, sec
             if path == 'reviewer-provider':
                 return reviewer_provider_endpoint(db, request, data, role, account)
             if path in ('workflows', 'setup', 'stop', 'credentials', 'git-credentials', 'jobs', 'cancel', 'invalidate',
-                        'environment-profile', 'activation', 'release-branches'):
+                        'environment-profile', 'activation', 'release-branches', 'connectors'):
                 return project_action(db, request, data, path, role, account)
             if path == 'audit':
                 return audit_history(db, role)

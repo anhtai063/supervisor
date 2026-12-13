@@ -85,6 +85,7 @@ def read_map():
     allowed = {layer: set(order[:index]) for index, layer in enumerate(order)}
     allowed["ops"] = set(config["ops_may_import"])
     allowed["reviewer"] = set()
+    allowed["connector"] = set()
     return config, allowed
 
 

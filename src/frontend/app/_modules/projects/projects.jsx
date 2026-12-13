@@ -4,6 +4,7 @@ import {useEffect, useRef, useState} from 'react';
 import {useAdmin} from '../session/admin-context';
 import {AdminDialog, Badge, PageHeader} from '../shared/admin-ui';
 import {formValues} from '../shared/form-values';
+import DesktopConnector from './desktop-connector';
 import GitCredentials from './git-credentials';
 import SetupWizard from './onboarding/setup-wizard';
 import ReleaseBranches from './release-branches';
@@ -16,6 +17,8 @@ const projectFields = [
 ];
 
 function ProjectCard({project, busy, onInspect}) {
+  const {admin, call} = useAdmin();
+  const [connecting, setConnecting] = useState(false);
   const local = project.git_remote.startsWith('/');
   const remote = local ? '…/' + project.git_remote.split('/').filter(Boolean).slice(-2).join('/')
     : project.git_remote.replace(/^https?:\/\//, '');
@@ -29,11 +32,14 @@ function ProjectCard({project, busy, onInspect}) {
       {local && <Badge tone="warning">Repository cục bộ</Badge>}
     </div>
     <p className="admin-mono admin-ellipsis" title={project.git_remote}>{remote}</p>
-    <div className="admin-project-footer">
+    <div className="admin-project-footer admin-inline">
       <button className="admin-button compact" type="button" disabled={busy} onClick={onInspect}>
         {busy ? 'Đang tải workflows…' : 'Xem workflows'}
       </button>
+      {admin && <button className="admin-button compact" type="button"
+        onClick={() => setConnecting(true)}>Kết nối Codex Desktop</button>}
     </div>
+    {admin && connecting && <DesktopConnector project={project} call={call} onClose={() => setConnecting(false)} />}
   </article>;
 }
 

@@ -155,3 +155,19 @@ Các ca GitHub dùng fixture. Database kiểm thử cũ từng ghi migration cut
 `git push origin HEAD:refs/heads/agent/supervisor` thành công. `git ls-remote --exit-code origin refs/heads/agent/supervisor` xác nhận SHA refactor `0b742c3e5f17ce0ce76397f89bf1c9b64746effd`. SHA được bổ sung bằng commit chỉ sửa báo cáo. Phiên làm việc không có kết nối Supervisor MCP để nộp SHA qua MCP.
 
 **Nhật ký điều phối.** `migration_p1` phụ trách SQL migration và ca nâng cấp. `review_submission` phụ trách giao diện MCP, dịch vụ Verification, hàng đợi và GitHub adapter. `activation_provider` phụ trách cài đặt Web Admin, Onboarding và Reviewer, gồm bản sửa deadline. `final_refactor_review` đọc toàn bộ diff và trả PASS sau khi xác minh bản sửa. Agent chính tích hợp bootstrap và module map, chạy các lượt kiểm thử, xác nhận Git blob của cả 24 migration đã phát hành và kiểm tra `git diff --cached --check`. Các bản ghi audit có sẵn ngoài phạm vi được giữ trong workspace.
+
+## Agent Connector · 2026-12-13
+
+Kế hoạch gồm ba phần. Tạo connector STDIO độc lập dùng Windows Credential Manager, ghép nối một lần qua Web Admin, rồi bổ sung quản lý thiết bị, đổi khóa và thu hồi. Xác minh hai project mở đồng thời, kiểm tra quyền và chạy các cổng trước khi bàn giao.
+
+Migration 026 bổ sung thông tin thiết bị và grant theo workflow. Chỉ Admin quản lý thiết bị. Đổi mã dùng một lần kiểm tra Git remote, hạn năm phút, thế hệ STOP và trạng thái workflow trước khi đổi credential trong transaction. Connector chỉ công bố công cụ Agent và tự gắn workflow. Cách cài đặt, xử lý lỗi sau khi đổi mã và rollback được ghi trong [hướng dẫn triển khai](../../deploy/README.md).
+
+Hai thư mục Git tạm, hai credential thử nghiệm trong Windows Credential Manager và hai thread đồng thời trong cùng `codex app-server` đi kèm Codex Desktop đã chạy thành công. Cả hai kết nối `supervisor_connector` báo `ready`. Cùng gọi `get_report_status` với cùng request ID qua STDIO và MCP HTTPS loopback. Fixture kiểm tra từng bearer và trả đúng workflow riêng. Đã dọn credential thử nghiệm. Công cụ UI không liệt kê cửa sổ Codex Desktop nên phép thử dừng ở runtime, chưa xác minh giao diện chuyển project. Windows Credential Manager dùng chung trong một tài khoản Windows.
+
+Lượt đầu phát hiện lỗi mã hóa CredWrite và xung đột cấu hình với kết nối HTTP toàn cục. Đã sửa cả hai. Reviewer phát hiện rủi ro phát lại mã và đổi khóa khi chọn sai repo. Đã kiểm tra hồi quy hai tình huống này, bổ sung hướng dẫn rollback trước khi dùng API cũ.
+
+Lệnh `pnpm build` tại frontend và cài gói connector trong venv tạm đều thành công. Nhóm xác nhận Linux trên bản cuối có 28 ca đạt, gồm kiến trúc, quản lý, connector, nâng cấp migration và preflight. Trên Windows, ca `test_verifier_abort.py` với tham số `finished-failing` tái hiện lỗi Git worktree trong baseline khi chạy nhóm và đạt khi chạy riêng trên cả bản mới và HEAD trước thay đổi.
+
+Full suite Linux với PostgreSQL 16 và fixture HTTPS chạy `python -m pytest -q --tb=short -rs -p no:cacheprovider` đạt 691 passed, 6 skipped, 0 failed trong 452,87 giây. Bốn ca Windows Job Object và hai ca cgroup v2 đã đạt ở Windows và QEMU tương ứng. Snapshot full suite đi trước chỉnh sửa cuối về cấu hình HTTP kế thừa và thông báo lỗi connector. Lượt 28 ca nêu trên và kiểm thử app-server dùng phiên bản cuối. Không có lỗi mới so với baseline. `git diff --cached --check` đạt.
+
+**Nhật ký điều phối.** `connector_api` phụ trách backend, migration và test API. `desktop_ui` phụ trách Web Admin. `desktop_connector` phụ trách gói Python và kiểm thử STDIO. `connector_review` rà soát độc lập, kết luận PASS sau sửa. Agent chính cập nhật module map, cổng kiến trúc, ledger và hướng dẫn, kiểm tra diff, chạy build, thử hai thread của app-server và chạy test trên Windows, Linux.

@@ -13,6 +13,7 @@ from modules.bootstrap.interface.management_router import ManagementRequest
 from modules.bootstrap.infrastructure.management_runtime import build_management_handler
 
 COOKIE = 'supervisor_admin'
+CONNECTOR_EXCHANGE = '/api/connector/exchange'
 
 
 def set_session(response, token):
@@ -52,7 +53,12 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         from starlette.concurrency import run_in_threadpool
         data = None
         if request.method == 'POST':
-            if request.headers.get('origin') != origin or request.headers.get('content-type','').split(';')[0] != 'application/json':
+            if request.scope['path'] == CONNECTOR_EXCHANGE:
+                if request.scope['scheme'] != 'https' or request.headers.get('origin', origin) != origin:
+                    return error('secure exchange required', 403)
+            elif request.headers.get('origin') != origin:
+                return error('invalid origin or content type', 403)
+            if request.headers.get('content-type','').split(';')[0] != 'application/json':
                 return error('invalid origin or content type', 403)
             body = bytearray()
             async for chunk in request.stream():
@@ -61,10 +67,10 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
                     return error('request too large', 413)
             try:
                 data = json.loads(body)
-            except (ValueError, UnicodeError):
+            except (ValueError, UnicodeError, RecursionError):
                 return error('invalid JSON', 400)
         command = ManagementRequest(
-            action=request.url.path.rstrip('/').split('/')[-1],
+            action=request.scope['path'].rstrip('/').split('/')[-1],
             method=request.method,
             path_params=request.path_params,
             session_token=request.cookies.get(COOKIE, ''),
@@ -73,6 +79,8 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         return await run_in_threadpool(handle, command, data)
 
     routes = [
+        Route(CONNECTOR_EXCHANGE, api, methods=['POST']),
+        Route('/api/admin/projects/{project_id}/connectors', api, methods=['GET', 'POST']),
         Route('/api/admin/login', api, methods=['POST']),
         Route('/api/admin/logout', api, methods=['POST']),
         Route('/api/admin/session', api, methods=['GET']),
@@ -99,7 +107,7 @@ def build_management(dsn, admin_secret, origin, static_dir=None, viewer_secret=N
         routes.append(Mount('/admin', app=StaticFiles(directory=static_dir, html=True)))
     async def no_cache(request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith('/api/admin/'):
+        if request.scope['path'].startswith('/api/admin/') or request.scope['path'] == CONNECTOR_EXCHANGE:
             response.headers['Cache-Control'] = 'no-store'
         return response
     # Declared through the constructor: the Starlette.middleware decorator was removed in Starlette 1.x.

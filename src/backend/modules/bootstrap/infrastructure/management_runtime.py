@@ -16,6 +16,7 @@ from modules.onboarding.infrastructure import environment_catalog, setup_jobs, s
 from modules.onboarding.infrastructure import management_queries as onboarding_queries
 from modules.project.application.management import create_project
 from modules.project.domain import management as project_rules
+from modules.project.infrastructure import connectors
 from modules.project.infrastructure import management_queries as project_queries
 
 
@@ -43,6 +44,7 @@ def build_management_handler(*, dsn, admin_secret, origin, viewer_secret, secret
         return project, workflow
 
     return build_handler(
+        devices=connectors,
         audit=audit,
         register=register,
         connect=lambda: psycopg.connect(dsn), unique_violation=UniqueViolation,

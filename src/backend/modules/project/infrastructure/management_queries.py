@@ -14,11 +14,18 @@ def lock_project(db, project_id):
 
 
 def credentials(db, project):
-    return list(db.execute('SELECT credential_id,role,issued_at,revoked_at FROM project_tokens WHERE project_id=%s AND credential_id IS NOT NULL ORDER BY issued_at DESC', (project,)))
+    return list(db.execute("""
+        SELECT credential_id,role,issued_at,revoked_at FROM project_tokens
+        WHERE project_id=%s AND credential_id IS NOT NULL AND connector_workflow_id IS NULL
+        ORDER BY issued_at DESC
+    """, (project,)))
 
 
-def issue_token(db, token_digest, project, kind, ident):
-    db.execute('INSERT INTO project_tokens(digest,project_id,role,credential_id) VALUES (%s,%s,%s,%s)', (token_digest, project, kind, ident))
+def issue_token(db, token_digest, project, kind, ident, *, connector_name=None, connector_workflow_id=None):
+    db.execute("""
+        INSERT INTO project_tokens(digest,project_id,role,credential_id,connector_name,connector_workflow_id)
+        VALUES (%s,%s,%s,%s,%s,%s)
+    """, (token_digest, project, kind, ident, connector_name, connector_workflow_id))
 
 
 def revoke_token(db, project, ident):

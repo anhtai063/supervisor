@@ -4,7 +4,8 @@
 def lock_credential_digest(db, project, credential, role):
     return db.execute("""
             SELECT digest FROM project_tokens
-            WHERE project_id=%s AND credential_id=%s AND role=%s AND revoked_at IS NULL FOR SHARE
+            WHERE project_id=%s AND credential_id=%s AND role=%s AND revoked_at IS NULL
+              AND connector_workflow_id IS NULL FOR SHARE
         """, (project, credential, role)).fetchone()
 
 

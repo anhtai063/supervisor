@@ -60,6 +60,7 @@ class ProjectRegistry:
                 "SELECT p.id, p.project_key, p.name, p.description, p.git_remote, p.git_branch "
                 "FROM projects p JOIN project_workflows w ON w.project_id = p.id "
                 "JOIN project_tokens t ON t.project_id = p.id "
+                "AND (t.connector_workflow_id IS NULL OR t.connector_workflow_id = w.id) "
                 "WHERE t.digest = %s AND t.revoked_at IS NULL AND t.role = %s "
                 "AND p.id = %s AND w.id = %s",
                 (principal.token_digest, principal.role, principal.project_id, workflow_id),

@@ -130,7 +130,52 @@ Gửi POST thiếu bearer token tới listener đã chạy. Kỳ vọng HTTP `40
 curl.exe -i -X POST https://mcp.example.org/mcp
 ```
 
-## Khai báo trong Codex Desktop (`%USERPROFILE%\.codex\config.toml`)
+## Kết nối Codex Desktop theo từng project trên Windows
+
+Triển khai đồng bộ API và worker có migration `026_agent_connectors.sql` trước khi
+cấp mã. Dùng một HTTPS origin cho Web Admin, `/api/connector/exchange` và `/mcp`.
+Đặt `SUPERVISOR_ADMIN_ORIGIN` và `SUPERVISOR_MCP_HTTPS_ORIGIN` theo origin đó.
+Proxy cần giữ Host, chuyển Authorization và chỉ nhận scheme chuyển tiếp từ proxy
+tin cậy. Tắt ghi log nội dung request và response cho các route cấp, đổi mã.
+
+1. Từ checkout Supervisor đã duyệt, cài một lần bằng Python 3.11 trở lên.
+   Để tránh tạo build artifacts trong source, dùng bản sao tạm.
+
+   ```powershell
+   $package = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+   Copy-Item -Recurse src/mcp_tool/connector $package
+   pipx install $package
+   ```
+
+2. Trong Web Admin, Admin chọn project, **Kết nối Codex Desktop**, tên thiết bị
+   và workflow đang chạy. Mã một lần có hiệu lực năm phút. STOP làm mất hiệu lực mã.
+3. Mở terminal tại thư mục gốc Git của project có `origin` HTTPS khớp đăng ký.
+   Chạy `supervisor-connector link --server https://supervisor.example.org` với
+   origin tin cậy của Web Admin, nhập mã khi được hỏi. Mỗi checkout có một liên kết.
+   Dùng hai checkout riêng nếu cần đồng thời hai môi trường của cùng repo.
+4. Mở project đã tin cậy trong Codex Desktop và bắt đầu thread mới.
+   Connector tạo mục STDIO `supervisor_connector` trong `.codex/config.toml`
+   và vô hiệu hóa cấu hình HTTP `supervisor` trong project. Giữ file này cục bộ
+   vì đường dẫn Python phụ thuộc máy. Các project dùng chung tên MCP.
+
+Agent chỉ gọi được workflow đã liên kết. Windows Credential Manager lưu thông tin
+theo thư mục thực của checkout. Người dùng Windows có quyền chạy mã tùy ý dưới
+cùng tài khoản có thể đọc kho này. Dùng tài khoản Windows riêng cho các miền
+tin cậy khác nhau. Khi di chuyển hoặc xóa checkout, thu hồi thiết bị cũ.
+
+**Đổi khóa và thu hồi.** Chọn thiết bị trong Web Admin và tạo mã đổi khóa.
+Chạy lại lệnh link tại cùng checkout. Server thu hồi khóa cũ trong transaction
+cấp khóa mới. Mở thread mới để nạp khóa. Nếu mất phản hồi hoặc lưu khóa thất bại,
+làm mới danh sách, thu hồi thiết bị mới phát sinh rồi ghép lại. Thu hồi chặn
+request tiếp theo. Nhật ký audit ghi hoạt động quản trị thiết bị.
+
+**Rollback.** Chặn trao đổi mã và dừng tất cả tiến trình API trước khi hạ phiên bản.
+Thu hồi toàn bộ token có `connector_workflow_id IS NOT NULL` trong `project_tokens`,
+xóa mã chưa dùng trong `project_connector_codes`, kiểm tra không còn token connector
+đang hoạt động. API cũ có thể coi token này là quyền Agent trên toàn project.
+Kiểm tra tương thích ledger migration trước khi khởi động bản cũ.
+
+## Khai báo HTTP thủ công trong Codex Desktop (`%USERPROFILE%\.codex\config.toml`)
 
 ```toml
 [mcp_servers.supervisor]
