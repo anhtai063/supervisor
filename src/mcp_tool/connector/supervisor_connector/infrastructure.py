@@ -108,6 +108,23 @@ def exchange(server, code, remote):
         return response.json()
 
 
+class SupervisorTransport(httpx.AsyncHTTPTransport):
+    async def handle_async_request(self, request):
+        response = await super().handle_async_request(request)
+        if request.method != "POST" or response.status_code not in (401, 403):
+            return response
+        # Streamable HTTP delivers transport exceptions without an RPC id.
+        # Match the denial to the waiting request, never retry or forward the HTTP body.
+        message = json.loads(request.content)
+        if "id" not in message:
+            return response
+        await response.aclose()
+        return httpx.Response(200, json={
+            "jsonrpc": "2.0", "id": message["id"],
+            "error": {"code": -32001, "message": "Supervisor denied access"},
+        })
+
+
 @asynccontextmanager
 async def session(url, token):
     async def verify_endpoint(request):
@@ -115,6 +132,7 @@ async def session(url, token):
             raise ValueError("Unexpected transport endpoint")
 
     async with httpx.AsyncClient(
+        transport=SupervisorTransport(trust_env=False),
         headers={"Authorization": "Bearer " + token}, timeout=1800, trust_env=False,
         follow_redirects=False, event_hooks={"request": [verify_endpoint]},
     ) as http:

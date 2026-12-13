@@ -5,6 +5,7 @@ import ipaddress
 import os
 from pathlib import Path
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -21,8 +22,10 @@ import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.server.fastmcp import FastMCP, Context
+from mcp.shared.exceptions import McpError
 import pytest
 import uvicorn
+from starlette.responses import PlainTextResponse
 
 from mcp_tool.connector.supervisor_connector import application, infrastructure
 from mcp_tool.connector.supervisor_connector.domain import Binding, Checkout, origin
@@ -176,7 +179,7 @@ async def desktop(folder, url):
             vault.api.CredDelete(vault.target(checkout.root), vault.api.CRED_TYPE_GENERIC, 0)
 
 
-async def test_concurrent_desktop_processes(tmp_path):
+async def test_concurrent_desktop_processes(tmp_path, monkeypatch):
     tls_files(tmp_path)
     service = FastMCP("fixture", stateless_http=True, json_response=True)
 
@@ -190,10 +193,24 @@ async def test_concurrent_desktop_processes(tmp_path):
     async def submit_review(workflow_id: str) -> str:
         return "forbidden"
 
+    app = service.streamable_http_app()
+    revoked = threading.Event()
+    denials = []
+    a, b = str(uuid4()), str(uuid4())
+
+    async def authorize(scope, receive, send):
+        if (scope["type"] == "http" and revoked.is_set()
+                and dict(scope["headers"]).get(b"authorization") == ("Bearer test-" + a).encode()):
+            if scope["method"] == "POST":
+                denials.append(scope["method"])
+            await PlainTextResponse("private detail", status_code=401)(scope, receive, send)
+            return
+        await app(scope, receive, send)
+
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         url = f"https://127.0.0.1:{listener.getsockname()[1]}/mcp"
-        config = uvicorn.Config(service.streamable_http_app(), ssl_certfile=str(tmp_path / "cert.pem"),
+        config = uvicorn.Config(authorize, ssl_certfile=str(tmp_path / "cert.pem"),
                                 ssl_keyfile=str(tmp_path / "key.pem"), log_level="error")
         server = uvicorn.Server(config)
         thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
@@ -203,7 +220,6 @@ async def test_concurrent_desktop_processes(tmp_path):
             while not server.started and time.monotonic() < deadline:
                 await asyncio.sleep(0.05)
             assert server.started
-            a, b = str(uuid4()), str(uuid4())
             async with desktop(tmp_path / a, url) as first, desktop(tmp_path / b, url) as second:
                 for client in (first, second):
                     tools = (await client.list_tools()).tools
@@ -213,6 +229,22 @@ async def test_concurrent_desktop_processes(tmp_path):
                 results = await asyncio.gather(*(c.call_tool("get_report_status", {"request_id": "shared"})
                                                  for c in (first, second)))
                 assert [r.content[0].text for r in results] == ["shared:" + a, "shared:" + b]
+                revoked.set()
+                async with asyncio.timeout(5):
+                    denied = await first.call_tool("get_report_status", {"request_id": "after"})
+                    assert denied.isError and "private detail" not in denied.model_dump_json()
+                    allowed = await second.call_tool("get_report_status", {"request_id": "after"})
+                    assert allowed.content[0].text == "after:" + b
+                assert denials == ["POST"]
+            context = ssl.create_default_context(cafile=tmp_path / "cert.pem")
+            monkeypatch.setattr(ssl, "create_default_context", lambda *args, **kwargs: context)
+            async with asyncio.timeout(5):
+                try:
+                    async with infrastructure.session(url, "test-" + a):
+                        pytest.fail("Revoked credential initialized an MCP session")
+                except* McpError as errors:
+                    assert "Supervisor denied access" in repr(errors)
+            assert denials == ["POST", "POST"]
         finally:
             server.should_exit = True
             thread.join(5)
