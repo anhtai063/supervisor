@@ -1,0 +1,24 @@
+[Unit]
+Description=Supervisor approved change merge worker
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/supervisor-merge/worker.env
+
+[Service]
+Type=simple
+User=supervisor-merge
+WorkingDirectory=/opt/supervisor/current/src/backend
+EnvironmentFile=/etc/supervisor-merge/worker.env
+ExecStart=/opt/supervisor/current/.venv/bin/python -B -m modules.bootstrap.interface.merge_worker
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+CPUWeight=25
+IOWeight=25
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

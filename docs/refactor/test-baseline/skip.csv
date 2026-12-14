@@ -1,0 +1,132 @@
+﻿run,group,reason,count
+win-no-pg-1,a,Skipped: Linux mount and network namespaces are required,1
+win-no-pg-1,a,Skipped: POSIX resource limits and PID namespaces,18
+win-no-pg-1,a,Skipped: Portable executable fixture uses a POSIX interpreter,1
+win-no-pg-1,a,Skipped: Real worker shutdown uses POSIX signals,1
+win-no-pg-1,a,Skipped: TEST_CGROUP_PARENT must name a delegated cgroup v2 directory with memory and pids enabled,2
+win-no-pg-1,a,Skipped: private mount namespaces unavailable,5
+win-no-pg-1,a,Skipped: process exit codes and signals are verified on POSIX here,1
+win-no-pg-1,a,Skipped: process groups are POSIX; Windows uses taskkill /T and needs its own run,4
+win-no-pg-1,a,Skipped: rlimits and process groups are POSIX; Windows needs its own run,10
+win-no-pg-1,a,Skipped: user and PID namespaces are unavailable,2
+win-no-pg-1,a,Skipped: uses os._exit through a POSIX child process,1
+win-no-pg-1,a,Skipped: uses process groups to stand in for a Job Object,2
+win-no-pg-1,b,Skipped: A disposable PostgreSQL database is required,60
+win-no-pg-1,b,Skipped: TEST_PROJECT_REGISTRY_POSTGRES_DSN is required,14
+win-no-pg-1,b,Skipped: TEST_PROJECT_REGISTRY_POSTGRES_DSN is required for real PostgreSQL verification,264
+win-no-pg-1,b,Skipped: requires disposable PostgreSQL,1
+win-no-pg-1,c,Skipped: MP-70 requires both pinned repository checkouts,1
+win-pg-1,a,Skipped: Linux mount and network namespaces are required,1
+win-pg-1,a,Skipped: POSIX resource limits and PID namespaces,18
+win-pg-1,a,Skipped: Portable executable fixture uses a POSIX interpreter,1
+win-pg-1,a,Skipped: Real worker shutdown uses POSIX signals,1
+win-pg-1,a,Skipped: TEST_CGROUP_PARENT must name a delegated cgroup v2 directory with memory and pids enabled,2
+win-pg-1,a,Skipped: private mount namespaces unavailable,5
+win-pg-1,a,Skipped: process exit codes and signals are verified on POSIX here,1
+win-pg-1,a,Skipped: process groups are POSIX; Windows uses taskkill /T and needs its own run,4
+win-pg-1,a,Skipped: rlimits and process groups are POSIX; Windows needs its own run,10
+win-pg-1,a,Skipped: user and PID namespaces are unavailable,2
+win-pg-1,a,Skipped: uses os._exit through a POSIX child process,1
+win-pg-1,a,Skipped: uses process groups to stand in for a Job Object,2
+win-pg-1,c,Skipped: MP-70 requires both pinned repository checkouts,1
+win-pg-1,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+win-pg-2,a,Skipped: Linux mount and network namespaces are required,1
+win-pg-2,a,Skipped: POSIX resource limits and PID namespaces,18
+win-pg-2,a,Skipped: Portable executable fixture uses a POSIX interpreter,1
+win-pg-2,a,Skipped: Real worker shutdown uses POSIX signals,1
+win-pg-2,a,Skipped: TEST_CGROUP_PARENT must name a delegated cgroup v2 directory with memory and pids enabled,2
+win-pg-2,a,Skipped: private mount namespaces unavailable,5
+win-pg-2,a,Skipped: process exit codes and signals are verified on POSIX here,1
+win-pg-2,a,Skipped: process groups are POSIX; Windows uses taskkill /T and needs its own run,4
+win-pg-2,a,Skipped: rlimits and process groups are POSIX; Windows needs its own run,10
+win-pg-2,a,Skipped: user and PID namespaces are unavailable,2
+win-pg-2,a,Skipped: uses os._exit through a POSIX child process,1
+win-pg-2,a,Skipped: uses process groups to stand in for a Job Object,2
+win-pg-2,c,Skipped: MP-70 requires both pinned repository checkouts,1
+win-pg-2,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+win-pg-3,a,Skipped: Linux mount and network namespaces are required,1
+win-pg-3,a,Skipped: POSIX resource limits and PID namespaces,18
+win-pg-3,a,Skipped: Portable executable fixture uses a POSIX interpreter,1
+win-pg-3,a,Skipped: Real worker shutdown uses POSIX signals,1
+win-pg-3,a,Skipped: TEST_CGROUP_PARENT must name a delegated cgroup v2 directory with memory and pids enabled,2
+win-pg-3,a,Skipped: private mount namespaces unavailable,5
+win-pg-3,a,Skipped: process exit codes and signals are verified on POSIX here,1
+win-pg-3,a,Skipped: process groups are POSIX; Windows uses taskkill /T and needs its own run,4
+win-pg-3,a,Skipped: rlimits and process groups are POSIX; Windows needs its own run,10
+win-pg-3,a,Skipped: user and PID namespaces are unavailable,2
+win-pg-3,a,Skipped: uses os._exit through a POSIX child process,1
+win-pg-3,a,Skipped: uses process groups to stand in for a Job Object,2
+win-pg-3,c,Skipped: MP-70 requires both pinned repository checkouts,1
+win-pg-3,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+win-pg-4,a,Skipped: Linux mount and network namespaces are required,1
+win-pg-4,a,Skipped: POSIX resource limits and PID namespaces,18
+win-pg-4,a,Skipped: Portable executable fixture uses a POSIX interpreter,1
+win-pg-4,a,Skipped: Real worker shutdown uses POSIX signals,1
+win-pg-4,a,Skipped: TEST_CGROUP_PARENT must name a delegated cgroup v2 directory with memory and pids enabled,2
+win-pg-4,a,Skipped: private mount namespaces unavailable,5
+win-pg-4,a,Skipped: process exit codes and signals are verified on POSIX here,1
+win-pg-4,a,Skipped: process groups are POSIX; Windows uses taskkill /T and needs its own run,4
+win-pg-4,a,Skipped: rlimits and process groups are POSIX; Windows needs its own run,10
+win-pg-4,a,Skipped: user and PID namespaces are unavailable,2
+win-pg-4,a,Skipped: uses os._exit through a POSIX child process,1
+win-pg-4,a,Skipped: uses process groups to stand in for a Job Object,2
+win-pg-4,c,Skipped: MP-70 requires both pinned repository checkouts,1
+win-pg-4,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+win-random,a,Skipped: Linux mount and network namespaces are required,1
+win-random,a,Skipped: POSIX resource limits and PID namespaces,18
+win-random,a,Skipped: Portable executable fixture uses a POSIX interpreter,1
+win-random,a,Skipped: Real worker shutdown uses POSIX signals,1
+win-random,a,Skipped: TEST_CGROUP_PARENT must name a delegated cgroup v2 directory with memory and pids enabled,2
+win-random,a,Skipped: private mount namespaces unavailable,5
+win-random,a,Skipped: process exit codes and signals are verified on POSIX here,1
+win-random,a,Skipped: process groups are POSIX; Windows uses taskkill /T and needs its own run,4
+win-random,a,Skipped: rlimits and process groups are POSIX; Windows needs its own run,10
+win-random,a,Skipped: user and PID namespaces are unavailable,2
+win-random,a,Skipped: uses os._exit through a POSIX child process,1
+win-random,a,Skipped: uses process groups to stand in for a Job Object,2
+win-random,c,Skipped: MP-70 requires both pinned repository checkouts,1
+win-random,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+win-xdist,a,Skipped: Linux mount and network namespaces are required,1
+win-xdist,a,Skipped: POSIX resource limits and PID namespaces,18
+win-xdist,a,Skipped: Portable executable fixture uses a POSIX interpreter,1
+win-xdist,a,Skipped: Real worker shutdown uses POSIX signals,1
+win-xdist,a,Skipped: TEST_CGROUP_PARENT must name a delegated cgroup v2 directory with memory and pids enabled,2
+win-xdist,a,Skipped: private mount namespaces unavailable,5
+win-xdist,a,Skipped: process exit codes and signals are verified on POSIX here,1
+win-xdist,a,Skipped: process groups are POSIX; Windows uses taskkill /T and needs its own run,4
+win-xdist,a,Skipped: rlimits and process groups are POSIX; Windows needs its own run,10
+win-xdist,a,Skipped: user and PID namespaces are unavailable,2
+win-xdist,a,Skipped: uses os._exit through a POSIX child process,1
+win-xdist,a,Skipped: uses process groups to stand in for a Job Object,2
+win-xdist,c,Skipped: MP-70 requires both pinned repository checkouts,1
+win-xdist,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+linux-pg-1,a,Skipped: Windows Job Object,2
+linux-pg-1,a,Skipped: Windows Job Object integration,2
+linux-pg-1,c,Skipped: A disposable private HTTPS Git fixture is required,1
+linux-pg-1,c,Skipped: MP-70 requires both pinned repository checkouts,1
+linux-pg-1,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+linux-pg-2,a,Skipped: Windows Job Object,2
+linux-pg-2,a,Skipped: Windows Job Object integration,2
+linux-pg-2,c,Skipped: A disposable private HTTPS Git fixture is required,1
+linux-pg-2,c,Skipped: MP-70 requires both pinned repository checkouts,1
+linux-pg-2,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+linux-pg-3,a,Skipped: Windows Job Object,2
+linux-pg-3,a,Skipped: Windows Job Object integration,2
+linux-pg-3,c,Skipped: A disposable private HTTPS Git fixture is required,1
+linux-pg-3,c,Skipped: MP-70 requires both pinned repository checkouts,1
+linux-pg-3,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+linux-pg-4,a,Skipped: Windows Job Object,2
+linux-pg-4,a,Skipped: Windows Job Object integration,2
+linux-pg-4,c,Skipped: A disposable private HTTPS Git fixture is required,1
+linux-pg-4,c,Skipped: MP-70 requires both pinned repository checkouts,1
+linux-pg-4,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+linux-random,a,Skipped: Windows Job Object,2
+linux-random,a,Skipped: Windows Job Object integration,2
+linux-random,c,Skipped: A disposable private HTTPS Git fixture is required,1
+linux-random,c,Skipped: MP-70 requires both pinned repository checkouts,1
+linux-random,c,Skipped: R6 requires access to the approved sample-pilot checkout,1
+linux-xdist,a,Skipped: Windows Job Object,2
+linux-xdist,a,Skipped: Windows Job Object integration,2
+linux-xdist,c,Skipped: A disposable private HTTPS Git fixture is required,1
+linux-xdist,c,Skipped: MP-70 requires both pinned repository checkouts,1
+linux-xdist,c,Skipped: R6 requires access to the approved sample-pilot checkout,1

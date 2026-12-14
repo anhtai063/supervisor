@@ -30,6 +30,18 @@ class ReviewSubmissions:
         if self.worker is not None:
             await self.worker
 
+    def settings(self, context):
+        if context.workflow_id not in self.integrations or self.closed.is_set():
+            raise ValueError("review submission disabled")
+        project = context.project.id
+        policy = self.registry.get_release_policy(project)
+        if policy is None:
+            raise ValueError("configure release branches before submitting")
+        return {**self.preflight.review_settings(context),
+                "auto_merge": policy.auto_merge, "stop_active": self.registry.workflow_stopped(project, context.workflow_id),
+                "review_branch": policy.review_branch, "main_branch": policy.main_branch,
+                "review_branch_revision": policy.revision}
+
     async def submit(self, context, digest, request_id, branch, commit, task_id, manifest_revision):
         if context.workflow_id not in self.integrations or self.closed.is_set():
             raise ValueError("GitHub pull request submission is disabled for this workflow")
@@ -37,8 +49,13 @@ class ReviewSubmissions:
         if target is None or target.name == branch:
             raise ValueError("Configure a separate review branch before submitting a pull request")
         task = await asyncio.to_thread(self.preflight.review_task, context, task_id, manifest_revision)
+        policy = await asyncio.to_thread(self.registry.get_release_policy, context.project.id)
+        if not policy or policy.review_branch != target.name or policy.main_branch == branch:
+            raise ValueError("invalid review source or policy")
+        release = {"mode": policy.mode, "main": policy.main_branch, "revision": policy.revision,
+                   "automatic": policy.auto_merge, "verification_branch": context.project.git_branch}
         await self.preflight.submit(context, digest, request_id, branch, commit, review_request={
-            **task, "target": target.name, "target_revision": target.revision,
+            **task, "release": release, "target": target.name, "target_revision": target.revision,
         })
         return await self.status(context, request_id)
 

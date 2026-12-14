@@ -10,7 +10,10 @@ def link(checkout, server, code, exchange, vault, install):
 
 
 async def connect(checkout, vault, session, serve):
-    binding = vault.load(checkout.root)
+    await connect_binding(checkout, vault.load(checkout.root), session, serve)
+
+
+async def connect_binding(checkout, binding, session, serve):
     if binding.checkout != checkout:
         raise ValueError("Project changed")
     async with session(binding.mcp_url, binding.token) as client:

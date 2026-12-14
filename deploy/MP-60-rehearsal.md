@@ -33,7 +33,7 @@ Production cutover and SQLite removal remain a separate PO decision.
 Run the isolated rehearsal from the checkout root with a disposable DSN in
 TEST_PROJECT_REGISTRY_POSTGRES_DSN.
 
-    python -m pytest -q tests/test_sqlite_pg_rehearsal.py
+    python -m pytest -q src/backend/modules/ops/tests/infrastructure/test_sqlite_pg_rehearsal.py
 
 The test uses synthetic rows in every legacy table, races four imports, checks
 replay and conflict, injects an interrupted import, verifies the rollback and
