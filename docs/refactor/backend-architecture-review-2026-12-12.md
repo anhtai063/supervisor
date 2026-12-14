@@ -253,3 +253,58 @@ Supervisor xác nhận approved cho 234b303. GitHub merge a50f50d vào codex/sup
 Supervisor MCP lưu request release-d5d98af-device-repair-v1 với status finalized, verdict done và stop_active=false. Nhật ký và PostgreSQL xác nhận thu hồi credential review. API xác nhận thu hồi credential nộp báo cáo.
 
 **Nhật ký điều phối.** Agent chính đối chiếu duyệt, merge, kiểm tra cây nguồn, triển khai, xác minh dịch vụ, nộp SHA và đọc lại kết quả. Lượt phát hành dùng kết quả smoke production của bản đã duyệt ở mục trước.
+
+### 13/12/2026 — Tự động hóa GitHub Review, D1–D7
+
+Kế hoạch trước khi sửa mã. Dùng credential ghép nối cho CLI và Connector, gắn quyết định vào danh tính GitHub của reviewer, cấu hình Direct/Integration/Manual theo project. Tách quyền merge, mặc định tắt, kiểm tra STOP generation và SHA trước phát lệnh. Deployment độc lập. Kiểm thử cổng kiến trúc, hồi quy và staging cách ly, đối soát sự cố và ghi kết quả tại đây.
+
+**Kết quả triển khai trên nhánh `codex/supervisor-task/review-automation-d1-d7`.** Cây nguồn ban đầu của `agent/supervisor` và `origin/main` trùng nhau. Chọn base `d7bf69a` trên main để giữ lịch sử của nhánh đích. Không di chuyển file.
+
+| Phần | Mã và hành vi |
+| --- | --- |
+| CLI và MCP | `src/cli/supervisor_review.py`, CLI, Connector và router cung cấp submit, review, status và thông tin workflow theo quyền của project đã ghép nối. |
+| Quyết định của người duyệt | `projects/change-review.jsx`, Bootstrap và Verification `change_review.py` ràng buộc OAuth PKCE một lần với người duyệt, marker và SHA. Từ chối tự duyệt. |
+| Chính sách | Project, `release-branches.jsx` và migration 028 quản lý Manual, Direct, Integration theo revision. Tự động hóa mặc định tắt. |
+| Thực thi | Verification domain/application, `merge_queue.py`, `github_merge.py`, migration 029, Bootstrap và service worker riêng. Project tự kiểm tra quyền và khóa dữ liệu của mình. Giữ ranh giới transaction hiện có, không giữ transaction qua HTTP. |
+| Đối soát và vận hành | Lưu trạng thái trước khi gửi, kiểm tra cha và tree của commit, chỉ fast-forward bằng App riêng khi promotion. Đối soát khi mất phản hồi, không gửi lại lệnh ghi mù. Xem `src/backend/DECISIONS.md` và `deploy/github-review.md`. |
+
+**Kiểm chứng.** Không thay đổi baseline hoặc nới cổng kiến trúc. Hai assertion migration kiểm tra đủ 001–029. Đã sửa lỗi migration, tách khóa advisory của worker, giữ marker ở chế độ thủ công và chặn tự động khi có veto cùng head. Chỉ cho phép tự động khi kiểm chứng được giới hạn nhánh của App trên GitHub. STOP và thu hồi quyền chặn phát lệnh tiếp theo. Không thể hủy một lệnh GitHub đã nhận.
+
+- Windows `python -m pytest -q` với Git config cô lập đạt 408, bỏ qua 382, 2 cảnh báo. Chạy lại cổng kiến trúc cùng nhóm GitHub, CLI, OAuth và Desktop sau các sửa đổi cuối đạt 82, 2 cảnh báo. Frontend `pnpm build` tạo 8/8 trang.
+- Staging Linux dùng PostgreSQL 16.16 tạm, database riêng từng lượt. Lần đầu 6 lỗi, 722 đạt, 19 bỏ qua. Sau sửa chạy nhóm 91 ca đạt. Lượt cuối `python -m pytest -q -rfs --tb=short` theo nhóm đạt 98/98, 1 cảnh báo, gồm migration, architecture, preflight, hàng đợi merge, recovery, quyền và MCP HTTP hai project. Thu hồi A không ảnh hưởng B. Không cộng dồn các lượt có ca trùng.
+- PostgreSQL và MCP dùng thật trong môi trường cô lập. OAuth và GitHub HTTP dùng giả lập. Chưa xác nhận trực tiếp ruleset, quyền hai installation, duyệt, squash hay promotion trên GitHub. Cần cấu hình App staging riêng trước khi bật. Không triển khai production.
+- Phiên Codex không liệt kê Supervisor MCP, `supervisor status` báo lỗi ghép nối hoặc quyền thiết bị. Chưa xác thực được tới `https://ubuntu-1.tail1c890f.ts.net/mcp` cho repo này. Chưa gửi yêu cầu review. Không dùng lại credential tạm của PR trước.
+
+**Hồi quy staging đầy đủ.** `python -m pytest -q -rfs --tb=short` đạt 771, bỏ qua 19, 1 cảnh báo, 0 lỗi trong 775,74 giây. Không ghi nhận lỗi mới so với baseline trên các ca đã chạy. Các ca bỏ qua cần Windows, namespace/cgroup Linux, checkout cố định, sample-pilot hoặc Git HTTPS riêng. Hai lượt full có trước các điều chỉnh cuối về marker, team và ca MCP bổ sung. Nhóm 82 và 98 ca ở trên kiểm tra bản cuối. Đã dọn PostgreSQL và thư mục staging tạm cùng 7 gói cục bộ.
+
+**Nhật ký điều phối**
+
+| Vai trò | Phạm vi | Kết quả |
+| --- | --- | --- |
+| cli5 | CLI, Connector, test CLI | Đã tích hợp |
+| ui5 | Web Admin, change_review, test OAuth | Đã tích hợp, build đạt |
+| branch5 | Project, release-branches, migration 028, test policy và GitHub | Đã tích hợp |
+| review5 | Đọc độc lập toàn diff | PASS sau sửa các điểm về nhánh đích, veto, marker và đối soát |
+| Agent chính | Bootstrap, MCP, Verification, migration 029, service, kiểm thử worker và workflow, tài liệu và tích hợp | Tự kiểm tra diff, cổng kiến trúc, full Windows và staging, kiểm thử lại các thay đổi cuối và dọn môi trường |
+
+### 14/12/2026 — PAT và GitHub Actions
+
+Kế hoạch. Thêm PAT theo workflow, duyệt trên GitHub. Chỉ cho Actions merge Direct sau xác thực OIDC, mã workflow, SHA, STOP và thẩm quyền. Đối soát qua GitHub, giữ GitHub App và promotion riêng. Kiểm thử kiến trúc, hồi quy và staging cách ly, review độc lập.
+
+**Triển khai.** Trên nền 7347dbd, mỗi workflow có thể dùng GitHub App hoặc PAT giới hạn theo tài khoản dịch vụ và ID repo. Với PAT, người duyệt độc lập dùng marker trên GitHub. Actions chỉ được dùng cho Direct. Integration tiếp tục tách App merge và promotion. Không di chuyển file, không đổi schema, không bổ sung truy vấn vào bảng Project. Giữ transaction và khóa cấp quyền hiện có. App worker và Actions tách quyền nhận, phục hồi yêu cầu. Xem [hướng dẫn cấu hình](../../deploy/github-review.md) và [workflow mẫu](../../deploy/supervisor-merge.yml).
+
+**Kiểm chứng.** Agent chính chạy pytest trên Linux staging với PostgreSQL 16 tạm. Nhóm ban đầu đạt 130 ca. Sau khi xử lý nhận nhầm dispatch, STOP và base cũ theo review, 138/138 ca đạt, một cảnh báo. Bao gồm test_architecture, test_merge_worker, test_actions_oidc, test_actions_template, test_actions_gateway, test_pat_review, test_change_review, test_merge_github, test_review_workflow, test_review_submission và test_github_review. HTTP GitHub và token OIDC trong test dùng giả lập. Đã kiểm tra discovery và JWKS công khai của GitHub, dọn database và thư mục tạm.
+
+**Điều kiện còn thiếu.** GitHub API xác nhận testgit (118206060, master) có một cộng tác viên, chưa có workflow, environment, ruleset hay bảo vệ nhánh. Chưa có tài khoản PAT riêng và ingress HTTPS cho runner tới hai endpoint Actions. Không cấp quyền ghi hay thay đổi repo thử, chưa kiểm chứng luồng GitHub thật. Tài khoản Actions có thể dùng chung giữa các workflow nên chỉ bật khi kiểm soát được mọi đường ghi. Không bật tự động trên production. Supervisor MCP chưa có liên kết checkout, lần ghép nối trước trả HTTP 401, chưa nộp SHA.
+
+**Hồi quy Windows.** Python hệ thống thiếu tomlkit khi thu thập và khi chạy tiến trình Desktop. Chạy lại toàn bộ bằng Python của CLI và thư viện hệ thống, `python -m pytest -q --tb=short -p no:cacheprovider` đạt 474, bỏ qua 388, 2 cảnh báo, 1 lỗi finished-ok do Git còn đăng ký worktree sau abort. Lượt trước có cùng hiện tượng ở finished-failing. Cả hai đã ghi ở baseline.md dòng 15–16. Chạy lại `tests/test_verifier_abort.py tests/test_architecture.py` đạt 15, bỏ qua 2, không có lỗi. Không nới baseline. Nhánh đang dùng cho review thủ công có nhiều commit, chưa đáp ứng điều kiện một commit cho Direct.
+
+**Nhật ký điều phối**
+
+| Vai trò | File phụ trách | Kết quả |
+| --- | --- | --- |
+| pat14 | github_review.py, test_pat_review.py | Adapter PAT và kiểm tra quyền |
+| actions14 | deploy/supervisor-merge.yml, test_actions_template.py | Template và mô phỏng HTTPS |
+| policy14 | actions_oidc.py, test_actions_oidc.py | Kiểm tra chữ ký và ràng buộc run |
+| rev14 | Đọc độc lập diff | PASS sau xử lý ba phát hiện |
+| Agent chính | Bootstrap, application, actions_repository, merge_queue, test_actions_gateway, test_merge_worker, map, tài liệu | Tích hợp, kiểm tra diff, tự chạy architecture, full Windows và nhóm PostgreSQL staging |

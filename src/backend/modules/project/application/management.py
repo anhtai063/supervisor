@@ -17,11 +17,10 @@ def list_projects(db, *, project_sql):
     return project_sql.list_projects(db)
 
 
-def save_branches(db, project, review, main, role, account, *, project_sql, audit):
-    saved = project_sql.save_release_branches(db, project, review, main)
+def save_branches(db, project, review, main, role, account, *, mode, auto_merge, project_sql, audit):
+    saved = project_sql.save_release_branches(db, project, review, main, mode, auto_merge)
     if saved:
         audit(db, 'release_branches', role, account, project)
-    return {'review_branch': review, 'main_branch': main}
 
 
 def set_stop(db, project, workflow, active, role, account, *, project_sql, audit):

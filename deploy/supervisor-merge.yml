@@ -1,0 +1,99 @@
+# Install unchanged at .github/workflows/supervisor-merge.yml for Direct mode only.
+# Restrict the supervisor-merge environment to the protected default branch.
+# Set SUPERVISOR_HOST there to the Supervisor HTTPS hostname, without a scheme.
+name: Supervisor merge
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+
+permissions: {}
+jobs:
+  merge:
+    if: github.ref_protected && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: supervisor-merge
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Request a single Supervisor decision and report the GitHub result
+        env:
+          SUPERVISOR_HOST: ${{ vars.SUPERVISOR_HOST }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          MERGE_TOKEN: ${{ github.token }}
+        shell: python3 -I {0}
+        run: |
+          import http.client
+          import json
+          import os
+          import re
+          from urllib.parse import quote, urlsplit
+
+          env = os.environ
+          sha = re.compile("[0-9a-f]{40}")
+
+          def request(method, url, bearer, body=None):
+              target = urlsplit(url)
+              if target.scheme != "https" or not bearer:
+                  raise ValueError()
+              headers = {"Authorization": "Bearer " + bearer, "User-Agent": "Supervisor-Merge",
+                         "Accept": "application/json", "Content-Type": "application/json"}
+              data = None if body is None else json.dumps(body).encode()
+              client = http.client.HTTPSConnection(target.netloc, timeout=30)
+              try:
+                  # Do not follow redirects or retry an ambiguous write.
+                  client.request(method, target.path + ("?" + target.query if target.query else ""),
+                                 data, headers)
+                  response = client.getresponse()
+                  if response.status == 204:
+                      return None
+                  if response.status != 200:
+                      raise ValueError()
+                  result = json.loads(response.read(65536))
+                  if not isinstance(result, dict):
+                      raise ValueError()
+                  return result
+              finally:
+                  client.close()
+
+          def supervisor(operation, body):
+              host = env["SUPERVISOR_HOST"]
+              if not re.fullmatch(r"[A-Za-z0-9.-]+", host):
+                  raise ValueError()
+              audience = "https://" + host + "/api/actions"
+              source = env["ACTIONS_ID_TOKEN_REQUEST_URL"]
+              url = source + ("&" if "?" in source else "?") + "audience=" + quote(audience, safe="")
+              token = request("GET", url, env["ACTIONS_ID_TOKEN_REQUEST_TOKEN"])["value"]
+              return request("POST", audience + "/" + operation, token, body)
+
+          def merge(grant):
+              number = grant["pull_number"]
+              head = grant["head_sha"]
+              if (type(number) is not int or number <= 0 or not sha.fullmatch(head)
+                      or type(grant["repository_id"]) is not int
+                      or str(grant["repository_id"]) != env["GITHUB_REPOSITORY_ID"]
+                      or grant["base_sha"] != env["GITHUB_SHA"] or head == grant["base_sha"]
+                      or grant["target_branch"] != env["DEFAULT_BRANCH"]
+                      or env["GITHUB_REF"] != "refs/heads/" + grant["target_branch"]):
+                  raise ValueError()
+              repo = "https://api.github.com/repos/" + env["GITHUB_REPOSITORY"]
+              result = request("PUT", f"{repo}/pulls/{number}/merge", env["MERGE_TOKEN"],
+                               {"sha": head, "merge_method": "squash"})
+              if result["merged"] is not True or not sha.fullmatch(result["sha"]):
+                  raise ValueError()
+              return result["sha"]
+
+          try:
+              grant = supervisor("authorize", {})
+              if grant is not None:
+                  merged = None
+                  try:
+                      merged = merge(grant)
+                  finally:
+                      # A lost response is inconclusive. Supervisor reconciles against GitHub.
+                      supervisor("report", {"merged": merged is not None, "merge_sha": merged})
+          except Exception:
+              raise SystemExit("Merge not confirmed. Check Supervisor before any new attempt.") from None

@@ -94,6 +94,6 @@ Rules:
 
 ## Definition of done for a refactor slice
 
-1. The architecture gate (`tests/test_architecture.py`; later `make check`) reports no new violation, and the full test suite shows no new failure against `docs/refactor/baseline.md`.
+1. The architecture gate (`tests/architecture/test_architecture.py`; later `make check`) reports no new violation, and the full test suite shows no new failure against `docs/refactor/baseline.md`.
 2. The Reviewer returned PASS and the orchestrator verified the gates itself. The report lists files moved, commands run with results, invariants touched (none, or which), and open uncertainties.
 3. Then commit, push, and report the pushed SHA to Supervisor as usual.

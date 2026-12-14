@@ -118,6 +118,10 @@ def build_app(config: Config, *, managed_router: ManagedRouter):
     app = Starlette(routes=[Mount("", app=transport)], lifespan=lifespan)
     protected = BearerAuthMiddleware(app, authenticate_managed=managed_router.authenticate)
 
+    if os.environ.get("SUPERVISOR_ACTIONS_ENABLED") == "on":
+        from modules.bootstrap.interface.actions import actions_gateway
+        protected = actions_gateway(protected, managed_router, os.environ["SUPERVISOR_ACTIONS_CONFIG"],
+                                    os.environ["SUPERVISOR_ACTIONS_ORIGIN"])
     admin_secret = os.environ.get("SUPERVISOR_ADMIN_SECRET", "")
     if admin_secret:
         from modules.bootstrap.interface.management import CONNECTOR_PATHS, build_management
@@ -128,6 +132,10 @@ def build_app(config: Config, *, managed_router: ManagedRouter):
                                       os.environ.get("SUPERVISOR_VIEWER_SECRET"),
                                       os.environ.get("SUPERVISOR_MANAGEMENT_SECRET_LOGIN", "on").strip().lower() != "off",
                                       vault_keys=vault_keys, portal=portal)
+        if os.environ.get("SUPERVISOR_CHANGE_REVIEW") == "on":
+            from modules.bootstrap.interface.change_review import install_change_review
+            install_change_review(management, managed_router, os.environ["SUPERVISOR_ADMIN_ORIGIN"],
+                                  enabled=True, secret_file=os.environ.get("SUPERVISOR_CHANGE_REVIEW_SECRET_FILE"))
         async def dispatch(scope, receive, send):
             path = scope.get("path", "")
             is_management = (path.startswith("/api/admin/") or path == "/admin"

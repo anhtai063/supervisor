@@ -3,16 +3,27 @@ ops_may_import = ["platform", "policy"]
 
 [modules]
 platform = [
+    "backend/modules/platform/api/branch",
     "backend/modules/platform/command_args", "backend/modules/platform/git_branch",
     "backend/modules/platform/git_remote",
 ]
 policy = [
+    "backend/modules/policy/api/manifest",
+    "backend/modules/policy/api/verify_result",
+    "backend/modules/policy/testing/rules",
+    "backend/modules/policy/testing/verify_result",
     "backend/modules/policy/domain/rules",
     "backend/modules/policy/domain/task_manifest",
     "backend/modules/policy/domain/decision_context",
     "backend/modules/policy/domain/verify_result",
 ]
 access = [
+    "backend/modules/access/api/identity",
+    "backend/modules/access/testing/accounts",
+    "backend/modules/access/testing/auth",
+    "backend/modules/access/testing/identity",
+    "backend/modules/access/testing/provider",
+    "backend/modules/access/testing/vault",
     "backend/modules/access/infrastructure/reviewer_provider",
     "backend/modules/access/interface/management",
     "backend/modules/access/domain/management",
@@ -28,6 +39,13 @@ access = [
     "backend/modules/access/interface/auth",
 ]
 project = [
+    "backend/modules/project/api/management",
+    "backend/modules/project/api/registration",
+    "backend/modules/project/api/scope",
+    "backend/modules/project/testing/budget",
+    "backend/modules/project/testing/locks",
+    "backend/modules/project/testing/registration",
+    "backend/modules/project/testing/registry",
     "backend/modules/project/application/connectors",
     "backend/modules/project/interface/connectors",
     "backend/modules/project/infrastructure/connectors",
@@ -45,6 +63,28 @@ project = [
     "backend/modules/project/application/project_routing",
 ]
 verification = [
+    "backend/modules/verification/api/execution",
+    "backend/modules/verification/testing/actions",
+    "backend/modules/verification/testing/change_review",
+    "backend/modules/verification/testing/diagnostics",
+    "backend/modules/verification/testing/execution",
+    "backend/modules/verification/testing/executor",
+    "backend/modules/verification/testing/github",
+    "backend/modules/verification/testing/merge",
+    "backend/modules/verification/testing/pat",
+    "backend/modules/verification/testing/preflight",
+    "backend/modules/verification/testing/process",
+    "backend/modules/verification/testing/submission",
+    "backend/modules/verification/testing/verifier",
+    "backend/modules/verification/application/change_review",
+    "backend/modules/verification/infrastructure/change_review",
+    "backend/modules/verification/domain/merge",
+    "backend/modules/verification/application/merge",
+    "backend/modules/verification/application/actions",
+    "backend/modules/verification/infrastructure/actions_oidc",
+    "backend/modules/verification/infrastructure/actions_repository",
+    "backend/modules/verification/infrastructure/merge_queue",
+    "backend/modules/verification/infrastructure/github_merge",
     "backend/modules/verification/application/review_submission",
     "backend/modules/verification/domain/preflight",
     "backend/modules/verification/infrastructure/verifier_execution",
@@ -59,6 +99,10 @@ verification = [
     "backend/modules/verification/infrastructure/github_review",
 ]
 workflow = [
+    "backend/modules/workflow/api/report",
+    "backend/modules/workflow/testing/operations",
+    "backend/modules/workflow/testing/runtime",
+    "backend/modules/workflow/testing/storage",
     "backend/modules/workflow/domain/report",
     "backend/modules/workflow/application/report_store",
     "backend/modules/workflow/infrastructure/cutover",
@@ -66,6 +110,14 @@ workflow = [
     "backend/modules/workflow/infrastructure/managed_report_storage",
 ]
 onboarding = [
+    "backend/modules/onboarding/api/activation",
+    "backend/modules/onboarding/testing/activation",
+    "backend/modules/onboarding/testing/commands",
+    "backend/modules/onboarding/testing/environment",
+    "backend/modules/onboarding/testing/queue",
+    "backend/modules/onboarding/testing/services",
+    "backend/modules/onboarding/testing/state",
+    "backend/modules/onboarding/testing/worker",
     "backend/modules/onboarding/application/automatic_activation",
     "backend/modules/onboarding/infrastructure/automatic_activation",
     "backend/modules/onboarding/interface/management",
@@ -84,11 +136,17 @@ onboarding = [
     "backend/modules/onboarding/interface/setup_worker",
 ]
 ops = [
+    "backend/modules/ops/testing/schema",
+    "backend/modules/ops/testing/rehearsal",
+    "backend/modules/ops/testing/snapshot",
     "backend/modules/ops/infrastructure/sqlite_schema",
     "backend/modules/ops/infrastructure/sqlite_snapshot",
     "backend/modules/ops/infrastructure/sqlite_pg_rehearsal",
 ]
 bootstrap = [
+    "backend/modules/bootstrap/interface/change_review",
+    "backend/modules/bootstrap/interface/merge_worker",
+    "backend/modules/bootstrap/interface/actions",
     "backend/modules/bootstrap/infrastructure/reviewer_settings",
     "backend/modules/bootstrap/infrastructure/reviewer_provider_proxy",
     "backend/modules/bootstrap/interface/activation_worker",
@@ -111,7 +169,7 @@ bootstrap = [
 ]
 reviewer = ["mcp_tool/reviewer/reviewer_worker", "mcp_tool/reviewer/activation_client"]
 connector = [
-    "cli/supervisor_cli",
+    "cli/supervisor_cli", "cli/supervisor_review",
     "mcp_tool/connector/supervisor_connector/__init__",
     "mcp_tool/connector/supervisor_connector/__main__",
     "mcp_tool/connector/supervisor_connector/domain",
@@ -119,3 +177,17 @@ connector = [
     "mcp_tool/connector/supervisor_connector/infrastructure",
     "mcp_tool/connector/supervisor_connector/interface",
 ]
+
+# Direct production imports only. The layer rules above remain the upper bound.
+[depends_on]
+platform = []
+policy = []
+access = []
+project = ["platform", "access"]
+verification = ["platform", "policy", "project"]
+workflow = ["policy", "project", "verification"]
+onboarding = ["platform", "policy", "access", "project", "workflow"]
+bootstrap = ["platform", "policy", "access", "project", "verification", "workflow", "onboarding"]
+ops = []
+reviewer = []
+connector = []

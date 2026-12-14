@@ -5,6 +5,7 @@ import {useAdmin} from '../session/admin-context';
 import {AdminDialog, Badge, PageHeader} from '../shared/admin-ui';
 import {formValues} from '../shared/form-values';
 import DesktopConnector from './desktop-connector';
+import ChangeReview from './change-review';
 import GitCredentials from './git-credentials';
 import SetupWizard from './onboarding/setup-wizard';
 import ReleaseBranches from './release-branches';
@@ -44,11 +45,12 @@ function ProjectCard({project, busy, onInspect}) {
 }
 
 export default function Projects() {
-  const {admin, call, run, pending, message, clearMessage} = useAdmin();
+  const {admin, session, call, run, pending, message, clearMessage} = useAdmin();
   const [projects, setProjects] = useState([]);
   const [detail, setDetail] = useState(null);
   const [issued, setIssued] = useState('');
   const [registering, setRegistering] = useState(false);
+  const [reviewing, setReviewing] = useState(null);
   const workflowHeading = useRef(null);
   const projectDetailId = detail?.project.id;
 
@@ -122,11 +124,18 @@ export default function Projects() {
       <h3 className="font-semibold" id="workflow-detail-title" tabIndex={-1} ref={workflowHeading}>
         Workflows của {detail.project.name}
       </h3>
+      {admin && session.change_review && reviewing && reviewing.project === detail.project.id &&
+        <ChangeReview call={call} project={detail.project} workflow={reviewing.workflow}
+          onClose={() => setReviewing(null)} />}
       {detail.workflows.map(workflow => <div className="admin-inline" key={workflow.id}>
         <span className="admin-mono break-all">{workflow.id}</span>
         <Badge tone={workflow.stop_active ? 'warning' : 'neutral'}>
           {workflow.stop_active ? 'Đã dừng' : 'STOP tắt'}
         </Badge>
+        {admin && session.change_review && <button className="admin-button compact" type="button"
+          disabled={workflow.stop_active} onClick={() => setReviewing({project: detail.project.id, workflow: workflow.id})}>
+          Duyệt thay đổi
+        </button>}
         {admin && <button className="admin-button compact" type="button" disabled={pending['stop-' + workflow.id]}
           onClick={() => run(async () => {
             await call('projects/' + detail.project.id + '/workflows/' + workflow.id + '/stop', {active: !workflow.stop_active});

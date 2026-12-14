@@ -54,16 +54,19 @@ class PreflightQueue:
     def submission_status(self, key):
         with self.connect() as db:
             row = db.execute("""
-                SELECT state, result, review_result FROM preflight_runs
+                SELECT state, result, review_result, merge_result FROM preflight_runs
                 WHERE (project_id, workflow_id, request_id) = (%s, %s, %s)
                   AND review_request IS NOT NULL
             """, key).fetchone()
         if row is None:
             return {"request_id": key[2], "status": "unknown_request"}
-        state, result, review = row
+        state, result, review, merge = row
         if review is None and state == "finished":
             state = "publishing"
-        return {"request_id": key[2], "status": state, "preflight": result, "review": review}
+        response = {"request_id": key[2], "status": state, "preflight": result, "review": review}
+        if merge is not None:
+            response["merge"] = {k: merge[k] for k in ("state", "sha", "reason") if k in merge}
+        return response
 
     def pending_submission(self):
         # Only the elected runtime runs one submission dispatcher.
@@ -78,15 +81,17 @@ class PreflightQueue:
     def finish_submission(self, key, result):
         with self.connect() as db:
             db.execute("""
-                UPDATE preflight_runs SET review_result = %s
+                UPDATE preflight_runs SET review_result = %s,
+                    merge_result = CASE WHEN %s AND review_request #>> '{release,automatic}' = 'true'
+                        THEN '{"state":"waiting"}'::jsonb END
                 WHERE (project_id, workflow_id, request_id) = (%s, %s, %s)
                   AND state = 'finished' AND review_request IS NOT NULL AND review_result IS NULL
-            """, (Jsonb(result), *key))
+            """, (Jsonb(result), result.get("status") == "ready", *key))
 
     def review_status(self, key):
         with self.connect() as db:
             row = db.execute(f"""
-                SELECT q.branch, q.commit_sha, q.profile, q.result
+                SELECT q.branch, q.commit_sha, q.profile, q.result, q.review_request
                 FROM preflight_runs q
                 {sql_fragments.EVIDENCE_JOIN}
                 WHERE (q.project_id, q.workflow_id, q.request_id) = (%s, %s, %s)
@@ -94,7 +99,10 @@ class PreflightQueue:
             """, key).fetchone()
             if row is None:
                 return None
-            return dict(zip(("request_id", "branch", "commit", "profile", "result"), (key[2], *row)))
+            result = dict(zip(("request_id", "branch", "commit", "profile", "result"), (key[2], *row[:4])))
+            if row[4] and "release" in row[4]:
+                result["release"] = row[4]["release"]
+            return result
 
     @staticmethod
     def _status(db, key):

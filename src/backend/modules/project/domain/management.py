@@ -22,12 +22,20 @@ def validate_project(data):
 
 
 def validate_release_branches(data):
-    if not isinstance(data, dict) or set(data) != {'review_branch', 'main_branch'}:
+    required = {'review_branch', 'main_branch'}
+    if not isinstance(data, dict) or not required <= set(data) <= required | {'mode', 'auto_merge'}:
         raise ValueError('provide a review branch and a main branch')
     review, main = data['review_branch'], data['main_branch']
     if any(not isinstance(branch, str) or not valid_branch(branch)
            for branch in (review, main)):
         raise ValueError('enter valid Git branch names')
-    if review == main:
+    mode, auto = data.get('mode', 'manual'), data.get('auto_merge', False)
+    if mode not in ('manual', 'direct', 'integration') or type(auto) is not bool:
+        raise ValueError('invalid release policy')
+    if mode == 'manual' and auto:
+        raise ValueError('manual review cannot enable automatic merge')
+    if mode == 'direct' and review != main:
+        raise ValueError('direct review must target the main branch')
+    if mode != 'direct' and review == main:
         raise ValueError('the review branch and main branch must differ')
     return review, main

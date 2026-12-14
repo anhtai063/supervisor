@@ -14,6 +14,7 @@ import webbrowser
 import httpx
 from supervisor_connector import application, infrastructure
 from supervisor_connector.domain import Binding, origin, repository
+import supervisor_review as review
 
 
 def global_config():
@@ -94,12 +95,67 @@ async def can_reuse(binding):
         raise
 
 
+async def change_review(args, checkout, vault):
+    binding = vault.load(checkout.root)
+    if binding.checkout != checkout:
+        raise ValueError("Checkout changed")
+    path = global_config().parent / "reviews" / (review.scope(binding) + ".json")
+    previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if args.command == "status":
+        print(f"Project {binding.project_id}\nWorkflow {binding.workflow_id}\nMCP {binding.mcp_url}")
+        if not previous:
+            return 0
+    requested = getattr(args, "request_id", None) or (previous or {}).get("request_id")
+    if args.command == "review" and not requested:
+        print("No saved submission. Run supervisor submit or supervisor review REQUEST_ID.", file=sys.stderr)
+        return 1
+
+    def save(data):
+        save_json(path, data)
+        print(f"Tracking {data['request_id']} on {data['branch']}", flush=True)
+
+    status = 1
+
+    async def serve(tools, call):
+        nonlocal status
+        try:
+            available = {tool.name for tool in tools}
+            required = {"get_review_submission_status", "get_github_review_context"}
+            if args.command == "submit":
+                required.update({"get_review_settings", "submit_for_review"})
+            if not required <= available:
+                raise review.ReviewError("Change review is unavailable on this workflow.")
+            if args.command == "submit":
+                result = await review.submit(call, infrastructure, binding, args.task, previous, save, args.new)
+                if not args.no_wait:
+                    result = await review.wait_for_pull(call, result)
+            else:
+                result = await review.lookup(call, requested)
+            print(await review.describe(call, binding, result))
+            if (result["status"] != "unknown_request"
+                    and (result.get("review") or {}).get("status") != "blocked"
+                    and (result.get("merge") or {}).get("state") != "blocked"):
+                status = 0
+        except review.ReviewError as error:
+            print(str(error), file=sys.stderr)
+
+    async with asyncio.timeout(180):
+        await application.connect_binding(checkout, binding, infrastructure.session, serve)
+    return status
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="supervisor")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("connect", help="Connect to a Supervisor server for this Windows user")
     commands.add_parser("init", help="Pair this checkout with the configured Supervisor")
-    commands.add_parser("status", help="Show the locally linked project and workflow")
+    commands.add_parser("status", help="Show the linked project, workflow and latest CLI submission")
+    submit = commands.add_parser("submit", help="Push committed HEAD to an approved task branch and request review")
+    submit.add_argument("--task", help="Approved task ID when the manifest lists multiple tasks")
+    submit.add_argument("--new", action="store_true", help="Request fresh evidence after a finished submission")
+    submit.add_argument("--no-wait", action="store_true", help="Return immediately after MCP accepts the request")
+    inspect = commands.add_parser("review", help="Check preflight and current GitHub review")
+    inspect.add_argument("request_id", nargs="?", help="Defaults to the last CLI submission for this checkout")
     commands.add_parser("doctor", help="Check workflow access via MCP")
     args = parser.parse_args(argv)
     try:
@@ -159,16 +215,16 @@ def main(argv=None):
                 install()
             save_project(vault.load(checkout.root))
             print("Linked. Open a new Codex Desktop chat in this checkout.")
-        elif args.command == "status":
-            binding = vault.load(checkout.root)
-            if binding.checkout != checkout:
-                raise ValueError("Checkout binding differs")
-            print(f"Project {binding.project_id}\nWorkflow {binding.workflow_id}\nMCP {binding.mcp_url}")
+        elif args.command in ("status", "submit", "review"):
+            return asyncio.run(change_review(args, checkout, vault))
         else:
             asyncio.run(application.connect(checkout, vault, infrastructure.session, check_tools))
     except Exception as error:
         if infrastructure.access_denied(error):
             print(infrastructure.ACCESS_DENIED, file=sys.stderr)
+            return 1
+        if args.command == "submit":
+            print("Submission not confirmed. Run supervisor review before retrying.", file=sys.stderr)
             return 1
         print(f"{args.command} failed. Check the Git checkout, pairing and device access in Web Admin.",
               file=sys.stderr)

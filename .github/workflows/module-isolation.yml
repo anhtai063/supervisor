@@ -1,0 +1,106 @@
+name: Module isolation
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      modules: ${{ steps.select.outputs.modules }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check test dependency boundaries
+        run: python -m tools.testdeps.report --check
+      - run: python -m pip install -r src/backend/requirements-dev.txt
+      - name: Validate architecture and dependency map
+        run: python -m pytest -q tests/architecture
+      - id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          from tools.testdeps.affected import affected
+          from tools.testdeps.report import CONFIG
+
+          paths = []
+          if os.environ["BASE"].strip("0"):
+              diff = subprocess.check_output([
+                  "git", "diff", "--no-renames", "--name-only", "-z", os.environ["BASE"], "HEAD",
+              ])
+              paths = [os.fsdecode(p) for p in diff.split(b"\0") if p]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("modules=" + json.dumps(affected(paths, CONFIG)), file=output)
+          PY
+
+  isolate:
+    needs: select
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.select.outputs.modules) }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: isolation_test
+          POSTGRES_PASSWORD: disposable
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d isolation_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r src/backend/requirements-dev.txt
+      - name: Check module imports and tests
+        env:
+          MODULE: ${{ matrix.module }}
+          TEST_PROJECT_REGISTRY_POSTGRES_DSN: postgresql://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports[5432] }}/isolation_test
+        run: |
+          rc=0
+          python -m tools.testdeps.isolate "$MODULE" > isolation.log 2>&1 || rc=$?
+          cat isolation.log
+          case "$rc" in
+            0) status=PASSED ;;
+            5) status=NO_TESTS ;;
+            *) status=FAILED ;;
+          esac
+          if grep -q '^BLOCKED_IMPORT ' isolation.log; then status=BLOCKED_IMPORT; fi
+          printf '### %s — %s (exit %s)\n' "$MODULE" "$status" "$rc" >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^(ISOLATE |BLOCKED_IMPORT |NO_TESTS |[0-9]+ (failed|passed|skipped|errors?))' isolation.log >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$rc"
+
+  dependency-gate:
+    name: ${{ github.event_name == 'push' && 'dependency-gate-push' || 'dependency-gate' }}
+    needs: [select, isolate]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require dependency checks and all selected modules to pass
+        env:
+          SELECTION: ${{ needs.select.result }}
+          ISOLATION: ${{ needs.isolate.result }}
+        run: |
+          echo "select=$SELECTION isolate=$ISOLATION"
+          test "$SELECTION" = success && test "$ISOLATION" = success

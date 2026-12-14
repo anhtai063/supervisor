@@ -166,6 +166,31 @@ merge. Kết quả review gắn với preflight, task, head SHA và base SHA the
 [hướng dẫn pilot](../../deploy/github-review.md). Quyền phán quyết R7 vẫn theo
 DEC-R7-003 và DEC-R7-004.
 
+## GitHub Review automation D1–D7 (2026-12-13)
+
+PO approved extending the pilot to optional automated merge. Existing installations
+continue in Manual mode. The pilot's review and SHA checks still apply.
+
+- D1. CLI and MCP use the project Agent credential paired to this checkout. Revocation
+  invalidates its evidence. A replacement credential cannot inherit an old request.
+- D2. A human reviewer may authorize a GitHub review from Web Admin. Bind the
+  review to the exact head, base, workflow, task, policy and request. Keep the
+  GitHub marker path available. A self-review never authorizes automatic merge.
+- D3. Manual keeps the separate review target. Direct targets main. Integration
+  merges to a separate review branch before fast-forwarding main. Never rewrite
+  existing branch history. Change of release policy invalidates prior automatic work.
+- D4. Automatic merge requires both explicit project opt-in and a configured,
+  independently elected worker. No production activation before staging acceptance.
+- D5. Dedicated installation credentials perform the authorized branch writes.
+  No Agent, reviewer or API credential receives additional GitHub merge rights.
+- D6. STOP, generation, role and credential checks apply to every dispatch.
+  The committed dispatch intent is the point of no cancellation. A second write
+  needs its own authorization. Reconcile uncertain responses before retrying.
+- D7. Deployment is independent. Merge completion does not record task completion,
+  release acceptance or deployment.
+
+See [operating instructions](../../deploy/github-review.md#tự-động-hóa-d1d7).
+
 ## MP-12 — PO decisions D1 and D2 (2026-12-08)
 
 Status: **Implemented and accepted for the MP-12 scope.**
