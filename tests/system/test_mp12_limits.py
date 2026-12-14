@@ -9,8 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from tests.test_mp12_acceptance import (DSN, agent_call, build_operations, head, make_flow, used)
+from tests.support.mp12 import DSN, agent_call, build_operations, head, make_flow, registry as registry, used
 
 if DSN:
     import psycopg
@@ -21,16 +20,8 @@ TASKS_OPEN = "# Tasks\n- [ ] TASK-1\n"
 
 
 @pytest.fixture
-def registry():
-    from modules.project.infrastructure.project_registry import ProjectRegistry
-    reg = ProjectRegistry(DSN)
-    migrate_postgres(DSN)
-    return reg
-
-
-@pytest.fixture
 def store():
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
+    from modules.workflow.testing.storage import ManagedReportStorage
     return ManagedReportStorage(DSN)
 
 
@@ -57,7 +48,7 @@ def stored(flow, request_id):
 
 
 def count_verify(monkeypatch):
-    from modules.verification.application.verifier import Verifier
+    from modules.verification.testing.verifier import Verifier
     calls = []
     real = Verifier.verify
     monkeypatch.setattr(Verifier, "verify", lambda self, commit: calls.append(commit) or real(self, commit))
@@ -310,7 +301,7 @@ def test_clearing_stop_alone_does_not_reset_counters_but_a_blocked_answer_does(t
 
 async def test_stop_during_a_run_closes_the_session_and_discards_the_streak(
         tmp_path, registry, store, monkeypatch):
-    from modules.verification.application.verifier import Verifier
+    from modules.verification.testing.verifier import Verifier
     flow = make_flow(tmp_path, "midstop2", registry, budget=0, test_script=fail_script("delta failure"))
     router = build_operations([flow])
     assert verdict(await agent_call(router, flow, "r1")) == "continue"

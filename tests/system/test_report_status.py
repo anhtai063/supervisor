@@ -4,7 +4,7 @@ from uuid import uuid4
 import httpx
 import psycopg
 
-from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
+from modules.workflow.testing.storage import ManagedReportStorage
 from tests.support.mcp import mcp_session
 
 

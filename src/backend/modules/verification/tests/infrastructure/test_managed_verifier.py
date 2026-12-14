@@ -7,9 +7,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src' / 'backend'))
-from modules.bootstrap.infrastructure.process_execution import build_process_execution
+ROOT = Path(__file__).resolve().parents[6]
+sys.path.insert(0, str(ROOT / 'src' / 'backend'))
+if not __package__:
+    sys.path.insert(1, str(ROOT))
+
 from modules.verification.application.verifier import Verifier
+from modules.verification.testing.execution import build_process_execution
 
 
 def git(repo, *args):

@@ -1,39 +1,18 @@
 """Setup job queue, worker lifecycle and API gating against a disposable PostgreSQL database.
 
-Each test runs in its own schema (see test_management_api.schema_dsn). Git execution is replaced
+Each test runs in its own schema (see tests.support.postgres.schema_dsn). Git execution is replaced
 by a stub in lifecycle tests; `execute` input validation is tested separately without Git.
 """
 import os
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
+from tests.bootstrap.portal import portal_verifier
 import threading
 from uuid import uuid4
 
 import pytest
 
-from modules.onboarding.infrastructure import setup_jobs
-from tests.test_management_api import ADMIN, REMOTE, VIEWER, _client, _login, _register, schema_dsn  # noqa: F401
-
-HOSTS = {"example.test"}
-
-
-def _setup(dsn):
-    import psycopg
-
-
-    migrate_postgres(dsn)
-    migrate_postgres(dsn)
-    admin = _login(dsn, ADMIN)
-    project = _register(admin, "alpha")["id"]
-    return admin, project, psycopg.connect(dsn, autocommit=True)
-
-
-def _steps(db, project):
-    return dict(db.execute("SELECT step,state FROM project_setup_steps WHERE project_id=%s", (project,)).fetchall())
-
-
-def _jobs(db, project):
-    return db.execute("SELECT step,state,evidence FROM setup_jobs WHERE project_id=%s ORDER BY created_at,id", (project,)).fetchall()
+from modules.onboarding.testing import queue as setup_jobs
+from tests.support.management import ADMIN, REMOTE, VIEWER, login as _login, register as _register
+from tests.support.setup_jobs import HOSTS, jobs as _jobs, setup as _setup, steps as _steps
 
 
 def test_enqueue_gating_and_duplicate_prevention(schema_dsn):
@@ -95,7 +74,7 @@ def test_concurrent_enqueues_create_exactly_one_job(schema_dsn):
 def test_worker_runs_steps_in_order_and_unlocks_the_next(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
     calls = []
-    monkeypatch.setattr(setup_jobs, "execute", lambda root, p, step, remote, branch, hosts, process_env: calls.append((str(p), step, remote, branch)) or {"step": step})
+    setup_jobs.patch_execute(monkeypatch, lambda root, p, step, remote, branch, hosts, process_env: calls.append((str(p), step, remote, branch)) or {"step": step})
     assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is False  # empty queue
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2})
     assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
@@ -123,7 +102,7 @@ def test_failure_is_recorded_without_detail_and_retry_succeeds(schema_dsn, monke
             raise outcome
         return outcome
 
-    monkeypatch.setattr(setup_jobs, "execute", stub)
+    setup_jobs.patch_execute(monkeypatch, stub)
     base = f"/api/admin/projects/{project}/jobs"
     admin.post(base, json={"step": 2})
     assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
@@ -150,14 +129,14 @@ def test_saved_project_can_still_be_read_and_retried(schema_dsn, tmp_path):
 
 def test_interrupted_job_is_failed_on_restart_and_never_resumed(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
-    monkeypatch.setattr(setup_jobs, "execute", lambda *a: pytest.fail("an interrupted job must not be executed again"))
+    setup_jobs.patch_execute(monkeypatch, lambda *a: pytest.fail("an interrupted job must not be executed again"))
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2})
     db.execute("UPDATE setup_jobs SET state='running' WHERE project_id=%s", (project,))  # the worker died mid-run
     assert admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2}).status_code == 409
     assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is False
     assert _jobs(db, project) == [(2, "failed", {"error": "interrupted"})]
     assert _steps(db, project)[2] == "failed"
-    monkeypatch.setattr(setup_jobs, "execute", lambda *a: {"ok": True})
+    setup_jobs.patch_execute(monkeypatch, lambda *a: {"ok": True})
     assert admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2}).status_code == 202
 
 
@@ -170,7 +149,7 @@ def test_only_one_worker_runs_at_a_time(schema_dsn, monkeypatch):
         assert release.wait(20)
         return {"ok": True}
 
-    monkeypatch.setattr(setup_jobs, "execute", slow)
+    setup_jobs.patch_execute(monkeypatch, slow)
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2})
     result = []
     worker = threading.Thread(target=lambda: result.append(setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ)))
@@ -186,7 +165,7 @@ def test_only_one_worker_runs_at_a_time(schema_dsn, monkeypatch):
 def test_invalidation_during_execution_fences_the_result(schema_dsn, monkeypatch):
     import psycopg
 
-    from modules.onboarding.infrastructure.setup_state import invalidate
+    from modules.onboarding.testing.state import invalidate
 
     admin, project, db = _setup(schema_dsn)
 
@@ -195,7 +174,7 @@ def test_invalidation_during_execution_fences_the_result(schema_dsn, monkeypatch
             invalidate(other, project, 2)
         return {"stale": True}
 
-    monkeypatch.setattr(setup_jobs, "execute", stub)
+    setup_jobs.patch_execute(monkeypatch, stub)
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2})
     assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
     assert _jobs(db, project) == [(2, "passed", {"stale": True})]  # recorded as history only
@@ -206,7 +185,7 @@ def test_invalidation_during_execution_fences_the_result(schema_dsn, monkeypatch
 
 
 def test_invalidating_a_running_step_does_not_allow_a_second_active_job(schema_dsn):
-    from modules.onboarding.infrastructure.setup_state import invalidate
+    from modules.onboarding.testing.state import invalidate
 
     admin, project, db = _setup(schema_dsn)
     admin.post(f"/api/admin/projects/{project}/jobs", json={"step": 2})

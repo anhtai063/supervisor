@@ -11,7 +11,7 @@ import pytest
 
 @pytest.fixture
 def cli(tmp_path, monkeypatch):
-    src = Path(__file__).resolve().parents[1] / "src"
+    src = Path(__file__).resolve().parents[2]
     monkeypatch.syspath_prepend(str(src / "cli"))
     monkeypatch.syspath_prepend(str(src / "mcp_tool" / "connector"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))

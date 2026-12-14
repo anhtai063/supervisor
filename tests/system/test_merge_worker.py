@@ -7,17 +7,17 @@ import httpx
 import psycopg
 import pytest
 
-from modules.access.domain.identity import credential_digest
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.project.application.project_routing import ProjectWorkflow
-from modules.project.infrastructure.project_registry import ProjectRegistry
-from modules.verification.application.merge import MergeWorker
-from modules.verification.application.actions import Actions
-from modules.verification.application.preflight import Preflight
-from modules.verification.application.review_submission import ReviewSubmissions
-from modules.verification.infrastructure.merge_queue import MergeQueue
-from modules.verification.infrastructure.preflight_queue import PreflightQueue
-from tests.test_management_api import ADMIN, _login, _register
+from modules.access.api.identity import credential_digest
+from tests.bootstrap.migrations import migrate_postgres
+from modules.project.api.scope import ProjectWorkflow
+from modules.project.testing.registry import ProjectRegistry
+from modules.verification.testing.merge import MergeWorker
+from modules.verification.testing.actions import Actions
+from modules.verification.testing.preflight import Preflight
+from modules.verification.testing.submission import ReviewSubmissions
+from modules.verification.testing.merge import MergeQueue
+from modules.verification.testing.preflight import PreflightQueue
+from tests.support.management import ADMIN, login as _login, register as _register
 
 HEAD, BASE, TREE, RELEASE = (c * 40 for c in "abcd")
 

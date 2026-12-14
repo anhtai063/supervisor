@@ -1,17 +1,7 @@
 import pytest
 
-from tests.gitrepo import Sandbox, git
-from tests.support.mcp import managed_server
-from modules.policy.domain.task_manifest import ManifestError, parse_manifest
-
-
-BASE = "a" * 40
-REQUIRED = "- [required] T01@1: complete the required check"
-OPTIONAL = "- [optional] T02@1: complete the optional check"
-
-
-def manifest(*rows, revision=1, baseline=BASE):
-    return "\n".join(("# Task Manifest", f"Revision: {revision}", f"Baseline: {baseline}", *rows))
+from tests.support.manifest import OPTIONAL, REQUIRED, manifest
+from modules.policy.api.manifest import ManifestError, parse_manifest
 
 
 def test_manifest_identity_is_stable_under_reordering():
@@ -38,6 +28,9 @@ def test_revision_and_scope_changes_invalidate_manifest_identity():
 
 
 def test_operator_supplies_approved_manifest_from_file(tmp_path, schema_dsn):
+    from testkit.gitrepo import Sandbox, git
+    from tests.support.mcp import managed_server
+
     repo = Sandbox(tmp_path)
     source = tmp_path / "approved.md"
     source.write_text(manifest(REQUIRED, baseline=git(repo.dev, "rev-parse", "HEAD")), encoding="utf-8")

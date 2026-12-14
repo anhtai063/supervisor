@@ -4,8 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.access.infrastructure import accounts
+from tests.bootstrap.migrations import migrate_postgres
+from modules.access.testing.accounts import patch_scrypt_cost
 
 ADMIN = "a" * 40
 VIEWER = "v" * 40
@@ -16,7 +16,7 @@ PW = "correct horse battery staple"
 
 @pytest.fixture(autouse=True)
 def cheap_scrypt(monkeypatch):
-    monkeypatch.setattr(accounts, "SCRYPT_N", 2 ** 10)
+    patch_scrypt_cost(monkeypatch, 2 ** 10)
 
 
 @pytest.fixture
@@ -26,7 +26,7 @@ def dsn():
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required for real PostgreSQL verification")
     import psycopg
     from psycopg.conninfo import make_conninfo
-    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from modules.project.testing.registry import ProjectRegistry
 
     name = f"acct_{uuid4().hex[:12]}"
     with psycopg.connect(base, autocommit=True) as db:
@@ -42,7 +42,7 @@ def dsn():
 
 def client(dsn, host="203.0.113.1", **kw):
     from starlette.testclient import TestClient
-    from modules.bootstrap.interface.management import build_management
+    from tests.bootstrap.administration import build_management
 
     return TestClient(build_management(dsn, ADMIN, ORIGIN, viewer_secret=VIEWER, **kw), base_url=ORIGIN,
                       client=(host, 50000), headers={"Origin": ORIGIN})

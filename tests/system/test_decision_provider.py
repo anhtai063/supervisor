@@ -4,8 +4,9 @@ import json
 
 import pytest
 
-from modules.policy.domain.verify_result import VerifyResult
-from tests.support.workflow import SHA, runtime
+from modules.policy.api.verify_result import VerifyResult
+from modules.workflow.testing.runtime import SHA
+from tests.support.workflow import runtime
 
 
 @pytest.mark.parametrize("action,accepted,verdict", [

@@ -5,9 +5,10 @@ import time
 
 import pytest
 
-from tests.gitrepo import Sandbox, command, git
-from modules.bootstrap.infrastructure.process_execution import build_process_execution
-from modules.verification.application.verifier import VerifyResult, Verifier, error_signature
+from testkit.gitrepo import Sandbox, command, git
+from modules.verification.testing.execution import build_process_execution
+from modules.policy.testing.verify_result import passing_result
+from modules.verification.application.verifier import Verifier, error_signature
 
 
 @pytest.fixture
@@ -247,7 +248,7 @@ def test_only_one_verification_at_a_time(sb, monkeypatch):
         time.sleep(0.15)
         with guard:
             state["now"] -= 1
-        return VerifyResult(status="pass")
+        return passing_result()
 
     monkeypatch.setattr(v, "_verify_unlocked", slow)
     ts = [threading.Thread(target=v.verify, args=("abc1234",)) for _ in range(5)]

@@ -2,8 +2,7 @@
 
 import psycopg
 
-from modules.bootstrap.infrastructure.postgres_migrations import POSTGRES_MIGRATIONS, migrate_postgres
-from tests.test_management_api import schema_dsn
+from tests.bootstrap.migrations import POSTGRES_MIGRATIONS, migrate_postgres
 
 
 def test_upgrade_from_released_schema_preserves_settings_and_creates_cutover_receipts(schema_dsn, tmp_path):

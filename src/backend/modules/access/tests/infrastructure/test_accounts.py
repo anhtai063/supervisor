@@ -1,14 +1,34 @@
 """MP-20-01 slice 1: account storage, lifecycle and session revocation (PostgreSQL for the DB tests)."""
 import os
+from functools import partial
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
 from modules.access.domain.account_rules import AccountError, normalize_username, validate_password
 from modules.access.infrastructure import accounts as passwords
-from modules.bootstrap.infrastructure import accounts
+from modules.access.application import account_management
+from modules.access.infrastructure import account_queries
+from testkit.schema import migrate_postgres
 
 GOOD = "correct horse battery staple"
+
+
+# Wire the real Access operations against the caller's open transaction.
+accounts = SimpleNamespace(
+    create_account=partial(account_management.create_account, sql=account_queries,
+                           hash_password=passwords.hash_password, new_id=uuid4),
+    authenticate=partial(account_management.authenticate, sql=account_queries,
+                         burn=passwords.burn_password_check, verify_password=passwords.verify_password),
+    change_password=partial(account_management.change_password, sql=account_queries,
+                            verify_password=passwords.verify_password, hash_password=passwords.hash_password),
+    reset_password=partial(account_management.reset_password, sql=account_queries,
+                           hash_password=passwords.hash_password),
+    set_role=partial(account_management.set_role, sql=account_queries),
+    set_disabled=partial(account_management.set_disabled, sql=account_queries),
+    list_accounts=partial(account_management.list_accounts, sql=account_queries),
+)
 
 
 @pytest.fixture(autouse=True)
@@ -43,7 +63,6 @@ def db():
     if not dsn:
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required")
     import psycopg
-    from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
     migrate_postgres(dsn)
     with psycopg.connect(dsn) as conn:
         conn.execute("DELETE FROM management_sessions")

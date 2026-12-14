@@ -354,7 +354,7 @@ switch_runtime "$target"
    HTTPS trên `/v2/mcp`.
 2. Đọc cấu hình workflow từ PostgreSQL và xác nhận mọi workflow đang
    hoạt động vẫn có `private_loopback=true` (baseline **2/2**). Chạy
-   `src/tests/test_isolated_executor.py::test_private_loopback_is_usable_without_reaching_the_host`
+   `tests/system/test_isolated_executor.py::test_private_loopback_is_usable_without_reaching_the_host`
    từ checkout của SHA đích trong môi trường kiểm thử cô lập có namespace
    thật. Test phải chạy và đạt. Nó kiểm tra kết nối loopback nội bộ thành
    công và listener bên ngoài namespace không thể truy cập.

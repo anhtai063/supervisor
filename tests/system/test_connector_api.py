@@ -5,12 +5,12 @@ from uuid import uuid4
 import psycopg
 from starlette.testclient import TestClient
 
-from modules.access.domain.identity import credential_digest
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.bootstrap.interface.management import build_management
-from modules.project.infrastructure.onboarding_queries import lock_credential_digest
-from modules.project.infrastructure.project_registry import ProjectRegistry
-from tests.test_management_api import ADMIN, ORIGIN, REMOTE, VIEWER, _login, _register
+from modules.access.api.identity import credential_digest
+from tests.bootstrap.migrations import migrate_postgres
+from tests.bootstrap.administration import build_management
+from modules.project.testing.locks import lock_credential_digest
+from modules.project.testing.registry import ProjectRegistry
+from tests.support.management import ADMIN, ORIGIN, REMOTE, VIEWER, login as _login, register as _register
 
 EXCHANGE = "/api/connector/exchange"
 
@@ -18,7 +18,7 @@ EXCHANGE = "/api/connector/exchange"
 def test_device_initiated_pairing(schema_dsn, monkeypatch):
     import secrets
     from unittest.mock import Mock
-    from modules.bootstrap.interface.server import Config, build_app
+    from tests.bootstrap.listener import Config, build_app
 
     migrate_postgres(schema_dsn)
     admin = _login(schema_dsn, ADMIN)

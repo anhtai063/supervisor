@@ -1,9 +1,9 @@
 """MP-30-02: cancelling a running setup job (durable request, cooperative stop, races, descendants).
 
-PostgreSQL tests use one schema each (see test_management_api.schema_dsn). Process tests use a fake
+PostgreSQL tests use one schema each (see tests.support.postgres.schema_dsn). Process tests use a fake
 `git` on PATH that starts real descendants.
 """
-from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
+from tests.bootstrap.portal import portal_verifier
 import os
 import signal
 import stat
@@ -16,11 +16,19 @@ import pytest
 if os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN"):
     import psycopg
 
-from modules.onboarding.infrastructure import setup_jobs
-from modules.onboarding.infrastructure.setup_state import invalidate
-from tests.test_management_api import ADMIN, VIEWER, _login, _register, schema_dsn  # noqa: F401
-from tests.test_setup_cancel_invalidate import _anonymous, _cancel, _queue, _revisions
-from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
+from modules.onboarding.testing import commands
+from modules.onboarding.testing import queue as setup_jobs
+from modules.onboarding.testing.state import invalidate
+from tests.support.management import VIEWER, login as _login, register as _register
+from tests.support.setup_jobs import (
+    HOSTS,
+    anonymous as _anonymous,
+    cancel as _cancel,
+    queue as _queue,
+    revisions as _revisions,
+    setup as _setup,
+    steps as _steps,
+)
 
 
 def _row(db, job):
@@ -59,7 +67,7 @@ def _blocking_execute(entered):
 def test_running_job_cancel_is_a_durable_request_and_the_worker_ends_it(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
     entered = threading.Event()
-    monkeypatch.setattr(setup_jobs, "execute", _blocking_execute(entered))
+    setup_jobs.patch_execute(monkeypatch, _blocking_execute(entered))
     job = _queue(admin, project, 2)
     result = []
     worker = _start_worker(schema_dsn, result)
@@ -75,7 +83,7 @@ def test_running_job_cancel_is_a_durable_request_and_the_worker_ends_it(schema_d
     assert _cancel(admin, project, job).status_code == 409  # finished now
     again = _queue(admin, project, 2)  # the step can be run again
     assert again != job
-    monkeypatch.setattr(setup_jobs, "execute", lambda *a: {"ok": True})
+    setup_jobs.patch_execute(monkeypatch, lambda *a: {"ok": True})
     assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
     assert _steps(db, project)[2] == "passed" and _steps(db, project)[3] == "pending"
     actions = [r[0] for r in db.execute("SELECT action FROM management_audit WHERE project_id=%s", (project,))]
@@ -116,7 +124,7 @@ def test_authorization_and_scoping_for_running_jobs(schema_dsn):
 
 def test_restart_ends_a_cancel_requested_job_as_cancelled_and_others_as_interrupted(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
-    monkeypatch.setattr(setup_jobs, "execute", lambda *a: pytest.fail("a stopped job must not be executed again"))
+    setup_jobs.patch_execute(monkeypatch, lambda *a: pytest.fail("a stopped job must not be executed again"))
     job = _queue(admin, project, 2)
     db.execute("UPDATE setup_jobs SET state='running' WHERE id=%s", (job,))  # the worker died mid-run
     assert _cancel(admin, project, job).status_code == 202
@@ -142,7 +150,7 @@ def test_cancel_requested_after_the_work_finished_still_wins(schema_dsn, monkeyp
             assert setup_jobs.cancel(other, project, job) == "cancelling"
         return {"commit": "x"}  # the work itself succeeds and never looks at the request
 
-    monkeypatch.setattr(setup_jobs, "execute", finishes_after_the_request)
+    setup_jobs.patch_execute(monkeypatch, finishes_after_the_request)
     assert setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ) is True
     assert _row(db, job) == ("failed", {"error": "cancelled"}, True)  # never 'passed'
     assert (_steps(db, project)[2], _steps(db, project)[3]) == ("pending", "locked")
@@ -151,7 +159,7 @@ def test_cancel_requested_after_the_work_finished_still_wins(schema_dsn, monkeyp
 def test_cancel_and_invalidate_of_a_running_job_keep_the_revision_fence(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
     entered = threading.Event()
-    monkeypatch.setattr(setup_jobs, "execute", _blocking_execute(entered))
+    setup_jobs.patch_execute(monkeypatch, _blocking_execute(entered))
     job = _queue(admin, project, 2)
     result = []
     worker = _start_worker(schema_dsn, result)
@@ -179,7 +187,7 @@ def test_cancel_versus_completion_race_never_passes_an_accepted_cancel(schema_ds
         go.wait(20)
         return {"ok": True}
 
-    monkeypatch.setattr(setup_jobs, "execute", finish_together)
+    setup_jobs.patch_execute(monkeypatch, finish_together)
 
     def worker():
         outcome["worker"] = setup_jobs.run_one(schema_dsn, "/unused", HOSTS, verifier_factory=portal_verifier, process_env=os.environ)
@@ -212,7 +220,7 @@ def test_cancel_versus_completion_race_never_passes_an_accepted_cancel(schema_ds
 def test_simultaneous_cancel_requests_for_one_running_job_are_all_accepted(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
     entered = threading.Event()
-    monkeypatch.setattr(setup_jobs, "execute", _blocking_execute(entered))
+    setup_jobs.patch_execute(monkeypatch, _blocking_execute(entered))
     job = _queue(admin, project, 2)
     result = []
     worker = _start_worker(schema_dsn, result)
@@ -261,8 +269,7 @@ def _fake_git(tmp_path, monkeypatch):
     script.write_text(FAKE_GIT.replace("@PIDS@", str(pids)))  # the executor passes a fixed environment, so bake the path in
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setattr(setup_jobs, "_TERM_GRACE_SEC", 0.5)
-    monkeypatch.setattr(setup_jobs, "_CANCEL_POLL_SEC", 0.05)
+    commands.set_process_timers(monkeypatch, grace=0.5, poll=0.05)
     return pids
 
 
@@ -288,7 +295,7 @@ def test_cancel_terminates_the_command_and_every_descendant_and_removes_the_part
     outcome = []
 
     def run():
-        setup_jobs._ctx.check = flag.is_set  # the cancel check is per thread, like in the worker
+        commands.set_cancel_check(flag.is_set)  # the cancel check is per thread, like in the worker
         try:
             setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS, os.environ)
         except BaseException as exc:  # noqa: BLE001
@@ -313,12 +320,12 @@ def test_timeout_also_terminates_descendants(tmp_path, monkeypatch):
     root = tmp_path / "root"
     root.mkdir()
     project = uuid4()
-    setup_jobs._ctx.limits = setup_jobs.JobLimits(timeout_sec=1)
+    commands.set_limits(setup_jobs.JobLimits(timeout_sec=1))
     try:
         with pytest.raises(setup_jobs.JobLimitExceeded) as caught:
             setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS, os.environ)
     finally:
-        setup_jobs._ctx.limits = None
+        commands.set_limits(None)
     assert caught.value.code == "timeout"
     watched = [int((pids / n).read_text()) for n in ("child", "grandchild")]
     assert _wait_for(lambda: not any(_alive(p) for p in watched), 5)
@@ -331,18 +338,18 @@ def test_a_cancel_seen_before_the_command_starts_runs_nothing(tmp_path, monkeypa
     root = tmp_path / "root"
     root.mkdir()
     project = uuid4()
-    setup_jobs._ctx.check = lambda: True
+    commands.set_cancel_check(lambda: True)
     try:
         with pytest.raises(setup_jobs.JobCancelled):
             setup_jobs.execute(root, project, 2, "https://example.test/o/r.git", "main", HOSTS, os.environ)
     finally:
-        setup_jobs._ctx.check = None
+        commands.set_cancel_check(None)
     assert not list(pids.iterdir()) and not (root / str(project)).exists()
 
 
 @posix_only
 def test_a_normal_command_is_unchanged_by_the_cancel_machinery(tmp_path, monkeypatch):
-    out = setup_jobs._run_command(["sh", "-c", "printf hello"], env=dict(os.environ), cwd=tmp_path, timeout=10)
+    out = commands.run_command(["sh", "-c", "printf hello"], env=dict(os.environ), cwd=tmp_path, timeout=10)
     assert out == b"hello"
     with pytest.raises(setup_jobs.subprocess.CalledProcessError):
-        setup_jobs._run_command(["sh", "-c", "exit 3"], env=dict(os.environ), cwd=tmp_path, timeout=10)
+        commands.run_command(["sh", "-c", "exit 3"], env=dict(os.environ), cwd=tmp_path, timeout=10)

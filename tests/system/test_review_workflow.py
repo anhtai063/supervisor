@@ -6,17 +6,17 @@ from uuid import UUID
 
 import psycopg
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.bootstrap.interface.change_review import install_change_review
-from modules.bootstrap.interface.project_router import ProjectRouter
-from modules.bootstrap.interface.server import Config
-from modules.project.infrastructure.project_registry import ProjectRegistry
-from modules.verification.application.preflight import Preflight
-from modules.verification.application.review_submission import ReviewSubmissions
-from modules.verification.infrastructure.preflight_queue import PreflightQueue
-from tests.conftest import start_server
+from tests.bootstrap.migrations import migrate_postgres
+from tests.bootstrap.review import install_change_review
+from tests.bootstrap.routing import ProjectRouter
+from tests.bootstrap.listener import Config
+from modules.project.testing.registry import ProjectRegistry
+from modules.verification.testing.preflight import Preflight
+from modules.verification.testing.submission import ReviewSubmissions
+from modules.verification.testing.preflight import PreflightQueue
+from tests.support.server import start_server
 from tests.support.mcp import mcp_session
-from tests.test_management_api import ADMIN, ORIGIN, _login, _register
+from tests.support.management import ADMIN, ORIGIN, login as _login, register as _register
 
 
 async def test_two_projects_mcp_settings_and_stop(schema_dsn, monkeypatch, tmp_path):

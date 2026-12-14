@@ -1,0 +1,3533 @@
+{
+ "counts": {
+  "defs": 476,
+  "asyncs": 84,
+  "param": 92,
+  "cases": 863,
+  "multi": 45,
+  "multi_excluding_bootstrap": 28,
+  "bootstrap": 45,
+  "cross": 27,
+  "db": 43,
+  "private": 12,
+  "paramfiles": 46
+ },
+ "files": {
+  "test_accounts": {
+   "size": 152,
+   "defs": 10,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 2,
+   "param": 2,
+   "mods": [
+    "access",
+    "bootstrap"
+   ],
+   "imports": [
+    "modules.access.domain.account_rules",
+    "modules.access.infrastructure",
+    "modules.bootstrap.infrastructure",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "os",
+    "psycopg",
+    "pytest",
+    "uuid"
+   ],
+   "args": [
+    "bad",
+    "db"
+   ],
+   "cases": 23,
+   "resolved": [
+    "bad",
+    "cheap_scrypt",
+    "db",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_actions_gateway": {
+   "size": 83,
+   "defs": 2,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "verification"
+   ],
+   "imports": [
+    "base64",
+    "hashlib",
+    "httpx",
+    "modules.bootstrap.interface.actions",
+    "modules.verification.infrastructure.actions_repository",
+    "modules.verification.infrastructure.github_review",
+    "pytest",
+    "starlette.applications",
+    "starlette.testclient",
+    "tests.test_merge_github",
+    "types"
+   ],
+   "args": [
+    "monkeypatch",
+    "tamper",
+    "tmp_path"
+   ],
+   "cases": 6,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tamper",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_actions_oidc": {
+   "size": 108,
+   "defs": 4,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 2,
+   "param": 1,
+   "mods": [
+    "verification"
+   ],
+   "imports": [
+    "base64",
+    "cryptography.hazmat.primitives",
+    "cryptography.hazmat.primitives.asymmetric",
+    "httpx",
+    "json",
+    "modules.verification.infrastructure",
+    "pytest"
+   ],
+   "args": [
+    "field",
+    "monkeypatch",
+    "oidc",
+    "value"
+   ],
+   "cases": 30,
+   "resolved": [
+    "event_loop_policy",
+    "field",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "oidc",
+    "request",
+    "signing_key",
+    "tmp_path",
+    "tmp_path_factory",
+    "value"
+   ],
+   "private": []
+  },
+  "test_actions_template": {
+   "size": 131,
+   "defs": 7,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 1,
+   "param": 3,
+   "mods": [],
+   "imports": [
+    "http.client",
+    "json",
+    "pathlib",
+    "pytest",
+    "textwrap",
+    "urllib.parse"
+   ],
+   "args": [
+    "execute",
+    "response",
+    "status",
+    "wrong"
+   ],
+   "cases": 19,
+   "resolved": [
+    "event_loop_policy",
+    "execute",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "response",
+    "status",
+    "tmp_path",
+    "tmp_path_factory",
+    "wrong"
+   ],
+   "private": []
+  },
+  "test_architecture": {
+   "size": 243,
+   "defs": 3,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [],
+   "imports": [
+    "ast",
+    "collections",
+    "importlib.util",
+    "pathlib",
+    "re",
+    "sys",
+    "tomllib"
+   ],
+   "args": [],
+   "cases": 3,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_auth": {
+   "size": 56,
+   "defs": 7,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "access"
+   ],
+   "imports": [
+    "hashlib",
+    "httpx",
+    "modules.access.interface.auth",
+    "psycopg",
+    "pytest"
+   ],
+   "args": [
+    "mcp_target",
+    "schema_dsn"
+   ],
+   "cases": 7,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "mcp_target",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_cancellation_recovery": {
+   "size": 107,
+   "defs": 3,
+   "asyncs": 2,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "verification"
+   ],
+   "imports": [
+    "asyncio",
+    "ctypes",
+    "modules.bootstrap.infrastructure.process_execution",
+    "modules.verification.application.verifier",
+    "os",
+    "pathlib",
+    "pytest",
+    "subprocess",
+    "sys",
+    "tests.support.workflow",
+    "threading",
+    "time",
+    "uuid"
+   ],
+   "args": [
+    "crash",
+    "runtime",
+    "tmp_path"
+   ],
+   "cases": 4,
+   "resolved": [
+    "crash",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "runtime",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_change_review": {
+   "size": 208,
+   "defs": 7,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 1,
+   "param": 3,
+   "mods": [
+    "bootstrap",
+    "verification"
+   ],
+   "imports": [
+    "base64",
+    "hashlib",
+    "httpx",
+    "modules.bootstrap.interface",
+    "modules.bootstrap.interface.change_review",
+    "modules.bootstrap.interface.management",
+    "modules.verification.application.change_review",
+    "modules.verification.infrastructure.change_review",
+    "pytest",
+    "starlette.applications",
+    "starlette.responses",
+    "starlette.testclient",
+    "types",
+    "urllib.parse",
+    "uuid"
+   ],
+   "args": [
+    "change",
+    "event",
+    "flow",
+    "monkeypatch",
+    "role",
+    "status"
+   ],
+   "cases": 17,
+   "resolved": [
+    "change",
+    "event",
+    "event_loop_policy",
+    "flow",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "role",
+    "status",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_cli_device_pairing": {
+   "size": 86,
+   "defs": 2,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 2,
+   "mods": [],
+   "imports": [
+    "contextlib",
+    "httpx",
+    "json",
+    "mcp.shared.exceptions",
+    "mcp.types",
+    "pathlib",
+    "pytest",
+    "supervisor_cli",
+    "supervisor_connector.domain",
+    "types",
+    "uuid"
+   ],
+   "args": [
+    "capsys",
+    "monkeypatch",
+    "outcome",
+    "state"
+   ],
+   "cases": 6,
+   "resolved": [
+    "capsys",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "outcome",
+    "request",
+    "state",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_cli_review": {
+   "size": 218,
+   "defs": 4,
+   "asyncs": 3,
+   "classes": 0,
+   "fix": 1,
+   "param": 1,
+   "mods": [],
+   "imports": [
+    "asyncio",
+    "contextlib",
+    "json",
+    "mcp.shared.exceptions",
+    "mcp.types",
+    "pathlib",
+    "pytest",
+    "supervisor_cli",
+    "supervisor_connector.domain",
+    "supervisor_connector.infrastructure",
+    "types",
+    "uuid"
+   ],
+   "args": [
+    "capsys",
+    "cli",
+    "failure",
+    "monkeypatch",
+    "tmp_path"
+   ],
+   "cases": 10,
+   "resolved": [
+    "capsys",
+    "cli",
+    "event_loop_policy",
+    "failure",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_command_args": {
+   "size": 35,
+   "defs": 5,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "platform"
+   ],
+   "imports": [
+    "modules.platform.command_args",
+    "pytest",
+    "subprocess"
+   ],
+   "args": [
+    "command"
+   ],
+   "cases": 7,
+   "resolved": [
+    "command",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_completion_coverage": {
+   "size": 41,
+   "defs": 3,
+   "asyncs": 3,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "policy"
+   ],
+   "imports": [
+    "modules.policy.domain.task_manifest",
+    "pytest",
+    "tests.support.workflow"
+   ],
+   "args": [
+    "lineage",
+    "runtime"
+   ],
+   "cases": 4,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "lineage",
+    "monkeypatch",
+    "request",
+    "runtime",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_config": {
+   "size": 42,
+   "defs": 5,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 2,
+   "mods": [
+    "bootstrap"
+   ],
+   "imports": [
+    "modules.bootstrap.interface.server",
+    "pytest",
+    "tests.gitrepo",
+    "tests.support.mcp"
+   ],
+   "args": [
+    "monkeypatch",
+    "port",
+    "profile",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 13,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "port",
+    "profile",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_connector_api": {
+   "size": 149,
+   "defs": 4,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "access",
+    "bootstrap",
+    "project"
+   ],
+   "imports": [
+    "concurrent.futures",
+    "modules.access.domain.identity",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.management",
+    "modules.bootstrap.interface.server",
+    "modules.project.infrastructure.onboarding_queries",
+    "modules.project.infrastructure.project_registry",
+    "psycopg",
+    "secrets",
+    "starlette.testclient",
+    "tests.test_management_api",
+    "unittest.mock",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "schema_dsn"
+   ],
+   "cases": 4,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.test_management_api._login",
+    "tests.test_management_api._register"
+   ]
+  },
+  "test_credential_vault": {
+   "size": 193,
+   "defs": 14,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 1,
+   "param": 3,
+   "mods": [
+    "access",
+    "bootstrap",
+    "project"
+   ],
+   "imports": [
+    "base64",
+    "modules.access.infrastructure",
+    "modules.access.infrastructure.credential_vault",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.project.infrastructure.management_queries",
+    "os",
+    "pickle",
+    "psycopg",
+    "pytest",
+    "uuid"
+   ],
+   "args": [
+    "bad",
+    "db",
+    "remote"
+   ],
+   "cases": 35,
+   "resolved": [
+    "bad",
+    "db",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "remote",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_decision_provider": {
+   "size": 42,
+   "defs": 2,
+   "asyncs": 2,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "policy"
+   ],
+   "imports": [
+    "asyncio",
+    "json",
+    "modules.policy.domain.verify_result",
+    "pytest",
+    "tests.support.workflow"
+   ],
+   "args": [
+    "accepted",
+    "action",
+    "runtime",
+    "verdict"
+   ],
+   "cases": 8,
+   "resolved": [
+    "accepted",
+    "action",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "runtime",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory",
+    "verdict"
+   ],
+   "private": []
+  },
+  "test_decision_queue": {
+   "size": 60,
+   "defs": 3,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 2,
+   "mods": [],
+   "imports": [
+    "pytest",
+    "tests.support.workflow",
+    "time",
+    "uuid"
+   ],
+   "args": [
+    "decided",
+    "invalid",
+    "runtime"
+   ],
+   "cases": 9,
+   "resolved": [
+    "decided",
+    "event_loop_policy",
+    "invalid",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "runtime",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_desktop_connector": {
+   "size": 252,
+   "defs": 7,
+   "asyncs": 2,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [],
+   "imports": [
+    "asyncio",
+    "contextlib",
+    "cryptography",
+    "cryptography.hazmat.primitives",
+    "cryptography.hazmat.primitives.asymmetric",
+    "cryptography.x509.oid",
+    "datetime",
+    "httpx",
+    "ipaddress",
+    "mcp",
+    "mcp.client.stdio",
+    "mcp.server.fastmcp",
+    "mcp.shared.exceptions",
+    "mcp_tool.connector.supervisor_connector",
+    "mcp_tool.connector.supervisor_connector.domain",
+    "os",
+    "pathlib",
+    "pytest",
+    "socket",
+    "ssl",
+    "starlette.responses",
+    "subprocess",
+    "sys",
+    "threading",
+    "time",
+    "tomllib",
+    "unittest.mock",
+    "uuid",
+    "uvicorn"
+   ],
+   "args": [
+    "monkeypatch",
+    "tmp_path",
+    "url"
+   ],
+   "cases": 10,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory",
+    "url"
+   ],
+   "private": []
+  },
+  "test_engine": {
+   "size": 66,
+   "defs": 6,
+   "asyncs": 6,
+   "classes": 0,
+   "fix": 0,
+   "param": 3,
+   "mods": [
+    "policy"
+   ],
+   "imports": [
+    "json",
+    "modules.policy.domain.verify_result",
+    "pytest",
+    "tests.support.workflow"
+   ],
+   "args": [
+    "commit",
+    "phase",
+    "runtime",
+    "summary",
+    "timeout"
+   ],
+   "cases": 11,
+   "resolved": [
+    "commit",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "phase",
+    "request",
+    "runtime",
+    "schema_dsn",
+    "summary",
+    "timeout",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_environment_profiles": {
+   "size": 157,
+   "defs": 5,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "onboarding"
+   ],
+   "imports": [
+    "hashlib",
+    "json",
+    "modules.bootstrap.infrastructure.portal_verifier",
+    "modules.onboarding.infrastructure",
+    "os",
+    "pathlib",
+    "psycopg.conninfo",
+    "pytest",
+    "shutil",
+    "subprocess",
+    "tests.test_management_api",
+    "tests.test_setup_jobs"
+   ],
+   "args": [
+    "monkeypatch",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 5,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.test_management_api._login",
+    "tests.test_management_api._register",
+    "tests.test_setup_jobs._setup"
+   ]
+  },
+  "test_external_review": {
+   "size": 68,
+   "defs": 1,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [],
+   "imports": [
+    "asyncio",
+    "json",
+    "psycopg",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "uuid"
+   ],
+   "args": [
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_github_review": {
+   "size": 189,
+   "defs": 2,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "project",
+    "verification"
+   ],
+   "imports": [
+    "base64",
+    "cryptography.hazmat.primitives",
+    "cryptography.hazmat.primitives.asymmetric",
+    "httpx",
+    "json",
+    "modules.project.domain.registration",
+    "modules.verification.infrastructure",
+    "pytest",
+    "types",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "tmp_path"
+   ],
+   "cases": 2,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_host": {
+   "size": 37,
+   "defs": 2,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [],
+   "imports": [
+    "httpx",
+    "pytest",
+    "tests.gitrepo",
+    "tests.support.mcp"
+   ],
+   "args": [
+    "host",
+    "mcp_target",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 3,
+   "resolved": [
+    "event_loop_policy",
+    "host",
+    "isolate_config",
+    "isolate_session_config",
+    "mcp_target",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_isolated_executor": {
+   "size": 867,
+   "defs": 48,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 5,
+   "mods": [
+    "bootstrap",
+    "project",
+    "verification"
+   ],
+   "imports": [
+    "json",
+    "modules.bootstrap.infrastructure",
+    "modules.bootstrap.infrastructure.managed_runtime",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.infrastructure.process_execution",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.application.execution",
+    "modules.verification.application.verifier",
+    "modules.verification.infrastructure",
+    "modules.verification.infrastructure.isolated_executor",
+    "os",
+    "pytest",
+    "shutil",
+    "socket",
+    "subprocess",
+    "sys",
+    "tempfile",
+    "tests.gitrepo",
+    "time",
+    "types",
+    "uuid"
+   ],
+   "args": [
+    "breakage",
+    "code",
+    "failing",
+    "monkeypatch",
+    "name",
+    "network",
+    "script",
+    "tmp_path"
+   ],
+   "cases": 60,
+   "resolved": [
+    "breakage",
+    "code",
+    "event_loop_policy",
+    "failing",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "name",
+    "network",
+    "request",
+    "script",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_legacy_resources": {
+   "size": 10,
+   "defs": 1,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "ops"
+   ],
+   "imports": [
+    "modules.ops.infrastructure",
+    "pathlib"
+   ],
+   "args": [],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_llm": {
+   "size": 50,
+   "defs": 5,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 4,
+   "mods": [
+    "policy"
+   ],
+   "imports": [
+    "modules.policy.domain",
+    "pytest",
+    "tests.support.workflow"
+   ],
+   "args": [
+    "action",
+    "category",
+    "instruction",
+    "runtime",
+    "verdict"
+   ],
+   "cases": 20,
+   "resolved": [
+    "action",
+    "category",
+    "event_loop_policy",
+    "instruction",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "runtime",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory",
+    "verdict"
+   ],
+   "private": []
+  },
+  "test_llm_attempts": {
+   "size": 46,
+   "defs": 2,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "ops"
+   ],
+   "imports": [
+    "contextlib",
+    "modules.ops.infrastructure.sqlite_schema",
+    "modules.ops.infrastructure.sqlite_snapshot",
+    "pytest"
+   ],
+   "args": [
+    "outcome",
+    "tmp_path"
+   ],
+   "cases": 3,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "outcome",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_llm_canary": {
+   "size": 21,
+   "defs": 1,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [],
+   "imports": [
+    "json",
+    "psycopg",
+    "tests.support.workflow"
+   ],
+   "args": [
+    "caplog",
+    "runtime",
+    "schema_dsn"
+   ],
+   "cases": 1,
+   "resolved": [
+    "caplog",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "runtime",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_managed_cutover": {
+   "size": 61,
+   "defs": 2,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "ops",
+    "project",
+    "workflow"
+   ],
+   "imports": [
+    "argparse",
+    "contextlib",
+    "hashlib",
+    "json",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.ops.infrastructure.sqlite_schema",
+    "modules.ops.infrastructure.sqlite_snapshot",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_registry",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "psycopg",
+    "pytest",
+    "tests.test_management_api",
+    "tools.import_legacy",
+    "uuid"
+   ],
+   "args": [
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 2,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_managed_mcp": {
+   "size": 127,
+   "defs": 1,
+   "asyncs": 0,
+   "classes": 2,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "project"
+   ],
+   "imports": [
+    "concurrent.futures",
+    "json",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.project_router",
+    "modules.bootstrap.interface.server",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_registry",
+    "os",
+    "pytest",
+    "starlette.testclient",
+    "tests.test_auth",
+    "uuid"
+   ],
+   "args": [
+    "tmp_path"
+   ],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_managed_report_storage": {
+   "size": 108,
+   "defs": 1,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "project",
+    "workflow"
+   ],
+   "imports": [
+    "concurrent.futures",
+    "dataclasses",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_budget",
+    "modules.project.infrastructure.project_registry",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "os",
+    "psycopg.errors",
+    "pytest",
+    "uuid"
+   ],
+   "args": [],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_managed_verifier": {
+   "size": 50,
+   "defs": 1,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "verification"
+   ],
+   "imports": [
+    "modules.bootstrap.infrastructure.process_execution",
+    "modules.verification.application.verifier",
+    "os",
+    "pathlib",
+    "subprocess",
+    "sys",
+    "tempfile",
+    "unittest",
+    "unittest.mock"
+   ],
+   "args": [
+    "self"
+   ],
+   "cases": 1,
+   "resolved": [
+    "_unittest_setUpClass_fixture_ManagedVerifierTests",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_managed_workflow_e2e": {
+   "size": 268,
+   "defs": 1,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "project",
+    "verification",
+    "workflow"
+   ],
+   "imports": [
+    "asyncio",
+    "hashlib",
+    "httpx",
+    "json",
+    "modules.bootstrap.infrastructure.managed_runtime",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.server",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.infrastructure.isolated_executor",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "os",
+    "pathlib",
+    "psycopg",
+    "pytest",
+    "sys",
+    "tests.conftest",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "stop_during",
+    "strict_isolation",
+    "tmp_path"
+   ],
+   "cases": 5,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "stop_during",
+    "strict_isolation",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_management_accounts_api": {
+   "size": 182,
+   "defs": 8,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 2,
+   "param": 0,
+   "mods": [
+    "access",
+    "bootstrap",
+    "project"
+   ],
+   "imports": [
+    "modules.access.infrastructure",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.management",
+    "modules.project.infrastructure.project_registry",
+    "os",
+    "psycopg",
+    "psycopg.conninfo",
+    "pytest",
+    "starlette.testclient",
+    "uuid"
+   ],
+   "args": [
+    "dsn"
+   ],
+   "cases": 8,
+   "resolved": [
+    "cheap_scrypt",
+    "dsn",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_management_api": {
+   "size": 344,
+   "defs": 10,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 1,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "platform",
+    "project"
+   ],
+   "imports": [
+    "asyncio",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.management",
+    "modules.bootstrap.interface.project_router",
+    "modules.platform.git_branch",
+    "modules.project.domain.management",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure",
+    "modules.project.infrastructure.project_registry",
+    "os",
+    "psycopg",
+    "psycopg.conninfo",
+    "pytest",
+    "starlette.testclient",
+    "types",
+    "uuid"
+   ],
+   "args": [
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 10,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_management_git_credentials_api": {
+   "size": 174,
+   "defs": 8,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 3,
+   "param": 1,
+   "mods": [
+    "access",
+    "bootstrap",
+    "project"
+   ],
+   "imports": [
+    "modules.access.infrastructure",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.management",
+    "modules.project.infrastructure.project_registry",
+    "os",
+    "psycopg",
+    "psycopg.conninfo",
+    "pytest",
+    "starlette.testclient",
+    "uuid"
+   ],
+   "args": [
+    "body",
+    "dsn",
+    "keys"
+   ],
+   "cases": 16,
+   "resolved": [
+    "body",
+    "cheap_scrypt",
+    "dsn",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "keys",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_management_headers": {
+   "size": 28,
+   "defs": 2,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap"
+   ],
+   "imports": [
+    "modules.bootstrap.interface.management",
+    "pytest",
+    "starlette.testclient"
+   ],
+   "args": [
+    "tmp_path"
+   ],
+   "cases": 2,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_management_login_throttle": {
+   "size": 102,
+   "defs": 3,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap"
+   ],
+   "imports": [
+    "collections",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.management",
+    "os",
+    "psycopg",
+    "pytest",
+    "starlette.testclient",
+    "threading"
+   ],
+   "args": [],
+   "cases": 3,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_mcp_pytest_diagnostics": {
+   "size": 146,
+   "defs": 3,
+   "asyncs": 2,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "project",
+    "verification"
+   ],
+   "imports": [
+    "json",
+    "modules.bootstrap.infrastructure.managed_runtime",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.server",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.infrastructure.pytest_diagnostics",
+    "os",
+    "pytest",
+    "shlex",
+    "subprocess",
+    "sys",
+    "tests.conftest",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "tests.test_management_api",
+    "uuid"
+   ],
+   "args": [
+    "scenario",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 5,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "scenario",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_mcp_v2": {
+   "size": 68,
+   "defs": 3,
+   "asyncs": 2,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap"
+   ],
+   "imports": [
+    "httpx",
+    "json",
+    "modules.bootstrap.infrastructure.managed_runtime",
+    "modules.bootstrap.interface.server",
+    "psycopg",
+    "tests.conftest",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "tests.test_auth"
+   ],
+   "args": [
+    "mcp_target",
+    "monkeypatch",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 3,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "mcp_target",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_merge_github": {
+   "size": 252,
+   "defs": 8,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 6,
+   "mods": [
+    "project",
+    "verification"
+   ],
+   "imports": [
+    "contextlib",
+    "cryptography.hazmat.primitives",
+    "cryptography.hazmat.primitives.asymmetric",
+    "httpx",
+    "json",
+    "modules.project.domain.registration",
+    "modules.verification.application.merge",
+    "modules.verification.infrastructure.github_merge",
+    "modules.verification.infrastructure.github_review",
+    "pytest",
+    "types"
+   ],
+   "args": [
+    "change",
+    "key",
+    "lost",
+    "mode",
+    "override",
+    "tamper",
+    "tip",
+    "tmp_path"
+   ],
+   "cases": 34,
+   "resolved": [
+    "change",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "key",
+    "lost",
+    "mode",
+    "monkeypatch",
+    "override",
+    "request",
+    "tamper",
+    "tip",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_merge_worker": {
+   "size": 189,
+   "defs": 1,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "access",
+    "bootstrap",
+    "project",
+    "verification"
+   ],
+   "imports": [
+    "contextlib",
+    "httpx",
+    "modules.access.domain.identity",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.project.application.project_routing",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.application.actions",
+    "modules.verification.application.merge",
+    "modules.verification.application.preflight",
+    "modules.verification.application.review_submission",
+    "modules.verification.infrastructure.merge_queue",
+    "modules.verification.infrastructure.preflight_queue",
+    "psycopg",
+    "pytest",
+    "tests.test_management_api",
+    "types",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "scenario",
+    "schema_dsn"
+   ],
+   "cases": 14,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "scenario",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.test_management_api._login",
+    "tests.test_management_api._register"
+   ]
+  },
+  "test_mp12_acceptance": {
+   "size": 662,
+   "defs": 19,
+   "asyncs": 19,
+   "classes": 0,
+   "fix": 1,
+   "param": 1,
+   "mods": [
+    "access",
+    "bootstrap",
+    "policy",
+    "project",
+    "verification",
+    "workflow"
+   ],
+   "imports": [
+    "asyncio",
+    "dataclasses",
+    "httpx",
+    "json",
+    "modules.access.interface.auth",
+    "modules.bootstrap.infrastructure.managed_runtime",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.server",
+    "modules.policy.domain.rules",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_budget",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.application.verifier",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "os",
+    "pathlib",
+    "psycopg",
+    "pytest",
+    "sys",
+    "tempfile",
+    "tests.conftest",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "threading",
+    "time",
+    "uuid"
+   ],
+   "args": [
+    "change",
+    "monkeypatch",
+    "registry",
+    "tmp_path"
+   ],
+   "cases": 21,
+   "resolved": [
+    "change",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "registry",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_mp12_limits": {
+   "size": 341,
+   "defs": 17,
+   "asyncs": 10,
+   "classes": 0,
+   "fix": 2,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "project",
+    "verification",
+    "workflow"
+   ],
+   "imports": [
+    "asyncio",
+    "json",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.application.verifier",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "psycopg",
+    "pytest",
+    "tests.test_mp12_acceptance",
+    "threading",
+    "uuid"
+   ],
+   "args": [
+    "key",
+    "monkeypatch",
+    "registry",
+    "store",
+    "tmp_path",
+    "value"
+   ],
+   "cases": 24,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "key",
+    "monkeypatch",
+    "registry",
+    "request",
+    "store",
+    "tmp_path",
+    "tmp_path_factory",
+    "value"
+   ],
+   "private": []
+  },
+  "test_mp12_shutdown": {
+   "size": 349,
+   "defs": 8,
+   "asyncs": 7,
+   "classes": 0,
+   "fix": 1,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "project",
+    "verification"
+   ],
+   "imports": [
+    "asyncio",
+    "httpx",
+    "json",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.server",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.application.verifier",
+    "os",
+    "pathlib",
+    "psycopg",
+    "pytest",
+    "signal",
+    "subprocess",
+    "sys",
+    "tests.conftest",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "tests.test_mp12_acceptance",
+    "textwrap",
+    "threading",
+    "time"
+   ],
+   "args": [
+    "caplog",
+    "monkeypatch",
+    "registry",
+    "tmp_path"
+   ],
+   "cases": 8,
+   "resolved": [
+    "caplog",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "registry",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.conftest._free_port"
+   ]
+  },
+  "test_notification_outbox": {
+   "size": 37,
+   "defs": 2,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 2,
+   "mods": [
+    "ops"
+   ],
+   "imports": [
+    "concurrent.futures",
+    "contextlib",
+    "modules.ops.infrastructure.sqlite_schema",
+    "modules.ops.infrastructure.sqlite_snapshot",
+    "pytest"
+   ],
+   "args": [
+    "state",
+    "tmp_path"
+   ],
+   "cases": 4,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "state",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_pat_review": {
+   "size": 111,
+   "defs": 3,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 1,
+   "param": 1,
+   "mods": [
+    "project",
+    "verification"
+   ],
+   "imports": [
+    "httpx",
+    "json",
+    "modules.project.domain.registration",
+    "modules.verification.infrastructure",
+    "pytest",
+    "types",
+    "uuid"
+   ],
+   "args": [
+    "invalid",
+    "monkeypatch",
+    "pat",
+    "tmp_path"
+   ],
+   "cases": 11,
+   "resolved": [
+    "event_loop_policy",
+    "invalid",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "pat",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_ping": {
+   "size": 26,
+   "defs": 2,
+   "asyncs": 2,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [],
+   "imports": [
+    "json",
+    "pytest",
+    "tests.support.mcp"
+   ],
+   "args": [
+    "mcp_target",
+    "request_id"
+   ],
+   "cases": 6,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "mcp_target",
+    "monkeypatch",
+    "request",
+    "request_id",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_portal_activation": {
+   "size": 190,
+   "defs": 3,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "access",
+    "bootstrap",
+    "onboarding",
+    "project"
+   ],
+   "imports": [
+    "json",
+    "modules.access.infrastructure.credential_vault",
+    "modules.bootstrap.infrastructure.managed_runtime",
+    "modules.bootstrap.infrastructure.portal_verifier",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.management",
+    "modules.onboarding.application.automatic_activation",
+    "modules.onboarding.application.portal_activation",
+    "modules.onboarding.domain.activation",
+    "modules.onboarding.infrastructure.automatic_activation",
+    "modules.onboarding.infrastructure.portal_activation",
+    "modules.onboarding.infrastructure.setup_jobs",
+    "modules.project.application.project_routing",
+    "modules.project.infrastructure.project_registry",
+    "pathlib",
+    "psycopg",
+    "psycopg.types.json",
+    "starlette.testclient",
+    "tests.test_management_api",
+    "unittest.mock",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 3,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.test_management_api._register"
+   ]
+  },
+  "test_postgres_migration_upgrade": {
+   "size": 41,
+   "defs": 1,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap"
+   ],
+   "imports": [
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "psycopg",
+    "tests.test_management_api"
+   ],
+   "args": [
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_preflight": {
+   "size": 309,
+   "defs": 4,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 1,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "project",
+    "verification",
+    "workflow"
+   ],
+   "imports": [
+    "concurrent.futures",
+    "dataclasses",
+    "hashlib",
+    "httpx",
+    "json",
+    "modules.bootstrap.infrastructure.managed_runtime",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.infrastructure.process_execution",
+    "modules.bootstrap.interface.server",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.application.verifier",
+    "modules.verification.infrastructure.isolated_executor",
+    "modules.verification.infrastructure.preflight_queue",
+    "modules.verification.infrastructure.verifier_execution",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "os",
+    "psycopg",
+    "psycopg.conninfo",
+    "psycopg.types.json",
+    "pytest",
+    "sys",
+    "tests.conftest",
+    "tests.gitrepo",
+    "time",
+    "types",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "registry",
+    "tmp_path"
+   ],
+   "cases": 4,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "registry",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_project_registry": {
+   "size": 56,
+   "defs": 2,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "project"
+   ],
+   "imports": [
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_registry",
+    "os",
+    "psycopg.errors",
+    "pytest",
+    "uuid"
+   ],
+   "args": [],
+   "cases": 2,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_r13": {
+   "size": 94,
+   "defs": 2,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 2,
+   "mods": [
+    "ops",
+    "verification"
+   ],
+   "imports": [
+    "contextlib",
+    "hashlib",
+    "httpx",
+    "json",
+    "modules.ops.infrastructure.sqlite_schema",
+    "modules.ops.infrastructure.sqlite_snapshot",
+    "modules.verification.application.execution",
+    "modules.verification.application.verifier",
+    "psycopg",
+    "pytest",
+    "sqlite3",
+    "tests.gitrepo",
+    "tests.support.mcp"
+   ],
+   "args": [
+    "caplog",
+    "code",
+    "damage",
+    "failure",
+    "monkeypatch",
+    "phase",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 12,
+   "resolved": [
+    "caplog",
+    "code",
+    "damage",
+    "event_loop_policy",
+    "failure",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "phase",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_r15": {
+   "size": 99,
+   "defs": 3,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 2,
+   "mods": [
+    "bootstrap",
+    "ops",
+    "verification",
+    "workflow"
+   ],
+   "imports": [
+    "contextlib",
+    "json",
+    "modules.bootstrap.infrastructure.process_execution",
+    "modules.ops.infrastructure.sqlite_schema",
+    "modules.ops.infrastructure.sqlite_snapshot",
+    "modules.verification.application.execution",
+    "modules.verification.application.verifier",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "psycopg",
+    "pytest",
+    "tests.gitrepo",
+    "tests.support.mcp"
+   ],
+   "args": [
+    "commits",
+    "counts",
+    "journal",
+    "monkeypatch",
+    "schema_dsn",
+    "tmp_path",
+    "verdicts"
+   ],
+   "cases": 7,
+   "resolved": [
+    "commits",
+    "counts",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "journal",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory",
+    "verdicts"
+   ],
+   "private": []
+  },
+  "test_r2_integration": {
+   "size": 112,
+   "defs": 2,
+   "asyncs": 2,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "verification",
+    "workflow"
+   ],
+   "imports": [
+    "asyncio",
+    "json",
+    "modules.bootstrap.infrastructure.managed_runtime",
+    "modules.bootstrap.interface.server",
+    "modules.verification.application.verifier",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "pytest",
+    "tests.conftest",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "threading",
+    "unittest.mock"
+   ],
+   "args": [
+    "fault",
+    "monkeypatch",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 4,
+   "resolved": [
+    "event_loop_policy",
+    "fault",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_r3_integration": {
+   "size": 118,
+   "defs": 2,
+   "asyncs": 2,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [],
+   "imports": [
+    "json",
+    "psycopg",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "tests.test_r2_integration",
+    "tests.test_task_commit",
+    "tests.test_task_manifest"
+   ],
+   "args": [
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 2,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_r6_acceptance": {
+   "size": 141,
+   "defs": 1,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "workflow"
+   ],
+   "imports": [
+    "asyncio",
+    "json",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "os",
+    "psycopg",
+    "pytest",
+    "subprocess",
+    "sys",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "tests.test_r2_integration",
+    "tests.test_task_manifest"
+   ],
+   "args": [
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_r7_acceptance": {
+   "size": 80,
+   "defs": 1,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [],
+   "imports": [
+    "asyncio",
+    "json",
+    "psycopg",
+    "pytest",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "tests.test_task_manifest"
+   ],
+   "args": [
+    "budget",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 2,
+   "resolved": [
+    "budget",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_release_policy": {
+   "size": 128,
+   "defs": 5,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 2,
+   "mods": [
+    "access",
+    "bootstrap",
+    "project"
+   ],
+   "imports": [
+    "modules.access.domain.identity",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.project.domain.management",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_registry",
+    "modules.project.infrastructure.workflow_queries",
+    "psycopg",
+    "pytest",
+    "tests.test_management_api",
+    "uuid"
+   ],
+   "args": [
+    "changes",
+    "configuration",
+    "schema_dsn"
+   ],
+   "cases": 16,
+   "resolved": [
+    "changes",
+    "configuration",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.test_management_api._login",
+    "tests.test_management_api._register"
+   ]
+  },
+  "test_report_status": {
+   "size": 49,
+   "defs": 1,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "workflow"
+   ],
+   "imports": [
+    "httpx",
+    "json",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "psycopg",
+    "tests.support.mcp",
+    "uuid"
+   ],
+   "args": [
+    "mcp_target",
+    "schema_dsn"
+   ],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "mcp_target",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_report_tool": {
+   "size": 61,
+   "defs": 5,
+   "asyncs": 5,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "workflow"
+   ],
+   "imports": [
+    "asyncio",
+    "json",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "psycopg",
+    "tests.support.mcp",
+    "time"
+   ],
+   "args": [
+    "mcp_target",
+    "monkeypatch",
+    "schema_dsn"
+   ],
+   "cases": 5,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "mcp_target",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_request_registry": {
+   "size": 56,
+   "defs": 4,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "workflow"
+   ],
+   "imports": [
+    "concurrent.futures",
+    "dataclasses",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "pytest",
+    "tests.support.workflow",
+    "uuid"
+   ],
+   "args": [
+    "runtime"
+   ],
+   "cases": 4,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "runtime",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_review_submission": {
+   "size": 59,
+   "defs": 1,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "access",
+    "bootstrap",
+    "project",
+    "verification"
+   ],
+   "imports": [
+    "modules.access.domain.identity",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.infrastructure.preflight_queue",
+    "psycopg",
+    "pytest",
+    "tests.test_management_api",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "schema_dsn"
+   ],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_review_workflow": {
+   "size": 77,
+   "defs": 1,
+   "asyncs": 1,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "project",
+    "verification"
+   ],
+   "imports": [
+    "asyncio",
+    "json",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.change_review",
+    "modules.bootstrap.interface.project_router",
+    "modules.bootstrap.interface.server",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.application.preflight",
+    "modules.verification.application.review_submission",
+    "modules.verification.infrastructure.preflight_queue",
+    "psycopg",
+    "tests.conftest",
+    "tests.support.mcp",
+    "tests.test_management_api",
+    "types",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.test_management_api._login",
+    "tests.test_management_api._register"
+   ]
+  },
+  "test_reviewer_provider": {
+   "size": 120,
+   "defs": 5,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 1,
+   "param": 2,
+   "mods": [
+    "access",
+    "bootstrap"
+   ],
+   "imports": [
+    "httpx",
+    "json",
+    "modules.access.infrastructure",
+    "modules.access.infrastructure.credential_vault",
+    "modules.access.infrastructure.reviewer_provider",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.interface.management",
+    "psycopg",
+    "pytest",
+    "starlette.testclient",
+    "tests.test_management_api"
+   ],
+   "args": [
+    "monkeypatch",
+    "probe",
+    "schema_dsn",
+    "stream",
+    "url"
+   ],
+   "cases": 13,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "probe",
+    "request",
+    "schema_dsn",
+    "stream",
+    "tmp_path",
+    "tmp_path_factory",
+    "url"
+   ],
+   "private": []
+  },
+  "test_reviewer_worker": {
+   "size": 75,
+   "defs": 2,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [],
+   "imports": [
+    "asyncio",
+    "hashlib",
+    "json",
+    "mcp_tool.reviewer",
+    "os",
+    "pathlib",
+    "tests.gitrepo",
+    "types",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "tmp_path"
+   ],
+   "cases": 2,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_rules": {
+   "size": 119,
+   "defs": 16,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 3,
+   "mods": [
+    "policy",
+    "verification"
+   ],
+   "imports": [
+    "modules.policy.domain",
+    "modules.verification.application.verifier",
+    "pytest"
+   ],
+   "args": [
+    "md",
+    "phase",
+    "status",
+    "tasks"
+   ],
+   "cases": 28,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "md",
+    "monkeypatch",
+    "phase",
+    "request",
+    "status",
+    "tasks",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_setup_cancel_invalidate": {
+   "size": 277,
+   "defs": 7,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "onboarding"
+   ],
+   "imports": [
+    "modules.bootstrap.infrastructure.portal_verifier",
+    "modules.onboarding.infrastructure",
+    "os",
+    "pytest",
+    "tests.test_management_api",
+    "tests.test_setup_jobs",
+    "threading",
+    "time",
+    "uuid"
+   ],
+   "args": [
+    "expected",
+    "monkeypatch",
+    "phase",
+    "schema_dsn"
+   ],
+   "cases": 9,
+   "resolved": [
+    "event_loop_policy",
+    "expected",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "phase",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.test_management_api._login",
+    "tests.test_management_api._register",
+    "tests.test_setup_jobs._jobs",
+    "tests.test_setup_jobs._setup",
+    "tests.test_setup_jobs._steps",
+    "tests.test_management_api._client"
+   ]
+  },
+  "test_setup_https_e2e": {
+   "size": 163,
+   "defs": 1,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "access",
+    "bootstrap"
+   ],
+   "imports": [
+    "contextlib",
+    "modules.access.infrastructure.credential_vault",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "os",
+    "pathlib",
+    "pytest",
+    "subprocess",
+    "sys",
+    "tests.gitrepo",
+    "tests.test_management_api",
+    "tests.test_management_git_credentials_api",
+    "time",
+    "urllib.parse",
+    "uuid"
+   ],
+   "args": [
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_setup_job_cancel_running": {
+   "size": 348,
+   "defs": 12,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "onboarding"
+   ],
+   "imports": [
+    "modules.bootstrap.infrastructure.portal_verifier",
+    "modules.onboarding.infrastructure",
+    "modules.onboarding.infrastructure.setup_state",
+    "os",
+    "psycopg",
+    "pytest",
+    "signal",
+    "stat",
+    "tests.test_management_api",
+    "tests.test_setup_cancel_invalidate",
+    "tests.test_setup_jobs",
+    "threading",
+    "time",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "round_",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 23,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "round_",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.test_management_api._login",
+    "tests.test_management_api._register",
+    "tests.test_setup_cancel_invalidate._anonymous",
+    "tests.test_setup_cancel_invalidate._cancel",
+    "tests.test_setup_cancel_invalidate._queue",
+    "tests.test_setup_cancel_invalidate._revisions",
+    "tests.test_setup_jobs._jobs",
+    "tests.test_setup_jobs._setup",
+    "tests.test_setup_jobs._steps"
+   ]
+  },
+  "test_setup_job_limits": {
+   "size": 298,
+   "defs": 18,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 1,
+   "param": 2,
+   "mods": [
+    "bootstrap",
+    "onboarding"
+   ],
+   "imports": [
+    "json",
+    "logging",
+    "modules.bootstrap.infrastructure.portal_verifier",
+    "modules.bootstrap.interface",
+    "modules.onboarding.infrastructure",
+    "modules.onboarding.infrastructure.setup_jobs",
+    "os",
+    "psycopg",
+    "pytest",
+    "stat",
+    "sys",
+    "tests.test_management_api",
+    "tests.test_setup_cancel_invalidate",
+    "tests.test_setup_jobs",
+    "threading",
+    "time",
+    "uuid"
+   ],
+   "args": [
+    "caplog",
+    "expected",
+    "failure",
+    "limits",
+    "monkeypatch",
+    "name",
+    "schema_dsn",
+    "tmp_path",
+    "value"
+   ],
+   "cases": 31,
+   "resolved": [
+    "caplog",
+    "event_loop_policy",
+    "expected",
+    "failure",
+    "isolate_config",
+    "isolate_session_config",
+    "limits",
+    "monkeypatch",
+    "name",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory",
+    "value"
+   ],
+   "private": [
+    "tests.test_management_api._login",
+    "tests.test_management_api._register",
+    "tests.test_setup_cancel_invalidate._queue",
+    "tests.test_setup_jobs._jobs",
+    "tests.test_setup_jobs._setup",
+    "tests.test_setup_jobs._steps"
+   ]
+  },
+  "test_setup_jobs": {
+   "size": 250,
+   "defs": 12,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "onboarding"
+   ],
+   "imports": [
+    "modules.bootstrap.infrastructure.portal_verifier",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.onboarding.infrastructure",
+    "modules.onboarding.infrastructure.setup_state",
+    "os",
+    "psycopg",
+    "pytest",
+    "tests.test_management_api",
+    "threading",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 12,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.test_management_api._client",
+    "tests.test_management_api._login",
+    "tests.test_management_api._register"
+   ]
+  },
+  "test_setup_worker": {
+   "size": 179,
+   "defs": 10,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "bootstrap",
+    "onboarding"
+   ],
+   "imports": [
+    "modules.bootstrap.infrastructure.portal_verifier",
+    "modules.bootstrap.interface",
+    "modules.onboarding.application.setup_worker",
+    "modules.onboarding.infrastructure",
+    "os",
+    "psycopg",
+    "pytest",
+    "signal",
+    "tests.test_management_api",
+    "tests.test_setup_jobs",
+    "threading",
+    "time"
+   ],
+   "args": [
+    "monkeypatch",
+    "schema_dsn"
+   ],
+   "cases": 10,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": [
+    "tests.test_setup_jobs._jobs",
+    "tests.test_setup_jobs._setup",
+    "tests.test_setup_jobs._steps"
+   ]
+  },
+  "test_show_history": {
+   "size": 33,
+   "defs": 1,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [],
+   "imports": [
+    "json",
+    "pathlib",
+    "pytest",
+    "subprocess",
+    "sys"
+   ],
+   "args": [
+    "first",
+    "flags",
+    "tmp_path"
+   ],
+   "cases": 2,
+   "resolved": [
+    "event_loop_policy",
+    "first",
+    "flags",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_signature": {
+   "size": 38,
+   "defs": 5,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "verification"
+   ],
+   "imports": [
+    "modules.verification.application.verifier"
+   ],
+   "args": [],
+   "cases": 5,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_sqlite_pg_rehearsal": {
+   "size": 100,
+   "defs": 1,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 0,
+   "mods": [
+    "ops"
+   ],
+   "imports": [
+    "concurrent.futures",
+    "contextlib",
+    "hashlib",
+    "modules.ops.infrastructure",
+    "modules.ops.infrastructure.sqlite_schema",
+    "os",
+    "psycopg",
+    "pytest",
+    "threading",
+    "uuid"
+   ],
+   "args": [
+    "monkeypatch",
+    "tmp_path"
+   ],
+   "cases": 1,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_storage": {
+   "size": 760,
+   "defs": 38,
+   "asyncs": 2,
+   "classes": 0,
+   "fix": 4,
+   "param": 15,
+   "mods": [
+    "bootstrap",
+    "ops",
+    "project",
+    "verification",
+    "workflow"
+   ],
+   "imports": [
+    "argparse",
+    "concurrent.futures",
+    "contextlib",
+    "datetime",
+    "hashlib",
+    "json",
+    "modules.bootstrap.infrastructure.postgres_migrations",
+    "modules.bootstrap.infrastructure.process_execution",
+    "modules.ops.infrastructure",
+    "modules.ops.infrastructure.sqlite_schema",
+    "modules.ops.infrastructure.sqlite_snapshot",
+    "modules.project.application.project_routing",
+    "modules.project.domain.registration",
+    "modules.project.infrastructure.project_budget",
+    "modules.project.infrastructure.project_registry",
+    "modules.verification.application.execution",
+    "modules.verification.application.verifier",
+    "modules.workflow.application.managed_workflow",
+    "modules.workflow.infrastructure.managed_report_storage",
+    "os",
+    "pathlib",
+    "psycopg",
+    "pytest",
+    "shlex",
+    "sqlite3",
+    "subprocess",
+    "sys",
+    "tests.test_management_api",
+    "threading",
+    "time",
+    "tools",
+    "unittest.mock",
+    "uuid"
+   ],
+   "args": [
+    "calls",
+    "caplog",
+    "capsys",
+    "checkpoint",
+    "contents",
+    "count",
+    "cutoff",
+    "durable",
+    "evidence",
+    "expected",
+    "failure",
+    "field",
+    "first_safe",
+    "message",
+    "mirror",
+    "mismatch",
+    "missing",
+    "monkeypatch",
+    "schema_dsn",
+    "scope",
+    "sequence",
+    "sig",
+    "source",
+    "target",
+    "tmp_path",
+    "value",
+    "variant"
+   ],
+   "cases": 95,
+   "resolved": [
+    "calls",
+    "caplog",
+    "capsys",
+    "checkpoint",
+    "contents",
+    "count",
+    "cutoff",
+    "durable",
+    "event_loop_policy",
+    "evidence",
+    "expected",
+    "failure",
+    "field",
+    "first_safe",
+    "isolate_config",
+    "isolate_session_config",
+    "message",
+    "mirror",
+    "mismatch",
+    "missing",
+    "monkeypatch",
+    "request",
+    "schema_dsn",
+    "scope",
+    "sequence",
+    "sig",
+    "source",
+    "target",
+    "tmp_path",
+    "tmp_path_factory",
+    "value",
+    "variant"
+   ],
+   "private": []
+  },
+  "test_task_commit": {
+   "size": 113,
+   "defs": 4,
+   "asyncs": 2,
+   "classes": 0,
+   "fix": 1,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "policy",
+    "verification"
+   ],
+   "imports": [
+    "json",
+    "modules.bootstrap.infrastructure.process_execution",
+    "modules.policy.domain.task_manifest",
+    "modules.verification.application.verifier",
+    "psycopg",
+    "pytest",
+    "tests.gitrepo",
+    "tests.support.mcp",
+    "tests.test_task_manifest"
+   ],
+   "args": [
+    "failure",
+    "pilot",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 5,
+   "resolved": [
+    "event_loop_policy",
+    "failure",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "pilot",
+    "request",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_task_manifest": {
+   "size": 49,
+   "defs": 4,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "policy"
+   ],
+   "imports": [
+    "modules.policy.domain.task_manifest",
+    "pytest",
+    "tests.gitrepo",
+    "tests.support.mcp"
+   ],
+   "args": [
+    "rows",
+    "schema_dsn",
+    "tmp_path"
+   ],
+   "cases": 7,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "rows",
+    "schema_dsn",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_verifier": {
+   "size": 274,
+   "defs": 21,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 1,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "verification"
+   ],
+   "imports": [
+    "modules.bootstrap.infrastructure.process_execution",
+    "modules.verification.application.verifier",
+    "os",
+    "pytest",
+    "subprocess",
+    "sys",
+    "tests.gitrepo",
+    "threading",
+    "time"
+   ],
+   "args": [
+    "bad",
+    "monkeypatch",
+    "sb",
+    "tmp_path"
+   ],
+   "cases": 38,
+   "resolved": [
+    "bad",
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "sb",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  },
+  "test_verifier_abort": {
+   "size": 303,
+   "defs": 13,
+   "asyncs": 0,
+   "classes": 0,
+   "fix": 0,
+   "param": 1,
+   "mods": [
+    "bootstrap",
+    "verification"
+   ],
+   "imports": [
+    "contextlib",
+    "modules.bootstrap.infrastructure.process_execution",
+    "modules.verification.application.verifier",
+    "modules.verification.infrastructure",
+    "os",
+    "pytest",
+    "signal",
+    "subprocess",
+    "sys",
+    "tests.gitrepo",
+    "threading",
+    "time"
+   ],
+   "args": [
+    "monkeypatch",
+    "script",
+    "tmp_path"
+   ],
+   "cases": 14,
+   "resolved": [
+    "event_loop_policy",
+    "isolate_config",
+    "isolate_session_config",
+    "monkeypatch",
+    "request",
+    "script",
+    "tmp_path",
+    "tmp_path_factory"
+   ],
+   "private": []
+  }
+ }
+}

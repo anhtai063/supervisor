@@ -11,8 +11,6 @@ import pytest
 
 from uuid import uuid4
 
-from modules.bootstrap.infrastructure.process_execution import build_process_execution
-from modules.verification.application.verifier import Verifier
 from tests.support.workflow import runtime
 
 
@@ -73,7 +71,7 @@ def test_windows_descendants_stop_after_timeout_or_supervisor_exit(tmp_path, cra
     )
     command = [sys.executable, "-c", code]
     if crash:
-        source = str(Path(__file__).resolve().parents[1] / "src" / "backend")
+        source = str(Path(__file__).resolve().parents[2] / "src" / "backend")
         driver = (
             "import os, sys, tempfile, time; from pathlib import Path;"
             f"sys.path.insert(0, {source!r}); from modules.verification.infrastructure.windows_job import launch\n"
@@ -84,6 +82,9 @@ def test_windows_descendants_stop_after_timeout_or_supervisor_exit(tmp_path, cra
         )
         assert subprocess.run([sys.executable, "-c", driver], timeout=10).returncode == 17
     else:
+        from modules.verification.testing.verifier import Verifier
+        from modules.verification.testing.execution import build_process_execution
+
         result = Verifier("", "", "", 3,
                           execution_factory=build_process_execution)._run(command, None, 3, dict(os.environ))
         assert result.timed_out

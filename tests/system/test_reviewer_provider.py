@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from modules.access.infrastructure.reviewer_provider import Provider, ProviderError, connection_test, validate_url
+from modules.access.testing.provider import Provider, ProviderError, connection_test, validate_url
 
 
 @pytest.mark.parametrize("url", [
@@ -77,11 +77,11 @@ def test_management_provider_requires_admin_and_keeps_key_private(schema_dsn, mo
     import psycopg
     from starlette.testclient import TestClient
 
-    from modules.access.infrastructure import reviewer_provider
-    from modules.access.infrastructure.credential_vault import Keyring, new_key_entry
-    from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-    from modules.bootstrap.interface.management import build_management
-    from tests.test_management_api import ADMIN, ORIGIN, VIEWER
+    from modules.access.testing import provider as reviewer_provider
+    from modules.access.testing.vault import Keyring, new_key_entry
+    from tests.bootstrap.migrations import migrate_postgres
+    from tests.bootstrap.administration import build_management
+    from tests.support.management import ADMIN, ORIGIN, VIEWER
 
     monkeypatch.setenv("SUPERVISOR_REVIEWER_ALLOWED_ORIGINS", "https://provider.example.test")
     migrate_postgres(schema_dsn)
@@ -93,7 +93,7 @@ def test_management_provider_requires_admin_and_keeps_key_private(schema_dsn, mo
     def connection_test(provider, model):
         calls.append((model, provider.api_key.reveal()))
 
-    monkeypatch.setattr(reviewer_provider, "connection_test", connection_test)
+    reviewer_provider.patch_connection_test(monkeypatch, connection_test)
     data = {"base_url": "https://provider.example.test/v1", "strong_model": "strong-model",
             "cheap_model": "cheap-model", "api_key": secret}
 

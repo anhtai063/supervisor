@@ -1,17 +1,16 @@
 """MP-30-01: supervised setup worker lifecycle (PostgreSQL tests use one temporary schema per test)."""
 import os
-from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
+from tests.bootstrap.portal import portal_verifier
 import signal
 import threading
 import time
 
 import pytest
 
-from modules.onboarding.infrastructure import setup_jobs
-from modules.bootstrap.interface import setup_worker
-from modules.onboarding.application.setup_worker import WorkerAlreadyRunning, WorkerLost
-from tests.test_management_api import ADMIN, schema_dsn  # noqa: F401
-from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
+from modules.onboarding.testing import queue as setup_jobs
+from tests.bootstrap import worker as setup_worker
+from modules.onboarding.testing.worker import WorkerAlreadyRunning, WorkerLost
+from tests.support.setup_jobs import HOSTS, jobs as _jobs, setup as _setup, steps as _steps
 
 
 def worker_for(dsn, **kw):
@@ -58,7 +57,7 @@ def test_start_reconciles_interrupted_jobs_without_rerunning_them(schema_dsn, mo
     admin, project, db = _setup(schema_dsn)
     queue(admin, project)
     db.execute("UPDATE setup_jobs SET state='running'")  # what a crashed worker leaves behind
-    monkeypatch.setattr(setup_jobs, "execute", lambda *a: pytest.fail("an interrupted job must not be re-executed"))
+    setup_jobs.patch_execute(monkeypatch, lambda *a: pytest.fail("an interrupted job must not be re-executed"))
     worker = worker_for(schema_dsn)
     try:
         assert worker.start() == 1
@@ -110,7 +109,7 @@ def test_graceful_stop_finishes_the_running_job_and_takes_no_new_one(schema_dsn,
         assert release.wait(20)
         return {"ok": True}
 
-    monkeypatch.setattr(setup_jobs, "execute", slow)
+    setup_jobs.patch_execute(monkeypatch, slow)
     queue(admin, project)
     worker, outcome = worker_for(schema_dsn), []
     worker.start()
@@ -146,7 +145,7 @@ def test_idle_worker_stops_promptly(schema_dsn):
 
 def test_worker_processes_a_queued_job_then_idles(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
-    monkeypatch.setattr(setup_jobs, "execute", lambda *a: {"step": a[2]})
+    setup_jobs.patch_execute(monkeypatch, lambda *a: {"step": a[2]})
     queue(admin, project)
     worker, outcome = worker_for(schema_dsn), []
     worker.start()

@@ -10,7 +10,7 @@ from starlette.testclient import TestClient
 from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
 from modules.bootstrap.interface.server import Config
 from modules.bootstrap.interface.server import build_app
-from tests.test_auth import INIT
+from tests.support.auth import INIT
 
 
 def test_managed_mcp_routes_principals_without_opening_legacy_access(tmp_path):
@@ -18,17 +18,11 @@ def test_managed_mcp_routes_principals_without_opening_legacy_access(tmp_path):
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
 
-    from modules.project.domain.registration import ProjectRegistration
-    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from modules.project.testing.registry import registry_with_projects
     from modules.bootstrap.interface.project_router import ProjectRouter
 
     project_a, project_b, workflow_a, workflow_b = (uuid4() for _ in range(4))
-    registry = ProjectRegistry(dsn)
-    migrate_postgres(dsn)
-    for project, workflow in ((project_a, workflow_a), (project_b, workflow_b)):
-        registry.register(ProjectRegistration(
-            project, f"project-{project}", "Project", "", f"https://example.test/{project}", "main",
-        ), workflow)
+    registry = registry_with_projects(dsn, migrate_postgres, ((project_a, workflow_a), (project_b, workflow_b)))
     agent_a = registry.issue_agent_token(project_a)
     agent_b = registry.issue_agent_token(project_b)
     reviewer_a = registry.issue_reviewer_token(project_a)

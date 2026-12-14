@@ -1,7 +1,7 @@
 import pytest
 
 from modules.policy.domain import rules
-from modules.verification.application.verifier import VerifyResult
+from modules.policy.domain.verify_result import VerifyResult
 
 
 def res(status="pass", phase="test", code=0, timed_out=False, sig="s1", tasks="- [ ] a\n", log="LOG"):

@@ -14,7 +14,7 @@ async def test_existing_device_access(monkeypatch, state):
     from mcp.shared.exceptions import McpError
     from mcp.types import ErrorData
 
-    src = Path(__file__).resolve().parents[1] / "src"
+    src = Path(__file__).resolve().parents[2]
     monkeypatch.syspath_prepend(str(src / "cli"))
     monkeypatch.syspath_prepend(str(src / "mcp_tool" / "connector"))
     import supervisor_cli as cli
@@ -39,7 +39,7 @@ async def test_existing_device_access(monkeypatch, state):
 
 @pytest.mark.parametrize("outcome", ["approved", "expired", "wrong_repo"])
 def test_cli_device_approval(monkeypatch, capsys, outcome):
-    src = Path(__file__).resolve().parents[1] / "src"
+    src = Path(__file__).resolve().parents[2]
     monkeypatch.syspath_prepend(str(src / "cli"))
     monkeypatch.syspath_prepend(str(src / "mcp_tool" / "connector"))
     import supervisor_cli as cli

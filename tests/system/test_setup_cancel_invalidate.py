@@ -1,34 +1,24 @@
 """Cancelling queued setup jobs and invalidating setup steps through the management API."""
 import os
-from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
+from tests.bootstrap.portal import portal_verifier
 import threading
 import time
 from uuid import uuid4
 
 import pytest
 
-from modules.onboarding.infrastructure import setup_jobs
-from tests.test_management_api import ADMIN, VIEWER, _login, _register, schema_dsn  # noqa: F401
-from tests.test_setup_jobs import HOSTS, _jobs, _setup, _steps
-
-
-def _anonymous(dsn):
-    from tests.test_management_api import _client
-    return _client(dsn, "203.0.113.4")
-
-
-def _revisions(db, project):
-    return dict(db.execute("SELECT step,revision FROM project_setup_steps WHERE project_id=%s", (project,)).fetchall())
-
-
-def _queue(admin, project, step):
-    response = admin.post(f"/api/admin/projects/{project}/jobs", json={"step": step})
-    assert response.status_code == 202
-    return response.json()["id"]
-
-
-def _cancel(client, project, job):
-    return client.post(f"/api/admin/projects/{project}/jobs/{job}/cancel", json={})
+from modules.onboarding.testing import queue as setup_jobs
+from tests.support.management import ADMIN, VIEWER, login as _login, register as _register
+from tests.support.setup_jobs import (
+    HOSTS,
+    anonymous as _anonymous,
+    cancel as _cancel,
+    jobs as _jobs,
+    queue as _queue,
+    revisions as _revisions,
+    setup as _setup,
+    steps as _steps,
+)
 
 
 def _run(dsn):
@@ -37,7 +27,7 @@ def _run(dsn):
 
 def test_cancelling_a_queued_job_returns_the_step_to_pending(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
-    monkeypatch.setattr(setup_jobs, "execute", lambda *a: {"ran": True})
+    setup_jobs.patch_execute(monkeypatch, lambda *a: {"ran": True})
     job = _queue(admin, project, 2)
     assert _cancel(admin, project, job).json() == {"cancelled": True}
     assert _jobs(db, project) == [(2, "failed", {"error": "cancelled"})]
@@ -69,7 +59,7 @@ def test_cancel_is_admin_only_and_scoped_to_the_project(schema_dsn):
 def test_invalidation_resets_later_steps_and_drops_queued_jobs(schema_dsn, monkeypatch):
     admin, project, db = _setup(schema_dsn)
     other = _register(admin, "beta")["id"]
-    monkeypatch.setattr(setup_jobs, "execute", lambda *a: {"ok": True})
+    setup_jobs.patch_execute(monkeypatch, lambda *a: {"ok": True})
     for step in (2, 3):
         _queue(admin, project, step)
         assert _run(schema_dsn) is True
@@ -108,7 +98,7 @@ def test_invalidating_while_a_job_runs_blocks_new_jobs_until_it_ends(schema_dsn,
         assert release.wait(20)
         return {"stale": True}
 
-    monkeypatch.setattr(setup_jobs, "execute", slow)
+    setup_jobs.patch_execute(monkeypatch, slow)
     _queue(admin, project, 2)
     worker = threading.Thread(target=lambda: _run(schema_dsn))
     worker.start()
@@ -118,7 +108,7 @@ def test_invalidating_while_a_job_runs_blocks_new_jobs_until_it_ends(schema_dsn,
     release.set()
     worker.join(20)
     assert _steps(db, project)[2] == "pending" and _steps(db, project)[3] == "locked"  # stale result discarded
-    monkeypatch.setattr(setup_jobs, "execute", lambda *a: {"fresh": True})
+    setup_jobs.patch_execute(monkeypatch, lambda *a: {"fresh": True})
     _queue(admin, project, 2)
     assert _run(schema_dsn) is True and _steps(db, project)[2] == "passed"
 
@@ -173,7 +163,7 @@ def test_cancel_racing_the_worker_is_all_or_nothing(schema_dsn, monkeypatch):
         time.sleep(RACE_WORK_SEC)  # a command that takes a moment, so a cancel can land while it runs
         return {"ok": True}
 
-    monkeypatch.setattr(setup_jobs, "execute", command)
+    setup_jobs.patch_execute(monkeypatch, command)
     outcomes = set()
     for n in range(14):
         project = _register(admin, f"race-{n}")["id"]
@@ -222,7 +212,7 @@ def test_each_cancellation_phase_follows_its_contract(schema_dsn, monkeypatch, p
         assert release.wait(20), "the test never released the command"
         return {"ok": True}  # the command never looks at the cancel request
 
-    monkeypatch.setattr(setup_jobs, "execute", command)
+    setup_jobs.patch_execute(monkeypatch, command)
     job = _queue(admin, project, 2)
     worker, results = None, []
     if phase == "queued":

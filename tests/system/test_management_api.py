@@ -2,63 +2,19 @@
 
 Each test runs in its own schema, so it never touches other data in the database.
 """
-import os
 from uuid import UUID, uuid4
 
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import POSTGRES_MIGRATIONS, migrate_postgres
-
-ADMIN = "a" * 40
-VIEWER = "v" * 40
-ORIGIN = "https://admin.example.test"
-REMOTE = "https://example.test/repo.git"
-
-
-def _base_dsn():
-    dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
-    if not dsn:
-        pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required for real PostgreSQL verification")
-    return dsn
-
-
-@pytest.fixture
-def schema_dsn():
-    base = _base_dsn()
-    import psycopg
-    from psycopg.conninfo import make_conninfo
-    name = f"mgmt_{uuid4().hex[:12]}"
-    with psycopg.connect(base, autocommit=True) as db:
-        db.execute(f"CREATE SCHEMA {name}")
-    try:
-        yield make_conninfo(
-            base,
-            options=f"-c search_path={name}",
-        )
-    finally:
-        with psycopg.connect(base, autocommit=True) as db:
-            db.execute(f"DROP SCHEMA {name} CASCADE")
-
-
-def _client(dsn, host="203.0.113.1"):
-    from starlette.testclient import TestClient
-
-    from modules.bootstrap.interface.management import build_management
-
-    return TestClient(build_management(dsn, ADMIN, ORIGIN, viewer_secret=VIEWER), base_url=ORIGIN,
-                      client=(host, 50000), headers={"Origin": ORIGIN})
-
-
-def _login(dsn, secret, host="203.0.113.1"):
-    client = _client(dsn, host)
-    assert client.post("/api/admin/login", json={"secret": secret}).status_code == 200
-    return client
-
-
-def _register(admin, key):
-    response = admin.post("/api/admin/projects", json={"key": key, "name": key.title(), "git_remote": REMOTE, "git_branch": "main"})
-    assert response.status_code == 201
-    return response.json()
+from tests.bootstrap.migrations import POSTGRES_MIGRATIONS, migrate_postgres
+from tests.support.management import (
+    ADMIN,
+    REMOTE,
+    VIEWER,
+    login as _login,
+    management_client as _client,
+    register as _register,
+)
 
 
 def test_migration_010_invalidates_old_sessions_and_adds_columns(schema_dsn):
@@ -136,8 +92,8 @@ def test_registration_rejects_invalid_git_settings_before_writing(schema_dsn):
 
 
 def test_registration_and_release_branch_length_limits():
-    from modules.platform.git_branch import valid_branch
-    from modules.project.domain.management import validate_project, validate_release_branches
+    from modules.platform.api.branch import valid_branch
+    from modules.project.api.management import validate_project, validate_release_branches
 
     fields = {"key": "valid", "name": "Valid", "git_remote": "https://example.test:443/repo.git"}
     assert validate_project({**fields, "git_branch": "a" * 255})[3] == "a" * 255
@@ -180,7 +136,7 @@ def test_expired_session_is_rejected(schema_dsn):
 def test_credentials_issue_list_revoke_and_project_isolation(schema_dsn):
     import psycopg
 
-    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from modules.project.testing.registry import ProjectRegistry
 
     registry = ProjectRegistry(schema_dsn)
     migrate_postgres(schema_dsn)
@@ -227,8 +183,8 @@ def test_credentials_issue_list_revoke_and_project_isolation(schema_dsn):
 
 
 def test_release_branches_are_project_scoped_and_audited(schema_dsn):
-    from modules.project.domain.registration import ReviewBranch
-    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from modules.project.api.registration import ReviewBranch
+    from modules.project.testing.registry import ProjectRegistry
 
     registry = ProjectRegistry(schema_dsn)
     migrate_postgres(schema_dsn)
@@ -273,8 +229,8 @@ def test_release_branches_are_project_scoped_and_audited(schema_dsn):
 def test_migration_021_preserves_configured_branches(schema_dsn, tmp_path):
     import psycopg
 
-    from modules.project.domain.registration import ProjectRegistration, ReviewBranch
-    from modules.project.infrastructure import project_registry
+    from modules.project.api.registration import ProjectRegistration, ReviewBranch
+    from modules.project.testing import registry as project_registry
 
     migrations = tmp_path / "postgres_migrations"
     migrations.mkdir()
@@ -309,9 +265,9 @@ def test_review_lookup_rejects_portal_branch_aba(schema_dsn):
     import asyncio
     from types import SimpleNamespace
 
-    from modules.project.domain.registration import ProjectRegistration, ReviewBranch
-    from modules.project.infrastructure.project_registry import ProjectRegistry
-    from modules.bootstrap.interface.project_router import ProjectRouter
+    from modules.project.api.registration import ProjectRegistration, ReviewBranch
+    from modules.project.testing.registry import ProjectRegistry
+    from tests.bootstrap.routing import ProjectRouter
 
     registry = ProjectRegistry(schema_dsn)
     migrate_postgres(schema_dsn)

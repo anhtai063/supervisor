@@ -3,21 +3,14 @@
 import json
 from contextlib import closing
 
-import psycopg
 import pytest
-
-from modules.ops.infrastructure.sqlite_schema import StorageError, connect, initialize
-from modules.ops.infrastructure.sqlite_snapshot import read_snapshot
-from modules.bootstrap.infrastructure.process_execution import build_process_execution
-from modules.verification.application.execution import CommandResult
-from modules.verification.application.verifier import Verifier
-from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-from tests.gitrepo import Sandbox
-from tests.support.mcp import managed_server, mcp_session
 
 
 @pytest.mark.parametrize("journal", [b"", bytes(512), b"rollback journal"])
 def test_snapshot_with_possible_writer_is_never_recovered(tmp_path, journal):
+    from modules.ops.testing.schema import StorageError, connect, initialize
+    from modules.ops.testing.snapshot import read_snapshot
+
     source = tmp_path / "source.sqlite"
     with closing(connect(source, "rwc")) as db:
         initialize(db)
@@ -40,6 +33,14 @@ SENTINEL = "synthetic-git-credential-r15"
     ((A, PASS, A), ("continue", "continue", "continue"), (1, 0, 1)),
 ])
 async def test_resolve_repeat_threshold_and_resets(tmp_path, monkeypatch, schema_dsn, commits, verdicts, counts):
+    import psycopg
+
+    from modules.verification.api.execution import CommandResult
+    from modules.verification.testing.verifier import Verifier
+    from modules.workflow.testing.storage import ManagedReportStorage
+    from testkit.gitrepo import Sandbox
+    from tests.support.mcp import managed_server, mcp_session
+
     repo = Sandbox(tmp_path)
     valid = repo.commit({"TASKS.md": "- [ ] next task\n"})
     original = Verifier._git
@@ -87,6 +88,9 @@ async def test_resolve_repeat_threshold_and_resets(tmp_path, monkeypatch, schema
 
 
 def test_invalid_sha_never_participates_in_trusted_signature(tmp_path, monkeypatch):
+    from modules.verification.testing.verifier import Verifier
+    from modules.verification.testing.execution import build_process_execution
+
     def must_not_run(*args):
         pytest.fail("invalid SHA reached the subprocess boundary")
 

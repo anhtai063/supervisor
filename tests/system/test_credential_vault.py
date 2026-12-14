@@ -9,10 +9,9 @@ import pytest
 if not os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN"):
     pytest.importorskip("cryptography")
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.access.infrastructure import credential_vault as vault
-from modules.access.infrastructure.credential_vault import Keyring, VaultError
-from modules.project.infrastructure.management_queries import lock_project
+from modules.access.testing import vault
+from modules.access.testing.vault import Keyring, VaultError
+from tests.support.migrations import migrate_postgres
 
 TOKEN = "ghp_exampleTokenValue1234567890"
 
@@ -48,7 +47,7 @@ def test_encryption_is_authenticated_and_bound_to_its_aad():
 @pytest.mark.parametrize("bad", ["", "short", "has space in it", "tab\there-token", "nul\0-token-value", "ünïcode-token-value", None, 12345678, "x" * 1025])
 def test_secret_validation(bad):
     with pytest.raises(VaultError):
-        vault._secret(bad)
+        vault.validate_secret(bad)
 
 
 @pytest.mark.parametrize("bad", ["", "a..b", "-a.com", "a.com-", "a b.com", "a/b.com", "a.com:443", None, "A" * 300])
@@ -85,6 +84,12 @@ def test_git_env_is_host_scoped_and_redaction_removes_every_form():
 
 
 # ---- PostgreSQL ----
+
+def lock_project(db, project_id):
+    from modules.project.testing.locks import lock_project as lock
+
+    return lock(db, project_id)
+
 
 @pytest.fixture()
 def db():

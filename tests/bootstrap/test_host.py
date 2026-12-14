@@ -3,14 +3,9 @@ khi bind 0.0.0.0 (cấu hình triển khai). Khi bind loopback, SDK bật chặn
 import httpx
 import pytest
 
-from tests.gitrepo import Sandbox
+from testkit.gitrepo import Sandbox
+from tests.support.auth import INIT
 from tests.support.mcp import managed_server
-
-INIT = {
-    "jsonrpc": "2.0", "id": 1, "method": "initialize",
-    "params": {"protocolVersion": "2025-03-26", "capabilities": {},
-               "clientInfo": {"name": "t", "version": "0"}},
-}
 
 
 def _init(target, host):

@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import psycopg
 
-from tests.gitrepo import Sandbox
+from testkit.gitrepo import Sandbox
 from tests.support.mcp import managed_server, mcp_session
 
 

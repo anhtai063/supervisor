@@ -9,11 +9,11 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.bootstrap.interface.server import Config
-from modules.verification.infrastructure.isolated_executor import network_isolation_available, scoping_available
-from tests.conftest import start_server
-from tests.gitrepo import Sandbox, command, git
+from tests.bootstrap.migrations import migrate_postgres
+from tests.bootstrap.listener import Config
+from modules.verification.testing.executor import network_isolation_available, scoping_available
+from tests.support.server import start_server
+from testkit.gitrepo import Sandbox, command, git
 from tests.support.mcp import mcp_session
 
 
@@ -39,12 +39,12 @@ async def test_two_workflows_share_runtime_and_reviewer_process(tmp_path, monkey
 
     import psycopg
 
-    from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-    from modules.project.domain.registration import ProjectRegistration
-    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from tests.bootstrap.runtime import build_managed_router
+    from modules.workflow.testing.storage import ManagedReportStorage
+    from modules.project.api.registration import ProjectRegistration
+    from modules.project.testing.registry import ProjectRegistry
 
-    src = Path(__file__).resolve().parents[1] / "src"
+    src = Path(__file__).resolve().parents[2] / "src"
     registry = ProjectRegistry(dsn)
     migrate_postgres(dsn)
     env = {**os.environ, "PYTHONPATH": os.pathsep.join((str(src / "backend"), str(src)))}

@@ -8,10 +8,10 @@ import pytest
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
-from modules.bootstrap.interface.actions import ingress
-from modules.verification.infrastructure.actions_repository import ActionsReader
-from modules.verification.infrastructure.github_review import PatReview
-from tests.test_merge_github import GitHub, BASE, HEAD, TREE, PATH
+from tests.bootstrap.actions import ingress
+from modules.verification.testing.actions import ActionsReader
+from modules.verification.testing.pat import PatReview
+from modules.verification.testing.github import GitHub, BASE, HEAD, TREE, PATH
 
 
 def test_exact_callback_paths_and_independent_auth():

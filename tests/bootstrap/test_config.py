@@ -1,7 +1,7 @@
 import pytest
 
 from modules.bootstrap.interface.server import Config, main
-from tests.gitrepo import Sandbox
+from testkit.gitrepo import Sandbox
 from tests.support.mcp import managed_server
 
 

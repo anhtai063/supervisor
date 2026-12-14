@@ -1,16 +1,16 @@
-import contextlib
-import dataclasses
 import os
-import socket
-import threading
-import time
 
-import httpx
 import pytest
-import uvicorn
 
-from modules.bootstrap.interface.server import Config, build_app
-from tests.test_management_api import schema_dsn
+from tests.support.postgres import schema_dsn as schema_dsn
+
+
+@pytest.fixture
+def migrated_schema_dsn(schema_dsn):
+    from testkit.schema import migrate_postgres
+
+    migrate_postgres(schema_dsn)
+    return schema_dsn
 
 
 def _clear_runtime_config(monkeypatch):
@@ -37,42 +37,16 @@ def isolate_config(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+@pytest.fixture
+def git_sandbox_factory():
+    from testkit.gitrepo import Sandbox
 
-
-@contextlib.contextmanager
-def start_server(config: Config, *, managed_router):
-    """Chạy server thật trên cổng trống; config.port=0 nghĩa là tự chọn. Trả (base_url, port)."""
-    port = config.port or _free_port()
-    config = dataclasses.replace(config, port=port)
-    srv = uvicorn.Server(
-        uvicorn.Config(build_app(config, managed_router=managed_router), host=config.host, port=port, log_level="warning",
-                       timeout_graceful_shutdown=3)
-    )
-    t = threading.Thread(target=srv.run, daemon=True)
-    t.start()
-    base = f"http://127.0.0.1:{port}"
-    for _ in range(100):
-        try:
-            httpx.get(base + "/", timeout=0.5)
-            break
-        except httpx.HTTPError:
-            time.sleep(0.1)
-    try:
-        yield base, port
-    finally:
-        srv.should_exit = True
-        t.join(timeout=15)
-        assert not t.is_alive(), "test server did not finish shutting down"
+    return Sandbox
 
 
 @pytest.fixture
-def mcp_target(tmp_path, schema_dsn):
-    from tests.gitrepo import Sandbox
+def mcp_target(tmp_path, schema_dsn, git_sandbox_factory):
     from tests.support.mcp import managed_server
 
-    with managed_server(schema_dsn, Sandbox(tmp_path)) as target:
+    with managed_server(schema_dsn, git_sandbox_factory(tmp_path)) as target:
         yield target

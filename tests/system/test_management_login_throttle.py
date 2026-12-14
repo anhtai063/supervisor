@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+from tests.bootstrap.migrations import migrate_postgres
 
 ADMIN = "a" * 40
 VIEWER = "v" * 40
@@ -13,7 +13,7 @@ ORIGIN = "https://admin.example.test"
 def _client(dsn, host):
     from starlette.testclient import TestClient
 
-    from modules.bootstrap.interface.management import build_management
+    from tests.bootstrap.administration import build_management
 
     app = build_management(dsn, ADMIN, ORIGIN, viewer_secret=VIEWER)
     return TestClient(app, base_url=ORIGIN, client=(host, 50000), headers={"Origin": ORIGIN})

@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from modules.verification.infrastructure import github_review
-from modules.project.domain.registration import ReviewBranch
+from modules.project.testing.registration import review_branch
 
 HEAD = "a" * 40
 BASE = "b" * 40
@@ -72,7 +72,7 @@ def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_pa
     reviews.extend([{**review, "id": 54, "user": {"id": 301}, "state": "CHANGES_REQUESTED"}, review])
     approved = integration.read(context, 3, evidence)
     assert approved["status"] == "approved" and len(approved["reviews"]) == 1
-    first_configured = integration.read(context, 3, evidence, review_branch=ReviewBranch("main", 1))
+    first_configured = integration.read(context, 3, evidence, review_branch=review_branch("main", 1))
     assert first_configured["status"] == "pending"
     assert first_configured["review_marker"] != approved["review_marker"]
     assert integration.read(context, 3, {**evidence, "task_revision": 2})["status"] == "pending"
@@ -102,7 +102,7 @@ def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_pa
     current_marker = integration.read(context, 3, evidence)["review_marker"]
     reviews.append({**review, "id": 61, "state": "CHANGES_REQUESTED", "body": current_marker})
     assert integration.read(context, 3, evidence)["status"] == "changes_requested"
-    release_review = ReviewBranch("release/review", 1)
+    release_review = review_branch("release/review", 1)
     with pytest.raises(ValueError, match="configured review scope"):
         integration.read(context, 3, evidence, review_branch=release_review)
     pull["base"]["ref"] = release_review.name
@@ -113,7 +113,7 @@ def test_github_review_binds_provider_task_base_and_reviewer(monkeypatch, tmp_pa
     assert configured["review_branch_revision"] == 1
     reviews[:] = [{**review, "body": configured["review_marker"]}]
     assert integration.read(context, 3, evidence, review_branch=release_review)["status"] == "approved"
-    after_switch_back = integration.read(context, 3, evidence, review_branch=ReviewBranch(release_review.name, 3))
+    after_switch_back = integration.read(context, 3, evidence, review_branch=review_branch(release_review.name, 3))
     assert after_switch_back["status"] == "pending"
     assert after_switch_back["review_marker"] != configured["review_marker"]
     base_after_reviews = "main"
@@ -133,7 +133,7 @@ def test_submit_reconciles_lost_response_and_reuses_pull_after_new_head(monkeypa
     })
     project = SimpleNamespace(id=uuid4(), git_remote="https://github.com/example/supervisor.git", git_branch="main")
     context = SimpleNamespace(project=project, workflow_id=uuid4())
-    branch, target = "feature/TASK-1", ReviewBranch("review", 1)
+    branch, target = "feature/TASK-1", review_branch("review", 1)
     gh_repo = {"id": 202, "full_name": "example/supervisor"}
     evidence = {
         "branch": branch, "commit": HEAD, "request_id": "request-1", "profile": "profile",

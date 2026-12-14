@@ -6,9 +6,9 @@ import json
 import psycopg
 import pytest
 
-from tests.gitrepo import Sandbox, git
+from testkit.gitrepo import Sandbox, git
+from tests.support.manifest import REQUIRED, manifest
 from tests.support.mcp import managed_server, mcp_session
-from tests.test_task_manifest import REQUIRED, manifest
 
 
 @pytest.mark.parametrize("budget", [0, 1])

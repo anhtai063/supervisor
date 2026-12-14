@@ -10,11 +10,10 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.testclient import TestClient
 
-from modules.bootstrap.interface import management
-from modules.bootstrap.interface.change_review import CALLBACK, ENDPOINT, register_routes
-from modules.bootstrap.interface.management import COOKIE
-from modules.verification.application.change_review import ChangeReview
-from modules.verification.infrastructure.change_review import GitHubUserReview
+from tests.bootstrap.administration import COOKIE, build_management, patch_management_handler
+from tests.bootstrap.review import CALLBACK, ENDPOINT, register_routes
+from modules.verification.testing.change_review import ChangeReview
+from modules.verification.testing.change_review import GitHubUserReview
 
 
 ORIGIN = "https://supervisor.test"
@@ -187,8 +186,8 @@ def test_management_exposes_feature_only_to_admin(monkeypatch, role):
     def build(**kwargs):
         return lambda request, _: JSONResponse({"role": role})
 
-    monkeypatch.setattr(management, "build_management_handler", build)
-    app = management.build_management("test", "secret", ORIGIN)
+    patch_management_handler(monkeypatch, build)
+    app = build_management("test", "secret", ORIGIN)
     with TestClient(app, base_url=ORIGIN) as client:
         assert client.get("/api/admin/session").json() == {"role": role}
         register_routes(app, None, ORIGIN)
@@ -200,8 +199,8 @@ def test_management_exposes_feature_only_to_admin(monkeypatch, role):
 def test_expired_grant_cannot_publish(flow, monkeypatch):
     login(flow)
     # The callback and decision each require the same session and a live grant.
-    from modules.bootstrap.interface import change_review
-    monkeypatch.setattr(change_review, "TTL", 0)
+    from tests.bootstrap.review import patch_review_ttl
+    patch_review_ttl(monkeypatch, 0)
     params = start(flow)
     assert flow.client.get(CALLBACK, params=params).status_code == 403
     assert flow.post("decide", event="APPROVE", comment="").status_code == 409

@@ -4,13 +4,14 @@ from uuid import uuid4
 
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import POSTGRES_MIGRATIONS, migrate_postgres
+from testkit.schema import migrate_postgres, postgres_migrations
 
 
 def test_registry_resolves_packaged_migrations():
-    migrations = POSTGRES_MIGRATIONS
+    migrations = postgres_migrations()
     assert (migrations / "001_project_registry.sql").is_file()
     assert (migrations / "021_review_branch_revision.sql").is_file()
+
 
 def test_registry_isolates_workflows_and_rolls_back_duplicate_projects():
     dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")

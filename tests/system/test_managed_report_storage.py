@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
+from tests.bootstrap.migrations import migrate_postgres
 
 def test_managed_report_registry_isolation_replay_and_fencing():
     dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
@@ -16,14 +16,11 @@ def test_managed_report_registry_isolation_replay_and_fencing():
 
     from psycopg.errors import ForeignKeyViolation
 
-    from modules.workflow.infrastructure.managed_report_storage import (
-        ManagedReportConflict,
-        ManagedReportRecord,
-        ManagedReportStorage,
-    )
-    from modules.project.infrastructure.project_budget import ProjectBudget
-    from modules.project.domain.registration import ProjectRegistration
-    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from modules.workflow.api.report import ManagedReportConflict, ManagedReportRecord
+    from modules.workflow.testing.storage import ManagedReportStorage
+    from modules.project.testing.budget import ProjectBudget
+    from modules.project.api.registration import ProjectRegistration
+    from modules.project.testing.registry import ProjectRegistry
 
     registry = ProjectRegistry(dsn)
     migrate_postgres(dsn)

@@ -8,7 +8,7 @@ import pytest
 
 @pytest.mark.parametrize("flags, first", [([], 2), (["--last", "2"], 5)])
 def test_show_history_sample(tmp_path, flags, first):
-    script = Path(__file__).resolve().parents[1] / "tools" / "show_history.py"
+    script = Path(__file__).resolve().parents[2] / "tools" / "show_history.py"
     path = tmp_path / "history.jsonl"
     sample = {
         "session": 1, "commit": "a1b2c3d4e5f6", "verifier": {"status": "pass", "exit_code": 0},

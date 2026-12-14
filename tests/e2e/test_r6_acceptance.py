@@ -9,11 +9,11 @@ import sys
 import psycopg
 import pytest
 
-from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-from tests.gitrepo import Sandbox, command, git
+from modules.workflow.testing.storage import ManagedReportStorage
+from testkit.gitrepo import Sandbox, command, git
+from tests.support.manifest import manifest
 from tests.support.mcp import managed_server, mcp_session
-from tests.test_r2_integration import restart
-from tests.test_task_manifest import manifest
+from tests.support.restart import restart
 
 
 PILOT_SHA = "b0ed5bb0a96d9e3a9de2031524f83afb816781e3"

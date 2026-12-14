@@ -1,0 +1,129 @@
+{
+ "meta": {
+  "sha": "c279f5cd023ec5d01800b42ec8391f633cc78a1e",
+  "os": "Linux-6.1.0-58-cloud-amd64-x86_64-with-glibc2.36",
+  "python": "3.12.16 (main, Dec  4 2026, 22:32:30) [GCC 12.2.0]",
+  "freeze": [
+   "annotated-doc==0.0.7",
+   "annotated-types==0.8.0",
+   "anyio==4.16.0",
+   "attrs==26.1.0",
+   "certifi==2026.11.20",
+   "cffi==2.1.1",
+   "click==8.5.1",
+   "cryptography==51.0.1",
+   "h11==0.16.0",
+   "httpcore==1.0.9",
+   "httpx==0.29.0",
+   "httpx-sse==0.4.3",
+   "idna==3.22",
+   "iniconfig==2.3.1",
+   "jsonschema==4.26.0",
+   "jsonschema-specifications==2025.9.1",
+   "markdown-it-py==4.3.0",
+   "mcp==1.30.0",
+   "mdurl==0.1.2",
+   "packaging==26.4",
+   "pluggy==1.7.0",
+   "psycopg==3.3.10",
+   "psycopg-binary==3.3.10",
+   "pycparser==3.12",
+   "pydantic==2.14.4",
+   "pydantic-settings==2.16.4",
+   "pydantic_core==2.50.5",
+   "Pygments==2.21.0",
+   "PyJWT==2.15.1",
+   "pytest==9.2.0",
+   "pytest-asyncio==1.5.0",
+   "python-dotenv==1.2.4",
+   "python-multipart==0.0.34",
+   "referencing==0.37.0",
+   "rich==15.0.0",
+   "rpds-py==2026.9.1",
+   "shellingham==1.5.4",
+   "sse-starlette==3.8.0",
+   "starlette==1.10.0",
+   "tomlkit==0.15.3",
+   "typer==0.29.3",
+   "typing-inspection==0.4.5",
+   "typing_extensions==4.16.0",
+   "uvicorn==0.56.0"
+  ],
+  "git": "git version 2.39.5",
+  "env": [
+   "GIT_CONFIG_GLOBAL",
+   "GIT_CONFIG_NOSYSTEM",
+   "GIT_TERMINAL_PROMPT",
+   "PYTHONDONTWRITEBYTECODE",
+   "R6_SAMPLE_PILOT_REPO",
+   "TEST_CGROUP_PARENT",
+   "TEST_MP70_COMPANION_REPO",
+   "TEST_MP70_SUPERVISOR_REPO",
+   "TEST_PREFLIGHT_REQUIRE_NAMESPACES",
+   "TEST_PROJECT_REGISTRY_POSTGRES_DSN",
+   "TEST_SETUP_HTTPS_ORIGIN",
+   "TEST_SETUP_HTTPS_ROOT",
+   "TEST_SETUP_HTTPS_TOKEN"
+  ],
+  "command": [
+   "/base/bin/python",
+   "/tmp/observe.py",
+   "linux-tierB",
+   "tests/test_r6_acceptance.py",
+   "tests/test_setup_https_e2e.py",
+   "tests/test_managed_workflow_e2e.py::test_two_workflows_share_runtime_and_reviewer_process[release-repositories]"
+  ],
+  "pytest": [
+   "-q",
+   "-rs",
+   "--durations=0",
+   "--tb=line",
+   "--show-capture=no",
+   "-p",
+   "no:cacheprovider",
+   "-p",
+   "no:randomly",
+   "tests/test_r6_acceptance.py",
+   "tests/test_setup_https_e2e.py",
+   "tests/test_managed_workflow_e2e.py::test_two_workflows_share_runtime_and_reviewer_process[release-repositories]"
+  ],
+  "start": "2026-12-14T06:05:19.441041+00:00",
+  "exit": 0,
+  "duration": 30.130724236
+ },
+ "results": [
+  {
+   "seconds": 10.379868,
+   "outcome": "pass",
+   "nodeid": "tests/test_r6_acceptance.py::test_r6_candidate_and_sample_pilot_acceptance",
+   "key": [
+    "test_r6_acceptance.py",
+    "test_r6_candidate_and_sample_pilot_acceptance",
+    null
+   ],
+   "tier": "B"
+  },
+  {
+   "seconds": 6.274698,
+   "outcome": "pass",
+   "nodeid": "tests/test_setup_https_e2e.py::test_https_wizard_persists_retries_refreshes_and_redacts",
+   "key": [
+    "test_setup_https_e2e.py",
+    "test_https_wizard_persists_retries_refreshes_and_redacts",
+    null
+   ],
+   "tier": "B"
+  },
+  {
+   "seconds": 11.190276,
+   "outcome": "pass",
+   "nodeid": "tests/test_managed_workflow_e2e.py::test_two_workflows_share_runtime_and_reviewer_process[release-repositories]",
+   "key": [
+    "test_managed_workflow_e2e.py",
+    "test_two_workflows_share_runtime_and_reviewer_process",
+    "release-repositories"
+   ],
+   "tier": "B"
+  }
+ ]
+}

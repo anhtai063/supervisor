@@ -1,0 +1,11 @@
+﻿test,line,import,provider_line,original
+test_managed_cutover.py,16,modules.workflow.infrastructure.managed_report_storage.ManagedReportConflict,13,modules.workflow.domain.report.ManagedReportConflict
+test_managed_report_storage.py,19,modules.workflow.infrastructure.managed_report_storage.ManagedReportConflict,13,modules.workflow.domain.report.ManagedReportConflict
+test_managed_report_storage.py,19,modules.workflow.infrastructure.managed_report_storage.ManagedReportRecord,13,modules.workflow.domain.report.ManagedReportRecord
+test_mp12_acceptance.py,97,modules.access.interface.auth.ManagedPrincipal,8,modules.access.domain.identity.ManagedPrincipal
+test_mp12_acceptance.py,180,modules.workflow.infrastructure.managed_report_storage.ManagedReportConflict,13,modules.workflow.domain.report.ManagedReportConflict
+test_request_registry.py,7,modules.workflow.infrastructure.managed_report_storage.ManagedReportConflict,13,modules.workflow.domain.report.ManagedReportConflict
+test_rules.py,4,modules.verification.application.verifier.VerifyResult,22,modules.policy.domain.verify_result.VerifyResult
+test_setup_job_limits.py,22,modules.onboarding.infrastructure.setup_jobs.QueueFull,18,modules.onboarding.application.setup_jobs.QueueFull
+test_storage.py,31,modules.verification.application.verifier.VerifyResult,22,modules.policy.domain.verify_result.VerifyResult
+test_verifier.py,10,modules.verification.application.verifier.VerifyResult,22,modules.policy.domain.verify_result.VerifyResult

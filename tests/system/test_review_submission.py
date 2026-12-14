@@ -3,12 +3,11 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from modules.access.domain.identity import credential_digest
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.project.domain.registration import ProjectRegistration
-from modules.project.infrastructure.project_registry import ProjectRegistry
-from modules.verification.infrastructure.preflight_queue import PreflightQueue
-from tests.test_management_api import schema_dsn  # noqa: F401
+from modules.access.api.identity import credential_digest
+from tests.bootstrap.migrations import migrate_postgres
+from modules.project.api.registration import ProjectRegistration
+from modules.project.testing.registry import ProjectRegistry
+from modules.verification.testing.preflight import PreflightQueue
 
 
 def test_review_submission_preserves_replay_binding_and_terminal_result(schema_dsn, monkeypatch):

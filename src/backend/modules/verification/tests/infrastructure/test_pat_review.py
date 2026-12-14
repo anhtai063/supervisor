@@ -5,7 +5,7 @@ from uuid import uuid4
 import httpx
 import pytest
 
-from modules.project.domain.registration import ReviewBranch
+from modules.project.testing.registration import review_branch
 from modules.verification.infrastructure import github_review
 
 
@@ -47,7 +47,7 @@ def test_pat_only_submits_bound_pull_and_polls_independent_review(tmp_path, pat,
     evidence = {"branch": "feature/1", "commit": "a" * 40, "profile": "profile", "request_id": "request",
                 "task_id": "TASK", "task_revision": 1, "manifest_revision": 1, "manifest_digest": "digest",
                 "criteria": "Verify SHA"}
-    target = ReviewBranch("main", 1)
+    target = review_branch("main", 1)
     repo = {"id": 13, "full_name": "example/repo"}
     pull = {"number": 1, "state": "open", "draft": False, "user": {"id": 11},
             "head": {"ref": evidence["branch"], "sha": evidence["commit"], "repo": repo},

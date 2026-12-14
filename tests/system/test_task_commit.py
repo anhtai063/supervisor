@@ -1,18 +1,12 @@
 import json
 
-import psycopg
 import pytest
 
-from modules.policy.domain.task_manifest import ManifestError, TaskSelection, parse_manifest
-from tests.gitrepo import Sandbox, git
-from tests.support.mcp import managed_server, mcp_session
-from tests.test_task_manifest import OPTIONAL, REQUIRED, manifest
-from modules.bootstrap.infrastructure.process_execution import build_process_execution
-from modules.verification.application.verifier import Verifier
-
-
-MARKERS = "TASK_COMPLETIONS.md"
-SPEC = "TASK_MANIFEST.md"
+from modules.policy.api.manifest import ManifestError, TaskSelection, parse_manifest
+from testkit.gitrepo import Sandbox, git
+from tests.support.manifest import MARKERS, OPTIONAL, REQUIRED, SPEC, manifest
+from modules.verification.testing.execution import build_process_execution
+from modules.verification.testing.verifier import Verifier
 
 
 @pytest.fixture
@@ -27,6 +21,9 @@ def pilot(tmp_path):
 
 
 async def test_scoped_mcp_report_validates_direct_marker_and_fingerprints_task(pilot, schema_dsn, tmp_path):
+    import psycopg
+    from tests.support.mcp import managed_server, mcp_session
+
     sb, _, _, _, spec = pilot
     source = tmp_path / SPEC
     source.write_text(spec, encoding="utf-8")
@@ -56,6 +53,9 @@ async def test_scoped_mcp_report_validates_direct_marker_and_fingerprints_task(p
 
 @pytest.mark.parametrize("failure", ["test", "transaction"])
 async def test_failed_verification_or_transaction_never_creates_evidence(pilot, schema_dsn, tmp_path, failure):
+    import psycopg
+    from tests.support.mcp import managed_server, mcp_session
+
     sb, _, _, _, spec = pilot
     source = tmp_path / SPEC
     source.write_text(spec, encoding="utf-8")

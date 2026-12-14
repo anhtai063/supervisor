@@ -4,12 +4,11 @@ from uuid import uuid4
 
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.access.infrastructure import accounts
+from tests.bootstrap.migrations import migrate_postgres
+from modules.access.testing.accounts import patch_scrypt_cost
+from tests.support.management import ADMIN, ORIGIN, VIEWER
+from tests.support.vault import client
 
-ADMIN = "a" * 40
-VIEWER = "v" * 40
-ORIGIN = "https://admin.example.test"
 REMOTE = "https://git.example.test/team/repo.git"
 PW = "correct horse battery staple"
 TOKEN = "glpat-superSecretTokenValue123456"
@@ -17,7 +16,7 @@ TOKEN = "glpat-superSecretTokenValue123456"
 
 @pytest.fixture(autouse=True)
 def cheap_scrypt(monkeypatch):
-    monkeypatch.setattr(accounts, "SCRYPT_N", 2 ** 10)
+    patch_scrypt_cost(monkeypatch, 2 ** 10)
 
 
 @pytest.fixture
@@ -27,7 +26,7 @@ def dsn():
         pytest.skip("TEST_PROJECT_REGISTRY_POSTGRES_DSN is required for real PostgreSQL verification")
     import psycopg
     from psycopg.conninfo import make_conninfo
-    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from modules.project.testing.registry import ProjectRegistry
 
     name = f"gcred_{uuid4().hex[:12]}"
     with psycopg.connect(base, autocommit=True) as db:
@@ -43,19 +42,9 @@ def dsn():
 
 @pytest.fixture
 def keys(dsn):
-    from modules.access.infrastructure import credential_vault as vault
+    from modules.access.testing import vault
 
     return vault.Keyring.from_env(vault.new_key_entry("k1"))
-
-
-def client(dsn, keys, secret=ADMIN, host="203.0.113.1"):
-    from starlette.testclient import TestClient
-    from modules.bootstrap.interface.management import build_management
-
-    c = TestClient(build_management(dsn, ADMIN, ORIGIN, viewer_secret=VIEWER, vault_keys=keys), base_url=ORIGIN,
-                   client=(host, 50000), headers={"Origin": ORIGIN})
-    assert c.post("/api/admin/login", json={"secret": secret}).status_code == 200
-    return c
 
 
 def project(c, key="alpha", remote=REMOTE):
@@ -113,7 +102,7 @@ def test_viewers_and_anonymous_are_denied(dsn, keys):
     assert viewer.get(url(p)).status_code == 403
     assert viewer.post(url(p), json={"action": "store", "username": "bot", "token": TOKEN}).status_code == 403
     from starlette.testclient import TestClient
-    from modules.bootstrap.interface.management import build_management
+    from tests.bootstrap.administration import build_management
     anon = TestClient(build_management(dsn, ADMIN, ORIGIN, vault_keys=keys), base_url=ORIGIN, headers={"Origin": ORIGIN})
     assert anon.get(url(p)).status_code == 401
     assert anon.post(url(p), json={"action": "store", "username": "bot", "token": TOKEN}).status_code == 401
@@ -163,7 +152,7 @@ def test_account_actor_is_recorded_in_the_audit(dsn, keys):
     boot = client(dsn, keys)
     assert boot.post("/api/admin/accounts", json={"username": "root", "password": PW, "role": "admin"}).status_code == 201
     from starlette.testclient import TestClient
-    from modules.bootstrap.interface.management import build_management
+    from tests.bootstrap.administration import build_management
     c = TestClient(build_management(dsn, ADMIN, ORIGIN, vault_keys=keys), base_url=ORIGIN, client=("203.0.113.50", 50000), headers={"Origin": ORIGIN})
     assert c.post("/api/admin/login", json={"username": "root", "password": PW}).status_code == 200
     p = project(c)

@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 
-TEMPLATE = (Path(__file__).resolve().parents[1] / "deploy/supervisor-merge.yml").read_text("utf-8")
+TEMPLATE = (Path(__file__).resolve().parents[2] / "deploy/supervisor-merge.yml").read_text("utf-8")
 JOB, SCRIPT = TEMPLATE.split("        run: |\n")
 SCRIPT = textwrap.dedent(SCRIPT)
 AUDIENCE = "https://supervisor.example/api/actions"

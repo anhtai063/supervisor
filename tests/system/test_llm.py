@@ -1,7 +1,7 @@
 """Untrusted instructions must never become managed reviewer actions."""
 import pytest
 
-from modules.policy.domain import rules
+from modules.policy.testing import rules
 from tests.support.workflow import runtime
 
 

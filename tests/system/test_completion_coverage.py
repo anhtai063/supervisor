@@ -1,7 +1,8 @@
 import pytest
 
-from modules.policy.domain.task_manifest import TaskManifest, WorkflowTask
-from tests.support.workflow import SHA, runtime
+from modules.policy.api.manifest import TaskManifest, WorkflowTask
+from modules.workflow.testing.runtime import SHA
+from tests.support.workflow import runtime
 
 
 @pytest.mark.parametrize("lineage", [True, False])

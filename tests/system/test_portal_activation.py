@@ -1,17 +1,17 @@
 """MP-50 authorization and revision-fencing regression on a disposable PostgreSQL schema."""
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.bootstrap.infrastructure.portal_verifier import portal_verifier
-from modules.bootstrap.infrastructure.managed_runtime import format_activation_status
+from tests.bootstrap.migrations import migrate_postgres
+from tests.bootstrap.portal import portal_verifier
+from tests.bootstrap.runtime import format_activation_status
 import json
 from pathlib import Path
 from unittest.mock import Mock
 from uuid import UUID, uuid4
 
-from tests.test_management_api import ADMIN, ORIGIN, _register, schema_dsn  # noqa: F401
+from tests.support.management import ADMIN, ORIGIN, register as _register
 
 
 def test_activation_reviewer_binding_resolves_packaged_files(tmp_path, monkeypatch):
-    from modules.onboarding.infrastructure.portal_activation import PortalActivation
+    from modules.onboarding.testing.activation import PortalActivation
 
     portal = PortalActivation("", tmp_path, None, ("fixture",), verifier_factory=portal_verifier,
                               format_status=format_activation_status)
@@ -30,13 +30,13 @@ def test_automatic_activation_queues_verification_and_hides_credentials(schema_d
     from psycopg.types.json import Jsonb
     from starlette.testclient import TestClient
 
-    from modules.access.infrastructure.credential_vault import Keyring, new_key_entry
-    from modules.bootstrap.interface.management import build_management
-    from modules.onboarding.application.automatic_activation import AutomaticActivation
-    from modules.onboarding.infrastructure.automatic_activation import AutomaticActivationStorage
-    from modules.onboarding.infrastructure.portal_activation import PortalActivation
-    from modules.onboarding.infrastructure.setup_jobs import enqueue
-    from tests.test_management_api import VIEWER
+    from modules.access.testing.vault import Keyring, new_key_entry
+    from tests.bootstrap.administration import build_management
+    from modules.onboarding.testing.services import AutomaticActivation
+    from modules.onboarding.testing.activation import AutomaticActivationStorage
+    from modules.onboarding.testing.activation import PortalActivation
+    from modules.onboarding.testing.queue import enqueue
+    from tests.support.management import VIEWER
 
     migrate_postgres(schema_dsn)
     vault = Keyring.from_env(new_key_entry("test"))
@@ -83,12 +83,12 @@ def test_activation_requires_current_project_credentials_and_stop_generation(sch
     from psycopg.types.json import Jsonb
     from starlette.testclient import TestClient
 
-    from modules.bootstrap.interface.management import build_management
-    from modules.onboarding.application.portal_activation import PortalActivationService
-    from modules.onboarding.infrastructure.portal_activation import PortalStorage
-    from modules.onboarding.domain.activation import digest
-    from modules.project.infrastructure.project_registry import ProjectRegistry
-    from modules.project.application.project_routing import ProjectWorkflow
+    from tests.bootstrap.administration import build_management
+    from modules.onboarding.testing.services import PortalActivationService
+    from modules.onboarding.testing.activation import PortalStorage
+    from modules.onboarding.api.activation import digest
+    from modules.project.testing.registry import ProjectRegistry
+    from modules.project.api.scope import ProjectWorkflow
 
     registry = ProjectRegistry(schema_dsn)
     migrate_postgres(schema_dsn)

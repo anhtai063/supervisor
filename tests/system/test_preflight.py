@@ -8,13 +8,9 @@ from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID, uuid4
 
-import httpx
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import POSTGRES_MIGRATIONS, migrate_postgres
-from modules.bootstrap.interface.server import Config
-from tests.conftest import start_server
-from tests.gitrepo import Sandbox, command, git
+from tests.support.migrations import migrate_postgres, postgres_migrations
 
 
 @pytest.fixture
@@ -22,7 +18,7 @@ def registry():
     dsn = os.getenv("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
-    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from modules.project.testing.registry import ProjectRegistry
 
     registry = ProjectRegistry(dsn)
     migrate_postgres(dsn)
@@ -30,7 +26,7 @@ def registry():
 
 
 def register(registry, remote):
-    from modules.project.domain.registration import ProjectRegistration
+    from modules.project.api.registration import ProjectRegistration
 
     project, workflow = uuid4(), uuid4()
     registry.register(ProjectRegistration(project, f"preflight-{project}", "Preflight", "", remote, "main"), workflow)
@@ -38,9 +34,9 @@ def register(registry, remote):
 
 
 def test_verifier_fingerprint_preserves_persisted_preflight_format():
-    from modules.verification.infrastructure.isolated_executor import ExecutionPolicy
-    from modules.bootstrap.infrastructure.process_execution import build_process_execution
-    from modules.verification.application.verifier import Verifier
+    from modules.verification.testing.executor import ExecutionPolicy
+    from modules.verification.testing.execution import build_process_execution
+    from modules.verification.testing.verifier import Verifier
 
     settings = {"scope_filesystem": True, "require_namespaces": True, "export_tree": True}
     restricted = Verifier("repo", "build", "test", 20, expected_branch="main",
@@ -67,12 +63,12 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
     from psycopg.conninfo import make_conninfo
     from psycopg.types.json import Jsonb
 
-    from modules.project.infrastructure import project_registry
+    from modules.project.testing import registry as project_registry
 
     schema = f"preflight_upgrade_{uuid4().hex}"
     migrations = tmp_path / "postgres_migrations"
     migrations.mkdir()
-    for migration in POSTGRES_MIGRATIONS.glob("*.sql"):
+    for migration in postgres_migrations().glob("*.sql"):
         if int(migration.name.split("_", 1)[0]) <= 18:
             (migrations / migration.name).write_bytes(migration.read_bytes())
 
@@ -112,8 +108,8 @@ def test_migration_019_upgrades_existing_registry_and_preserves_reports(tmp_path
 
 
 def test_preflight_postgres_limits_reclaim_and_fencing(registry):
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-    from modules.verification.infrastructure.preflight_queue import PreflightQueue
+    from modules.workflow.testing.storage import ManagedReportStorage
+    from modules.verification.testing.preflight import PreflightQueue
 
     dsn, registry = registry
     a = register(registry, "https://example.test/a")
@@ -161,9 +157,14 @@ def test_preflight_postgres_limits_reclaim_and_fencing(registry):
 
 
 def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeypatch):
-    from modules.verification.infrastructure.verifier_execution import ProcessExecution
-    from modules.verification.infrastructure.isolated_executor import scoping_available
-    from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
+    import httpx
+    from tests.bootstrap.listener import Config
+    from testkit.gitrepo import Sandbox, command, git
+    from tests.support.server import start_server
+
+    from modules.verification.testing.process import ProcessExecution
+    from modules.verification.testing.executor import scoping_available
+    from tests.bootstrap.runtime import build_managed_router
 
     # Windows/containers without Linux namespaces still exercise real Git, export,
     # subprocesses and MCP for synthetic fixture programs. Production stays fail-closed.
@@ -293,7 +294,7 @@ def test_preflight_mcp_concurrent_verifier_and_retry(registry, tmp_path, monkeyp
         assert "approved task manifest" in call(
             first_token, "get_github_review_context", {**review, "manifest_revision": 2},
         )
-        from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
+        from modules.workflow.testing.storage import ManagedReportStorage
 
         principal = registry.authenticate(first_token.encode())
         storage = ManagedReportStorage(dsn)

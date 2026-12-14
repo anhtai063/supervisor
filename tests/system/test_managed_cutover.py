@@ -8,13 +8,13 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.ops.infrastructure.sqlite_snapshot import read_snapshot
-from modules.ops.infrastructure.sqlite_schema import StorageError, connect, initialize
-from modules.project.domain.registration import ProjectRegistration
-from modules.project.infrastructure.project_registry import ProjectRegistry
-from modules.workflow.infrastructure.managed_report_storage import ManagedReportConflict, ManagedReportStorage
-from tests.test_management_api import schema_dsn
+from tests.bootstrap.migrations import migrate_postgres
+from modules.ops.testing.snapshot import read_snapshot
+from modules.ops.testing.schema import StorageError, connect, initialize
+from modules.project.api.registration import ProjectRegistration
+from modules.project.testing.registry import ProjectRegistry
+from modules.workflow.api.report import ManagedReportConflict
+from modules.workflow.testing.storage import ManagedReportStorage
 from tools.import_legacy import apply
 
 

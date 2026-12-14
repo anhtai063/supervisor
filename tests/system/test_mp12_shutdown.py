@@ -15,27 +15,20 @@ from pathlib import Path
 import httpx
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from tests.conftest import _free_port
-from tests.gitrepo import command
-from tests.test_mp12_acceptance import (DSN, agent_call, build_operations, kill_lock_session, make_flow, tempfile_dir,
-                                        used, wait_until)
+from testkit.gitrepo import command
 from tests.support.mcp import mcp_session
+from tests.support.mp12 import (
+    DSN, agent_call, build_operations, kill_lock_session, make_flow, registry as registry,
+    tempfile_dir, used, wait_until,
+)
+from tests.support.server import free_port as _free_port
 
 if DSN:
     import psycopg
 
 pytestmark = pytest.mark.skipif(not DSN, reason="A disposable PostgreSQL database is required")
-SRC = Path(__file__).resolve().parents[1] / "src"
+SRC = Path(__file__).resolve().parents[2] / "src"
 LOCK_KEY = 1733795847
-
-
-@pytest.fixture
-def registry():
-    from modules.project.infrastructure.project_registry import ProjectRegistry
-    reg = ProjectRegistry(DSN)
-    migrate_postgres(DSN)
-    return reg
 
 
 def heartbeat_script(beat):
@@ -141,7 +134,7 @@ async def test_cancelled_drain_keeps_authority_until_committed_claim_settles(tmp
 
 async def test_cleanup_is_bounded_when_work_ignores_the_abort(tmp_path, registry, monkeypatch, caplog):
     import threading
-    from modules.verification.application.verifier import Verifier
+    from modules.verification.testing.verifier import Verifier
 
     flow = make_flow(tmp_path, "exit3", registry, budget=0)
     release = threading.Event()
@@ -255,7 +248,7 @@ def lock_pid():
 
 @pytest.mark.skipif(os.name == "nt", reason="process exit codes and signals are verified on POSIX here")
 async def test_lock_loss_stops_the_shared_process_with_a_nonzero_code_and_a_restart_recovers(tmp_path, registry):
-    from modules.bootstrap.interface.server import EXIT_DEADLINE_SEC, EXIT_OWNERSHIP_LOST
+    from tests.bootstrap.listener import EXIT_DEADLINE_SEC, EXIT_OWNERSHIP_LOST
 
     beat = tmp_path / "beat"
     flow = make_flow(tmp_path, "proc", registry, budget=5, test_script=heartbeat_script(beat))

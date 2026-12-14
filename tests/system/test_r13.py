@@ -5,16 +5,7 @@ import sqlite3
 from contextlib import closing
 from hashlib import sha256
 
-import httpx
-import psycopg
 import pytest
-
-from modules.ops.infrastructure.sqlite_schema import StorageError, connect, initialize
-from modules.ops.infrastructure.sqlite_snapshot import read_snapshot
-from modules.verification.application.execution import CommandResult
-from modules.verification.application.verifier import Verifier
-from tests.gitrepo import Sandbox
-from tests.support.mcp import managed_server, mcp_session
 
 
 @pytest.mark.parametrize(("failure", "code", "phase"), [
@@ -24,6 +15,14 @@ from tests.support.mcp import managed_server, mcp_session
     ("timeout", "test_timeout", "test"), ("internal", "verifier_internal_error", "internal"),
 ])
 async def test_diagnostic_destinations(tmp_path, schema_dsn, monkeypatch, caplog, failure, code, phase):
+    import httpx
+    import psycopg
+
+    from modules.verification.api.execution import CommandResult
+    from modules.verification.testing.verifier import Verifier
+    from testkit.gitrepo import Sandbox
+    from tests.support.mcp import managed_server, mcp_session
+
     raw = "https://user:fixture-git-pass@git.invalid\nAuthorization: Bearer fixture-auth-value\nENV_NAME=fixture-env-value"
     secrets = ("fixture-git-pass", "fixture-auth-value", "fixture-env-value", "fixture-chained-cause")
     repo = Sandbox(tmp_path)
@@ -76,6 +75,9 @@ async def test_diagnostic_destinations(tmp_path, schema_dsn, monkeypatch, caplog
 
 @pytest.mark.parametrize("damage", ["truncated", "extra_column", "unknown_table", "version"])
 def test_invalid_snapshot_cannot_be_upgraded_or_repaired_during_inspection(tmp_path, damage):
+    from modules.ops.testing.schema import StorageError, connect, initialize
+    from modules.ops.testing.snapshot import read_snapshot
+
     source = tmp_path / "source.sqlite"
     with closing(connect(source, "rwc")) as db:
         initialize(db)

@@ -8,7 +8,6 @@ from uuid import uuid4
 
 from mcp_tool.reviewer import reviewer_worker as worker
 from mcp_tool.reviewer import activation_client
-from tests.gitrepo import Sandbox
 
 
 def test_activation_client_cleans_up_when_parent_closes_control_pipe(monkeypatch):
@@ -35,8 +34,8 @@ def test_activation_client_cleans_up_when_parent_closes_control_pipe(monkeypatch
     asyncio.run(exercise())
 
 
-def test_worker_reviews_two_bound_git_snapshots(tmp_path, monkeypatch):
-    sites = [Sandbox(tmp_path / name) for name in ("one", "two")]
+def test_worker_reviews_two_bound_git_snapshots(tmp_path, monkeypatch, git_sandbox_factory):
+    sites = [git_sandbox_factory(tmp_path / name) for name in ("one", "two")]
     submitted = []
 
     class Session:

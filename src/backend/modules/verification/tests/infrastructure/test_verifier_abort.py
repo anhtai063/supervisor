@@ -16,8 +16,8 @@ import time
 import pytest
 
 from modules.verification.infrastructure import verifier_execution, windows_job
-from tests.gitrepo import Sandbox, command
-from modules.bootstrap.infrastructure.process_execution import build_process_execution
+from testkit.gitrepo import Sandbox, command
+from modules.verification.testing.execution import build_process_execution
 from modules.verification.application.verifier import Verifier
 
 windows_only = pytest.mark.skipif(os.name != "nt", reason="Windows Job Object")

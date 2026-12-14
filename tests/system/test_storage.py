@@ -19,18 +19,17 @@ import psycopg
 import pytest
 from psycopg import sql
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.ops.infrastructure import sqlite_pg_rehearsal as rehearsal, sqlite_schema as storage
-from modules.ops.infrastructure.sqlite_schema import StorageError, connect, initialize, validate_contents
-from modules.ops.infrastructure.sqlite_snapshot import read_snapshot, require_safe_budget_day
-from modules.project.infrastructure.project_budget import ProjectBudget
-from modules.project.domain.registration import ProjectRegistration
-from modules.project.infrastructure.project_registry import ProjectRegistry
-from modules.bootstrap.infrastructure.process_execution import build_process_execution
-from modules.verification.application.execution import CommandResult
-from modules.verification.application.verifier import Verifier, VerifyResult
-from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-from tests.test_management_api import schema_dsn
+from tests.bootstrap.migrations import migrate_postgres
+from modules.ops.testing import rehearsal, schema as storage
+from modules.ops.testing.schema import StorageError, connect, initialize, validate_contents
+from modules.ops.testing.snapshot import read_snapshot, require_safe_budget_day
+from modules.project.testing.budget import ProjectBudget
+from modules.project.api.registration import ProjectRegistration
+from modules.project.testing.registry import ProjectRegistry
+from modules.verification.api.execution import CommandResult
+from modules.policy.api.verify_result import VerifyResult
+from modules.verification.testing.verifier import Verifier
+from modules.workflow.testing.storage import ManagedReportStorage
 from tools import import_legacy
 
 DB_NAME = "offline.sqlite3"
@@ -98,7 +97,7 @@ def test_atomic_finalize_and_restart(source, scope, schema_dsn):
 
 
 def test_restart_after_process_exit_preserves_committed_verdict(source):
-    backend = Path(__file__).resolve().parents[1] / "src" / "backend"
+    backend = Path(__file__).resolve().parents[2] / "src" / "backend"
     script = """
 import os
 import sys
@@ -143,7 +142,7 @@ if checkpoint == "after_publish":
     storage.publish_new(staged, root / "published")
 os._exit(51)
 """
-    backend = Path(__file__).resolve().parents[1] / "src" / "backend"
+    backend = Path(__file__).resolve().parents[2] / "src" / "backend"
     args = [sys.executable, "-B", "-c", script, str(tmp_path), checkpoint]
     assert subprocess.run(args, cwd=backend, check=False).returncode == 51
     authority = tmp_path / "published"
@@ -512,7 +511,7 @@ def test_backup_reports_uncertain_publication_when_parent_sync_fails(source, tmp
         publish(staged, destination)
         raise OSError("publication uncertain")
 
-    monkeypatch.setattr(storage, "publish_new", uncertain)
+    storage.patch_publication(monkeypatch, uncertain)
     with pytest.raises(OSError, match="publication uncertain"):
         rehearsal.restore_copy(restored, schema_dsn, mirror)
     assert read_snapshot(restored) == read_snapshot(source)
@@ -533,8 +532,8 @@ def test_backup_publication_order(source, tmp_path, schema_dsn, mirror, monkeypa
         events.append("publish")
         publish(staged, destination)
 
-    monkeypatch.setattr(rehearsal, "validate_contents", checked)
-    monkeypatch.setattr(storage, "publish_new", publish_checked)
+    rehearsal.patch_validation(monkeypatch, checked)
+    storage.patch_publication(monkeypatch, publish_checked)
     rehearsal.restore_copy(restored, schema_dsn, mirror)
     assert events == ["validate", "publish"]
 
@@ -545,8 +544,7 @@ def test_backup_failure_preserves_previous_snapshot(source, tmp_path, schema_dsn
     previous, restored = tmp_path / "previous", tmp_path / "restored"
     rehearsal.restore_copy(previous, schema_dsn, mirror)
     original = previous.read_bytes()
-    owner = storage if failure == "publish_new" else rehearsal
-    monkeypatch.setattr(owner, failure, Mock(side_effect=OSError("publication failed")))
+    rehearsal.patch_backup(monkeypatch, failure, Mock(side_effect=OSError("publication failed")))
     with pytest.raises(OSError, match="publication failed"):
         rehearsal.restore_copy(restored, schema_dsn, mirror)
     assert previous.read_bytes() == original and source.read_bytes() == before
@@ -579,7 +577,7 @@ rehearsal.restore_copy(Path(sys.argv[1]), os.environ["TEST_PROJECT_REGISTRY_POST
 """
     import os
     previous = source.read_bytes()
-    backend = Path(__file__).resolve().parents[1] / "src" / "backend"
+    backend = Path(__file__).resolve().parents[2] / "src" / "backend"
     restored = tmp_path / "restored"
     args = [sys.executable, "-B", "-c", script, str(restored), mirror, checkpoint]
     env = {**os.environ, "TEST_PROJECT_REGISTRY_POSTGRES_DSN": schema_dsn}
@@ -628,7 +626,7 @@ def test_schema_mismatch_refuses_startup(source, mismatch):
 
 def test_pre_acceptance_schema_is_preserved_and_rejected_without_guard(tmp_path):
     path = tmp_path / DB_NAME
-    migration = Path(storage.__file__).with_name("migrations") / "001_r1.sql"
+    migration = storage.migration_path("001_r1.sql")
     statement = migration.read_text(encoding="utf-8")
     with closing(connect(path, "rwc")) as db:
         db.executescript(statement)
@@ -645,6 +643,8 @@ def test_pre_acceptance_schema_is_preserved_and_rejected_without_guard(tmp_path)
 
 @pytest.mark.parametrize("failure", ["fetch", "exception", "cleanup"])
 async def test_verifier_diagnostics_exclude_git_output_and_chained_exceptions(tmp_path, monkeypatch, caplog, failure, schema_dsn, target):
+    from modules.verification.testing.execution import build_process_execution
+
     url_secret = "private-git-url-sentinel"
     output_secret = "raw-git-output-sentinel"
     outer_secret = "outer-exception-sentinel"
@@ -703,7 +703,7 @@ async def test_verifier_diagnostics_exclude_git_output_and_chained_exceptions(tm
 
 
 def test_storage_runbook_migration_commands(source, target, scope, schema_dsn, monkeypatch, capsys):
-    runbook = Path(__file__).resolve().parents[1] / "deploy" / "managed-cutover.md"
+    runbook = Path(__file__).resolve().parents[2] / "deploy" / "managed-cutover.md"
     commands = [shlex.split(line) for line in runbook.read_text(encoding="utf-8").replace("\\\n", " ").splitlines()
                 if line.startswith("python tools/import_legacy.py ")]
     assert commands
@@ -727,8 +727,8 @@ def test_storage_runbook_migration_commands(source, target, scope, schema_dsn, m
 
 
 async def managed_report(schema_dsn, target, verifier, summary, output=""):
-    from modules.project.application.project_routing import ProjectWorkflow
-    from modules.workflow.application.managed_workflow import ManagedWorkflowOperations, WorkflowExecution
+    from modules.project.api.scope import ProjectWorkflow
+    from modules.workflow.testing.operations import ManagedWorkflowOperations, WorkflowExecution
 
     project = ProjectRegistration(target.project, "storage", "Storage", "", target.remote, "main")
     context = ProjectWorkflow(project, target.workflow)

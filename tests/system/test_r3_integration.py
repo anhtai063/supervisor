@@ -2,11 +2,10 @@ import json
 
 import psycopg
 
-from tests.gitrepo import Sandbox, git
+from testkit.gitrepo import Sandbox, git
+from tests.support.manifest import MARKERS, REQUIRED, SPEC, manifest
 from tests.support.mcp import managed_server, mcp_session
-from tests.test_r2_integration import restart
-from tests.test_task_commit import MARKERS, SPEC
-from tests.test_task_manifest import REQUIRED, manifest
+from tests.support.restart import restart
 
 
 def evidence_by_task(dsn, target):

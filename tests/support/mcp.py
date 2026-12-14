@@ -8,13 +8,13 @@ import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
-from modules.project.domain.registration import ProjectRegistration
-from modules.project.infrastructure.project_registry import ProjectRegistry
-from modules.bootstrap.interface.server import Config
-from tests.conftest import start_server
-from tests.gitrepo import Sandbox, git
+from tests.bootstrap.migrations import migrate_postgres
+from tests.bootstrap.runtime import build_managed_router
+from modules.project.api.registration import ProjectRegistration
+from modules.project.testing.registry import ProjectRegistry
+from tests.bootstrap.listener import Config
+from tests.support.server import start_server
+from testkit.gitrepo import Sandbox, git
 
 
 @dataclass(frozen=True)

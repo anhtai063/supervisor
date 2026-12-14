@@ -7,18 +7,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
-from modules.verification.application.verifier import Verifier
-from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-from modules.bootstrap.interface.server import Config
-from tests.conftest import start_server
-from tests.gitrepo import Sandbox
+from modules.verification.testing.verifier import Verifier
+from modules.workflow.testing.storage import ManagedReportStorage
+from testkit.gitrepo import Sandbox
 from tests.support.mcp import managed_server, mcp_session
-
-
-def restart(dsn, target):
-    router = build_managed_router(dsn, str(target.profile))
-    return start_server(Config(host="127.0.0.1", port=0), managed_router=router)
+from tests.support.restart import restart
 
 
 async def test_disconnect_restart_replay(tmp_path, monkeypatch, schema_dsn):

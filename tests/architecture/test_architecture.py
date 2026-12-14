@@ -7,7 +7,7 @@ from importlib.util import resolve_name
 from pathlib import Path
 
 
-SRC = Path(__file__).resolve().parents[1] / "src"
+SRC = Path(__file__).resolve().parents[2] / "src"
 REFACTOR = SRC.parent / "docs" / "refactor"
 
 # Stdlib modules that give a module file, process, DB, network, thread, id or

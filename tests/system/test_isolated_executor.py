@@ -7,11 +7,12 @@ import time
 
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.verification.infrastructure.isolated_executor import ExecutionPolicy, explicit_environment, namespaces_available
-from tests.gitrepo import Sandbox, command
-from modules.bootstrap.infrastructure.process_execution import build_process_execution
-from modules.verification.application.verifier import Verifier
+from tests.support.migrations import migrate_postgres
+from modules.verification.testing import executor as isolated_executor
+from modules.verification.testing.executor import ExecutionPolicy, explicit_environment, namespaces_available
+from testkit.gitrepo import Sandbox, command
+from modules.verification.testing.execution import build_process_execution
+from modules.verification.testing.verifier import Verifier
 
 posix_only = pytest.mark.skipif(os.name == "nt", reason="POSIX resource limits and PID namespaces")
 
@@ -90,8 +91,7 @@ def test_setsid_descendants_do_not_outlive_a_timeout(tmp_path):
 
 @posix_only
 def test_process_group_descendants_are_killed_even_without_namespaces(tmp_path, monkeypatch):
-    from modules.verification.infrastructure import isolated_executor
-    monkeypatch.setattr(isolated_executor, "namespaces_available", lambda: False)
+    isolated_executor.patch_availability(monkeypatch, namespaces=False)
     sb = Sandbox(tmp_path)
     beat = tmp_path / "beat"
     v, sha = verifier(sb, _daemon_script(beat, new_session=False), ExecutionPolicy())
@@ -120,8 +120,7 @@ def test_cpu_limit_ends_a_busy_loop_before_the_wall_clock(tmp_path):
 
 
 def test_require_namespaces_fails_closed_when_unavailable(tmp_path, monkeypatch):
-    from modules.verification.infrastructure import isolated_executor
-    monkeypatch.setattr(isolated_executor, "namespaces_available", lambda: False)
+    isolated_executor.patch_availability(monkeypatch, namespaces=False)
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
     v, sha = verifier(sb, f"open({str(ran)!r}, 'w').write('x')\n", ExecutionPolicy(require_namespaces=True))
@@ -137,9 +136,9 @@ def test_managed_profiles_accept_only_known_isolation_settings(tmp_path):
     if not dsn:
         pytest.skip("A disposable PostgreSQL database is required")
     from uuid import uuid4
-    from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
-    from modules.project.domain.registration import ProjectRegistration
-    from modules.project.infrastructure.project_registry import ProjectRegistry
+    from tests.bootstrap.runtime import build_managed_router
+    from modules.project.api.registration import ProjectRegistration
+    from modules.project.testing.registry import ProjectRegistry
 
     registry = ProjectRegistry(dsn)
     migrate_postgres(dsn)
@@ -161,7 +160,7 @@ def test_managed_profiles_accept_only_known_isolation_settings(tmp_path):
 
 # ---------------------------------------------------------------- filesystem scope
 
-from modules.verification.infrastructure.isolated_executor import scoping_available  # noqa: E402
+from modules.verification.testing.executor import scoping_available  # noqa: E402
 
 scoped = pytest.mark.skipif(os.name == "nt" or not scoping_available(), reason="private mount namespaces unavailable")
 
@@ -268,9 +267,7 @@ def test_scoped_failures_are_reported_as_test_failures_and_cleanup_leaves_nothin
 
 @pytest.mark.parametrize("network", ["allow", "none"])
 def test_required_scope_fails_closed_when_mount_namespaces_are_unavailable(tmp_path, monkeypatch, network):
-    from modules.verification.infrastructure import isolated_executor
-    monkeypatch.setattr(isolated_executor, "scoping_available", lambda: False)
-    monkeypatch.setattr(isolated_executor, "network_isolation_available", lambda: True)
+    isolated_executor.patch_availability(monkeypatch, scoping=False, network=True)
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
     policy = ExecutionPolicy(scope_filesystem=True, require_namespaces=True, network=network)
@@ -338,7 +335,7 @@ assert not os.path.lexists('export.index')
 
 
 def test_exported_tree_leaves_the_trusted_clone_untouched(tmp_path):
-    from tests.gitrepo import git
+    from testkit.gitrepo import git
     sb = Sandbox(tmp_path)
     v, sha = verifier(sb, "print('ok')\n", ExecutionPolicy(export_tree=True))
     git(sb.repo, "fetch", "-q")  # the trusted fetch is allowed to move remote refs; do it before the snapshot
@@ -376,7 +373,7 @@ def test_exported_tree_reports_test_failures_and_cleans_up(tmp_path):
 
 @pytest.mark.parametrize("failing", ["read-tree", "checkout-index"])
 def test_export_failure_blocks_the_command_and_leaves_nothing(tmp_path, monkeypatch, failing):
-    from modules.verification.application.execution import CommandResult
+    from modules.verification.api.execution import CommandResult
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
     v, sha = verifier(sb, f"open({str(ran)!r}, 'w').write('x')\n", ExecutionPolicy(export_tree=True))
@@ -397,7 +394,7 @@ def test_export_failure_blocks_the_command_and_leaves_nothing(tmp_path, monkeypa
 
 
 def test_exported_tree_is_complete_even_when_the_clone_uses_sparse_checkout(tmp_path):
-    from tests.gitrepo import git
+    from testkit.gitrepo import git
     sb = Sandbox(tmp_path)
     git(sb.repo, "config", "core.sparseCheckout", "true")
     with open(os.path.join(sb.repo, ".git", "info", "sparse-checkout"), "w") as handle:
@@ -439,17 +436,16 @@ def test_network_and_process_settings_are_validated():
 
 
 def test_private_loopback_requires_scoped_namespace(monkeypatch):
-    from modules.verification.infrastructure import isolated_executor
 
     with pytest.raises(ValueError, match="scoping and namespaces"):
         ExecutionPolicy(network="loopback")
     policy = ExecutionPolicy(network="loopback", scope_filesystem=True, require_namespaces=True)
-    monkeypatch.setattr(isolated_executor, "network_isolation_available", lambda: True)
+    isolated_executor.patch_availability(monkeypatch, network=True)
     assert isolated_executor.wrap_command(["true"], policy) is None
     scope = isolated_executor.Scope("/work", "/scratch", "/root")
-    monkeypatch.setattr(isolated_executor, "scoping_available", lambda: False)
+    isolated_executor.patch_availability(monkeypatch, scoping=False)
     assert isolated_executor.wrap_command(["true"], policy, scope) is None
-    monkeypatch.setattr(isolated_executor, "scoping_available", lambda: True)
+    isolated_executor.patch_availability(monkeypatch, scoping=True)
     args = isolated_executor.wrap_command(["true"], policy, scope)
     script = args[args.index("-c") + 1]
     assert "--net" in args
@@ -462,7 +458,7 @@ def test_private_loopback_requires_scoped_namespace(monkeypatch):
 @posix_only
 def test_private_network_blocks_a_local_listener_that_is_reachable_by_default(tmp_path):
     import socket
-    from modules.verification.infrastructure.isolated_executor import network_isolation_available
+    from modules.verification.testing.executor import network_isolation_available
     if not network_isolation_available():
         pytest.skip("private network namespaces are unavailable")
     server = socket.socket()
@@ -487,7 +483,7 @@ def test_private_network_blocks_a_local_listener_that_is_reachable_by_default(tm
 def test_private_loopback_is_usable_without_reaching_the_host(tmp_path):
     import socket
 
-    from modules.verification.infrastructure.isolated_executor import network_isolation_available, scoping_available
+    from modules.verification.testing.executor import network_isolation_available, scoping_available
 
     if not (network_isolation_available() and scoping_available()):
         assert not os.getenv("TEST_PREFLIGHT_REQUIRE_NAMESPACES"), "Linux namespace isolation unavailable"
@@ -522,8 +518,7 @@ with socket.socket() as listener, socket.socket() as client:
 
 
 def test_network_restriction_fails_closed_when_unavailable(tmp_path, monkeypatch):
-    from modules.verification.infrastructure import isolated_executor
-    monkeypatch.setattr(isolated_executor, "network_isolation_available", lambda: False)
+    isolated_executor.patch_availability(monkeypatch, network=False)
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
     v, sha = verifier(sb, f"open({str(ran)!r}, 'w').write('x')\n", ExecutionPolicy(network="none"))
@@ -552,7 +547,7 @@ def _identity_files(tmp_path, mode=0o600):
 
 
 def test_fetch_identity_validation(tmp_path):
-    from modules.verification.infrastructure.isolated_executor import FetchIdentity
+    from modules.verification.testing.executor import FetchIdentity
     home, key, hosts = _identity_files(tmp_path)
     FetchIdentity(home, key, hosts)
     for bad in ({"home": "relative"}, {"home": home, "ssh_key": key}, {"home": home, "known_hosts": hosts},
@@ -564,15 +559,15 @@ def test_fetch_identity_validation(tmp_path):
 
 @posix_only
 def test_fetch_identity_refuses_a_key_readable_by_others(tmp_path):
-    from modules.verification.infrastructure.isolated_executor import FetchIdentity
+    from modules.verification.testing.executor import FetchIdentity
     home, key, hosts = _identity_files(tmp_path, mode=0o644)
     with pytest.raises(ValueError):
         FetchIdentity(home, key, hosts)
 
 
 def test_fetch_identity_applies_to_network_git_commands_only(tmp_path, monkeypatch):
-    from modules.verification.infrastructure.isolated_executor import FetchIdentity
-    from modules.verification.application.execution import CommandResult
+    from modules.verification.testing.executor import FetchIdentity
+    from modules.verification.api.execution import CommandResult
     home, key, hosts = _identity_files(tmp_path)
     seen = {}
     v = Verifier(str(tmp_path), "", "t", 10, fetch_identity=FetchIdentity(home, key, hosts),
@@ -589,7 +584,7 @@ def test_fetch_identity_applies_to_network_git_commands_only(tmp_path, monkeypat
 
 
 def test_fetch_identity_never_reaches_untrusted_commands(tmp_path):
-    from modules.verification.infrastructure.isolated_executor import FetchIdentity
+    from modules.verification.testing.executor import FetchIdentity
     sb = Sandbox(tmp_path / "sb")
     home, key, hosts = _identity_files(tmp_path)
     script = ("import os\nassert not [k for k in os.environ if k.startswith(('GIT_', 'SSH_'))], sorted(os.environ)\n"
@@ -606,8 +601,7 @@ import shutil  # noqa: E402
 import subprocess  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
 
-from modules.verification.infrastructure import isolated_executor  # noqa: E402
-from modules.verification.infrastructure.isolated_executor import CgroupRun, cgroup_available  # noqa: E402
+from modules.verification.testing.executor import CgroupRun, cgroup_available  # noqa: E402
 
 
 def fake_cgroup_parent(tmp_path, monkeypatch, *, controllers="memory pids cpu", delegated="memory pids"):
@@ -619,9 +613,9 @@ def fake_cgroup_parent(tmp_path, monkeypatch, *, controllers="memory pids cpu", 
     parent.mkdir()
     (parent / "cgroup.controllers").write_text(controllers + "\n")
     (parent / "cgroup.subtree_control").write_text(delegated + "\n")
-    monkeypatch.setattr(isolated_executor, "_rmdir", shutil.rmtree)
+    isolated_executor.patch_cgroup_removal(monkeypatch, shutil.rmtree)
     # The fake `cgroup.procs` holds a stale pid of a finished command; never signal it.
-    monkeypatch.setattr(CgroupRun, "_members", lambda self: [])
+    isolated_executor.patch_cgroup_members(monkeypatch, lambda self: [])
     return parent
 
 
@@ -728,14 +722,14 @@ def test_cgroup_limits_fail_closed_when_unavailable_even_without_require_namespa
 @posix_only
 def test_command_does_not_run_when_the_leaf_cannot_be_configured(tmp_path, monkeypatch):
     parent = fake_cgroup_parent(tmp_path, monkeypatch)
-    real_write = isolated_executor._write
+    real_write = isolated_executor.cgroup_writer()
 
     def failing(path, value):
         if os.path.basename(path) == "memory.max":
             raise OSError("limit refused")
         real_write(path, value)
 
-    monkeypatch.setattr(isolated_executor, "_write", failing)
+    isolated_executor.patch_cgroup_writer(monkeypatch, failing)
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
     v, sha = verifier(sb, f"open({str(ran)!r}, 'w').write('x')\n",
@@ -747,7 +741,7 @@ def test_command_does_not_run_when_the_leaf_cannot_be_configured(tmp_path, monke
 @posix_only
 def test_command_does_not_start_when_it_cannot_join_the_cgroup(tmp_path, monkeypatch):
     parent = fake_cgroup_parent(tmp_path, monkeypatch)
-    monkeypatch.setattr(CgroupRun, "procs_file", property(lambda self: "/nonexistent-dir/cgroup.procs"))
+    isolated_executor.patch_cgroup_procs_file(monkeypatch, "/nonexistent-dir/cgroup.procs")
     sb = Sandbox(tmp_path)
     ran = tmp_path / "ran"
     v, sha = verifier(sb, f"open({str(ran)!r}, 'w').write('x')\n",
@@ -761,13 +755,16 @@ def test_command_does_not_start_when_it_cannot_join_the_cgroup(tmp_path, monkeyp
 def test_cgroup_close_kills_remaining_members_and_removes_the_leaf(tmp_path, monkeypatch):
     parent = fake_cgroup_parent(tmp_path, monkeypatch)
     writes = []
-    real_write = isolated_executor._write
-    monkeypatch.setattr(isolated_executor, "_write", lambda path, value: (writes.append((os.path.basename(path), value)),
-                                                                           real_write(path, value))[1])
+    real_write = isolated_executor.cgroup_writer()
+    isolated_executor.patch_cgroup_writer(
+        monkeypatch, lambda path, value: (writes.append((os.path.basename(path), value)), real_write(path, value))[1]
+    )
     run = CgroupRun(ExecutionPolicy(cgroup_parent=str(parent), cgroup_memory_mb=256))
     straggler = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
     try:
-        monkeypatch.setattr(CgroupRun, "_members", lambda self: [straggler.pid] if straggler.poll() is None else [])
+        isolated_executor.patch_cgroup_members(
+            monkeypatch, lambda self: [straggler.pid] if straggler.poll() is None else []
+        )
         assert run.close() is True
         assert straggler.wait(timeout=10) != 0, "the fallback sweep must SIGKILL a member that is still alive"
         assert ("cgroup.kill", "1") in writes
@@ -792,7 +789,7 @@ def test_oom_kills_are_read_from_memory_events(tmp_path, monkeypatch):
 
 def test_managed_profile_accepts_cgroup_settings_and_rejects_bad_ones(tmp_path, monkeypatch):
     pytest.importorskip("psycopg")
-    from modules.bootstrap.infrastructure import managed_runtime
+    from tests.bootstrap.runtime import build_managed_router, patch_registry_setup
     from uuid import uuid4
 
     sb = Sandbox(tmp_path)
@@ -803,15 +800,14 @@ def test_managed_profile_accepts_cgroup_settings_and_rejects_bad_ones(tmp_path, 
         def get_workflow(self, p, w):
             return SimpleNamespace(git_remote=sb.origin, git_branch="main")
 
-    monkeypatch.setattr(managed_runtime, "ProjectRegistry", FakeRegistry)
-    monkeypatch.setattr(managed_runtime, "migrate_postgres", lambda dsn: None)
+    patch_registry_setup(monkeypatch, FakeRegistry, lambda dsn: None)
     base = {"project_id": str(project), "workflow_id": str(workflow), "repo_path": sb.repo,
             "test_cmd": command(sys.executable, "check.py")}
 
     def build(isolation):
         profile = tmp_path / "p.json"
         profile.write_text(json.dumps([{**base, "isolation": isolation}]), encoding="utf-8")
-        return managed_runtime.build_managed_router("unused", str(profile))
+        return build_managed_router("unused", str(profile))
 
     for bad in ({"cgroup_memory_mb": 256}, {"cgroup_parent": str(tmp_path)}, {"cgroup_parent": "x", "cgroup_max_pids": 64},
                 {"cgroup_parent": str(tmp_path), "cgroup_max_pids": "64"}, {"cgroup_limit": 1}):

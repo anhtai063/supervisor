@@ -3,11 +3,8 @@ from hashlib import sha256
 import httpx
 import psycopg
 
-INIT = {
-    "jsonrpc": "2.0", "id": 1, "method": "initialize",
-    "params": {"protocolVersion": "2025-03-26", "capabilities": {},
-               "clientInfo": {"name": "t", "version": "0"}},
-}
+from tests.support.auth import INIT
+
 HDRS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
 
@@ -40,7 +37,7 @@ def test_correct_token_accepted(mcp_target):
 
 def test_middleware_refuses_empty_token():
     import pytest
-    from modules.access.interface.auth import BearerAuthMiddleware
+    from modules.access.testing.auth import BearerAuthMiddleware
     with pytest.raises(ValueError):
         BearerAuthMiddleware(lambda *a: None, authenticate_managed=None)
 

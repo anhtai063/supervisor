@@ -1,16 +1,11 @@
 """Project release policies, authorization and stale approval protection."""
 from uuid import UUID, uuid4
 
-import psycopg
 import pytest
 
-from modules.access.domain.identity import credential_digest
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.project.domain.management import validate_release_branches
-from modules.project.domain.registration import ReleasePolicy
-from modules.project.infrastructure.project_registry import ProjectRegistry
-from modules.project.infrastructure.workflow_queries import lock_merge_authority
-from tests.test_management_api import ADMIN, VIEWER, _login, _register
+from modules.project.api.management import validate_release_branches
+from tests.support.management import ADMIN, VIEWER, login as _login, register as _register
+from tests.support.migrations import migrate_postgres
 
 
 MANUAL = {"review_branch": "review", "main_branch": "main"}
@@ -40,6 +35,10 @@ def test_invalid_policy_is_rejected(changes):
 
 
 def test_release_policy_round_trip_fences_main_mode_opt_in_and_review(schema_dsn):
+    import psycopg
+    from modules.project.api.registration import ReleasePolicy
+    from modules.project.testing.registry import ProjectRegistry
+
     migrate_postgres(schema_dsn)
     registry = ProjectRegistry(schema_dsn)
     admin = _login(schema_dsn, ADMIN)
@@ -70,6 +69,8 @@ def test_release_policy_round_trip_fences_main_mode_opt_in_and_review(schema_dsn
 
 
 def test_workflow_stopped_fails_closed_for_missing_or_outside_workflow(schema_dsn):
+    from modules.project.testing.registry import ProjectRegistry
+
     migrate_postgres(schema_dsn)
     admin = _login(schema_dsn, ADMIN)
     registration = _register(admin, "workflow")
@@ -84,6 +85,11 @@ def test_workflow_stopped_fails_closed_for_missing_or_outside_workflow(schema_ds
 
 
 def test_final_merge_authority_fences_policy_stop_scope_and_token(schema_dsn):
+    import psycopg
+    from modules.access.api.identity import credential_digest
+    from modules.project.testing.registry import ProjectRegistry
+    from modules.project.testing.locks import lock_merge_authority
+
     migrate_postgres(schema_dsn)
     registry = ProjectRegistry(schema_dsn)
     admin = _login(schema_dsn, ADMIN)

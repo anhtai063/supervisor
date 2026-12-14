@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from modules.workflow.infrastructure.managed_report_storage import ManagedReportConflict
+from modules.workflow.api.report import ManagedReportConflict
 from tests.support.workflow import runtime
 
 

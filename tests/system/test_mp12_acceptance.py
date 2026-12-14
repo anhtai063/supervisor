@@ -5,124 +5,31 @@ suite is safe on a shared disposable database.
 """
 import asyncio
 import json
-import os
-import sys
 import threading
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
-from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgres
-from modules.policy.domain.rules import HALT_INSTRUCTION
-from tests.conftest import start_server
-from tests.gitrepo import Sandbox, command
+from modules.policy.testing.rules import HALT_INSTRUCTION
 from tests.support.mcp import mcp_session
+from tests.support.mp12 import (
+    DSN, PASS_SCRIPT, agent_call, build_operations, head, kill_lock_session, make_flow, registry as registry,
+    tempfile_dir, used, wait_until,
+)
+from tests.support.server import start_server
 
-DSN = os.environ.get("TEST_PROJECT_REGISTRY_POSTGRES_DSN")
 pytestmark = pytest.mark.skipif(not DSN, reason="A disposable PostgreSQL database is required")
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "backend"
-PASS_SCRIPT = "print('ok')\n"
-
-
-@dataclass
-class Flow:
-    """One registered project/workflow with its own Git sandbox and approved manifest."""
-    project: object
-    workflow: object
-    sandbox: Sandbox
-    agent: str
-    reviewer: str
-    profile: dict
-    manifest_file: Path
-    registry: object
-    shas: dict
-
-    def commit(self, files, message="c"):
-        return self.sandbox.commit(files, message)
-
-
-def make_flow(tmp_path, label, registry, *, tasks=("TASK-1",), budget=1, test_script=PASS_SCRIPT,
-              project=None, review_timeout=1, done=True):
-    from modules.project.domain.registration import ProjectRegistration
-
-    project, workflow = project or uuid4(), uuid4()
-    sandbox = Sandbox(tmp_path / label)
-    baseline = sandbox.commit({}, "approved baseline")
-    rows = "".join(f"- [required] {t}@1: criteria {t}\n" for t in tasks)
-    manifest = f"# Task Manifest\nRevision: 1\nBaseline: {baseline}\n{rows}"
-    manifest_file = tmp_path / f"{label}-manifest.md"
-    manifest_file.write_text(manifest, encoding="utf-8")
-    box = "x" if done else " "
-    base = {
-        "TASK_MANIFEST.md": manifest, "TASKS.md": "# Tasks\n" + "".join(f"- [{box}] {t}\n" for t in tasks),
-        "t.py": test_script,
-    }
-    # A task commit must introduce exactly one completion marker: one commit per task.
-    shas = {}
-    for i, t in enumerate(tasks, start=1):
-        marker = "# Task Completions\n" + "".join(f"- {x}@1\n" for x in tasks[:i])
-        shas[t] = sandbox.commit({**base, "TASK_COMPLETIONS.md": marker}, f"complete {t}")
-    registry.register(ProjectRegistration(project, f"p-{label}-{project}"[:60].lower(), label, "",
-                                          sandbox.origin, "main"), workflow)
-    profile = {"project_id": str(project), "workflow_id": str(workflow), "repo_path": sandbox.repo,
-               "build_cmd": "", "test_cmd": command(sys.executable, "t.py"), "test_timeout_sec": 20,
-               "budget_limit": budget, "review_timeout": review_timeout, "manifest_path": str(manifest_file)}
-    return Flow(project, workflow, sandbox, registry.issue_agent_token(project),
-                registry.issue_reviewer_token(project), profile, manifest_file, registry, shas)
-
-
-def head(flow):
-    from tests.gitrepo import git
-    return git(flow.sandbox.dev, "rev-parse", "HEAD")
-
-
-def build_operations(flows, **kw):
-    """ManagedWorkflowOperations built exactly as managed_runtime builds it."""
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-    from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
-    import json as _json
-    import tempfile
-
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
-        _json.dump([flow.profile for flow in flows], f)
-    router = build_managed_router(DSN, f.name)
-    os.unlink(f.name)
-    return router
-
-
-def agent_call(router, flow, request_id="r1", *, commit=None, summary="done", task="TASK-1", rev=1):
-    from modules.access.interface.auth import ManagedPrincipal  # noqa: F401  (principal is resolved by the router)
-
-    principal = router.authenticate(flow.agent.encode())
-    assert principal is not None
-    return router.report_and_wait(principal, flow.workflow, request_id, summary,
-                                  commit or flow.shas.get(task) or head(flow), "",
-                                  task_id=task, manifest_revision=rev)
-
-
-def used(project):
-    import psycopg
-    with psycopg.connect(DSN) as db:
-        return db.execute("SELECT coalesce(sum(used), 0) FROM project_budget_days WHERE project_id = %s",
-                          (project,)).fetchone()[0]
-
-
-@pytest.fixture
-def registry():
-    from modules.project.infrastructure.project_registry import ProjectRegistry
-    reg = ProjectRegistry(DSN)
-    migrate_postgres(DSN)
-    return reg
+SRC = Path(__file__).resolve().parents[2] / "src" / "backend"
 
 
 # --------------------------------------------------------------------------- STOP
 
 async def test_stop_before_report_gives_the_agent_a_blocked_verdict(tmp_path, registry):
     """Legacy parity: STOP must tell the agent to halt, not leave it with a queued status."""
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
+    from modules.workflow.testing.storage import ManagedReportStorage
     flow = make_flow(tmp_path, "stopped", registry)
     router = build_operations([flow])
     store = ManagedReportStorage(DSN)
@@ -137,8 +44,8 @@ async def test_stop_before_report_gives_the_agent_a_blocked_verdict(tmp_path, re
 
 
 async def test_stop_during_verification_discards_result_budget_and_evidence(tmp_path, registry, monkeypatch):
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-    from modules.verification.application.verifier import Verifier
+    from modules.workflow.testing.storage import ManagedReportStorage
+    from modules.verification.testing.verifier import Verifier
 
     flow = make_flow(tmp_path, "midstop", registry, budget=5)
     router = build_operations([flow])
@@ -164,7 +71,7 @@ async def test_stop_during_verification_discards_result_budget_and_evidence(tmp_
 
 
 async def test_stop_is_scoped_to_one_workflow(tmp_path, registry):
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
+    from modules.workflow.testing.storage import ManagedReportStorage
     stopped = make_flow(tmp_path, "a", registry)
     running = make_flow(tmp_path, "b", registry)
     router = build_operations([stopped, running])
@@ -177,8 +84,8 @@ async def test_stop_is_scoped_to_one_workflow(tmp_path, registry):
 # ------------------------------------------------------------------------ replay
 
 async def test_replay_conflict_and_restart_never_rerun_verification(tmp_path, registry, monkeypatch):
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportConflict
-    from modules.verification.application.verifier import Verifier
+    from modules.workflow.api.report import ManagedReportConflict
+    from modules.verification.testing.verifier import Verifier
 
     flow = make_flow(tmp_path, "replay", registry, budget=0)
     calls = []
@@ -282,8 +189,8 @@ async def test_invalid_request_ids_and_commits_do_not_reserve_state(tmp_path, re
 
 async def test_second_runtime_is_refused_and_lost_lock_fences_the_stale_runtime(tmp_path, registry, monkeypatch):
     import psycopg
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
-    from modules.verification.application.verifier import Verifier
+    from modules.workflow.testing.storage import ManagedReportStorage
+    from modules.verification.testing.verifier import Verifier
 
     flow = make_flow(tmp_path, "fence", registry, budget=5)
     old, new = build_operations([flow]), build_operations([flow])
@@ -326,19 +233,6 @@ async def test_second_runtime_is_refused_and_lost_lock_fences_the_stale_runtime(
                           "AND project_id = %s", (flow.project,)).fetchone() == (None, None)
     await new._operations.drain()
     await old._operations.drain()
-
-
-async def wait_until(predicate, timeout=15.0):
-    deadline = asyncio.get_running_loop().time() + timeout
-    while not predicate():
-        assert asyncio.get_running_loop().time() < deadline, "condition not reached in time"
-        await asyncio.sleep(0.02)
-
-
-def kill_lock_session(operations):
-    import psycopg
-    with psycopg.connect(DSN, autocommit=True) as admin:
-        admin.execute("SELECT pg_terminate_backend(%s)", (operations._authority.info.backend_pid,))
 
 
 async def test_lock_loss_refuses_new_reports_and_stores_nothing(tmp_path, registry):
@@ -398,11 +292,6 @@ async def test_lock_loss_kills_the_running_verification(tmp_path, registry):
     leftovers = [p for p in Path(tempfile_dir()).glob("supervisor-wt-*")]
     assert leftovers == [], "the temporary worktree must be cleaned up after an abort"
     await router._operations.drain()
-
-
-def tempfile_dir():
-    import tempfile
-    return tempfile.gettempdir()
 
 
 async def test_healthy_runtime_is_not_stopped_by_the_monitor(tmp_path, registry):
@@ -505,7 +394,7 @@ async def test_failing_tests_never_produce_evidence_or_done(tmp_path, registry):
 
 async def test_budget_is_shared_per_project_and_independent_across_projects(tmp_path, registry):
     import psycopg
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
+    from modules.workflow.testing.storage import ManagedReportStorage
 
     flow = make_flow(tmp_path, "budget", registry, tasks=("TASK-1",), budget=1, done=False, review_timeout=1)
     other = make_flow(tmp_path, "budget-other", registry, budget=1, done=False, review_timeout=1)
@@ -537,7 +426,7 @@ async def test_budget_is_shared_per_project_and_independent_across_projects(tmp_
 
 async def test_budget_reservation_is_atomic_across_workflows_of_one_project(tmp_path, registry):
     import psycopg
-    from modules.project.infrastructure.project_budget import ProjectBudget
+    from modules.project.testing.budget import ProjectBudget
 
     flow = make_flow(tmp_path, "atomic", registry)
     sibling = uuid4()
@@ -551,7 +440,7 @@ async def test_budget_reservation_is_atomic_across_workflows_of_one_project(tmp_
 # ------------------------------------------------------- reviewer authority/context
 
 async def test_review_is_bound_to_project_workflow_digest_and_advisory_actions(tmp_path, registry):
-    from modules.workflow.infrastructure.managed_report_storage import ManagedReportStorage
+    from modules.workflow.testing.storage import ManagedReportStorage
 
     first = make_flow(tmp_path, "rv-a", registry, done=False, review_timeout=5)
     second = make_flow(tmp_path, "rv-b", registry, done=False, review_timeout=5)
@@ -602,7 +491,7 @@ async def test_shared_endpoint_rejects_foreign_wrong_role_revoked_and_legacy_cre
     first = make_flow(tmp_path, "ep-a", registry, budget=0)
     second = make_flow(tmp_path, "ep-b", registry, budget=0)
     router = build_operations([first, second])
-    from modules.bootstrap.interface.server import Config as ServerConfig
+    from tests.bootstrap.listener import Config as ServerConfig
     config = ServerConfig(host="127.0.0.1", port=0)
     unknown = str(uuid4())
     ok_args = lambda flow, rid: {"request_id": rid, "workflow_id": str(flow.workflow), "commit": head(flow),

@@ -4,12 +4,12 @@ import json
 import httpx
 import psycopg
 
-from modules.bootstrap.infrastructure.managed_runtime import build_managed_router
-from modules.bootstrap.interface.server import Config
-from tests.conftest import start_server
-from tests.gitrepo import Sandbox
+from tests.bootstrap.runtime import build_managed_router
+from tests.bootstrap.listener import Config
+from tests.support.server import start_server
+from testkit.gitrepo import Sandbox
 from tests.support.mcp import managed_server, mcp_session
-from tests.test_auth import INIT
+from tests.support.auth import INIT
 
 
 REPORT = {"request_id": "r2-request", "summary": "BLOCKED: private reason", "commit": "a" * 40}
