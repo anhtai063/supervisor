@@ -19,19 +19,34 @@ class MergeQueue:
             else:
                 yield None
 
-    def take(self, db, workflows):
+    def take(self, db, workflows, *, actions=False):
         row = db.execute("""
             SELECT project_id, workflow_id, request_id, review_result, merge_result
             FROM preflight_runs
             WHERE workflow_id = ANY(%s) AND merge_result IS NOT NULL
               AND merge_result->>'state' IN ('waiting','dispatching','reconciling','promoting')
+              AND (merge_result->>'state'='waiting' OR (merge_result ? 'action_run') = %s)
               AND (merge_checked_at IS NULL OR merge_checked_at < clock_timestamp() - interval '20 seconds')
             ORDER BY merge_checked_at NULLS FIRST, created_at LIMIT 1
-        """, (list(workflows),)).fetchone()
+        """, (list(workflows), actions)).fetchone()
         if row:
             db.execute("""UPDATE preflight_runs SET merge_checked_at=clock_timestamp()
                 WHERE (project_id, workflow_id, request_id)=(%s,%s,%s)""", row[:3])
             return row[:3], row[3]["context"], row[4]
+
+    def action_item(self, db, workflow, run, report):
+        # Caller holds the same advisory lock as the App worker. Replays can
+        # only inspect their own dispatch, never acquire another request.
+        row = db.execute("""SELECT project_id, workflow_id, request_id, review_result, merge_result
+            FROM preflight_runs WHERE workflow_id=%s AND merge_result->>'action_run'=%s""",
+                         (workflow, run)).fetchone()
+        if row:
+            if not report or row[4]["state"] not in ("dispatching", "reconciling"):
+                return None
+            return row[:3], row[3]["context"], row[4]
+        if report:
+            return None
+        return self.take(db, [workflow], actions=True)
 
     def persist(self, db, key, previous, result, revision=None):
         with db.transaction():

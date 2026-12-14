@@ -31,7 +31,7 @@ class MergeWorker:
                 save({**state, "state": "blocked", "reason": "verification_or_policy_changed"})
             return True
 
-    def advance(self, key, original, state, save):
+    def advance(self, key, original, state, save, *, external_run=None):
         project, workflow, request = key
         registry = self.submissions.registry
         review = self.submissions.integrations[workflow]
@@ -67,7 +67,14 @@ class MergeWorker:
                 fresh = review.read(context, original["pull_number"], evidence, review_branch=target)
                 if not require_scope(original, fresh, policy, context.project) or validate() != snapshot:
                     raise ValueError("approval changed")
-                save({"state": "dispatching", "tree": tree, "reviews": fresh["reviews"]}, dispatch=True)
+                intent = {"state": "dispatching", "tree": tree, "reviews": fresh["reviews"]}
+                if external_run is not None:
+                    if policy.mode != "direct":
+                        raise ValueError("Actions can only merge directly")
+                    save(dict(intent, action_run=external_run), dispatch=True)
+                    return {field: original[field] for field in (
+                        "repository_id", "pull_number", "target_branch", "head_sha", "base_sha")}
+                save(intent, dispatch=True)
                 sha = repo.merge()
                 save({**state, "state": "reconciling", "sha": sha})
             # A lost response must never cause a second merge or ref update.

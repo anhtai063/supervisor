@@ -12,6 +12,7 @@ from modules.bootstrap.infrastructure.postgres_migrations import migrate_postgre
 from modules.project.application.project_routing import ProjectWorkflow
 from modules.project.infrastructure.project_registry import ProjectRegistry
 from modules.verification.application.merge import MergeWorker
+from modules.verification.application.actions import Actions
 from modules.verification.application.preflight import Preflight
 from modules.verification.application.review_submission import ReviewSubmissions
 from modules.verification.infrastructure.merge_queue import MergeQueue
@@ -76,6 +77,7 @@ class Provider:
 
 @pytest.mark.parametrize("scenario", [
     "direct", "integration", "stop", "veto", "stale", "timeout", "crash", "withdrawn", "lost_promotion",
+    "actions", "actions_stop", "actions_lost", "actions_old", "actions_app",
 ])
 async def test_durable_merge(schema_dsn, scenario, monkeypatch):
     migrate_postgres(schema_dsn)
@@ -121,9 +123,54 @@ async def test_durable_merge(schema_dsn, scenario, monkeypatch):
     with queue.connect() as listener, worker.queue.elected() as owner:
         listener.execute("SELECT pg_advisory_xact_lock(1733795847)")
         assert owner is not None and not worker.tick()
-    if scenario == "stop":
+    if scenario in ("stop", "actions_stop"):
         for active in [True, False]:
             assert admin.post(path + f"/workflows/{workflow}/stop", json={"active": active}).status_code == 200
+    if scenario.startswith("actions"):
+        service = Actions(worker, {123: (workflow, "main")})
+        claims = dict(run_id="54", repository_id="123", ref="refs/heads/main", sha=BASE, exp=4102444800)
+        if scenario == "actions_app":
+            with queue.connect() as db:
+                db.execute("""UPDATE preflight_runs SET merge_result='{"state":"dispatching"}'""")
+            assert service.process(claims, report=False) is None
+            assert not provider.calls
+            return
+        if scenario == "actions_old":
+            claims["sha"] = RELEASE
+            assert service.process(claims, report=False) is None
+            assert queue.submission_status(key)["merge"]["state"] == "waiting"
+            with queue.connect() as db:
+                db.execute("UPDATE preflight_runs SET merge_checked_at=NULL")
+            provider.main = RELEASE
+            with pytest.raises(ValueError):
+                service.process(claims, report=False)
+            assert queue.submission_status(key)["merge"]["state"] == "blocked"
+            return
+        if scenario == "actions_stop":
+            with pytest.raises(ValueError):
+                service.process(claims, report=False)
+            assert queue.submission_status(key)["merge"]["state"] == "blocked"
+            assert not provider.calls
+            return
+        assert service.process(claims, report=False) == dict(
+            pull_number=4, target_branch="main", repository_id=123, base_sha=BASE, head_sha=HEAD)
+        assert not provider.calls
+        assert service.process(claims, report=False) is None
+        assert service.process(dict(claims, run_id="55"), report=True) is None
+        assert queue.submission_status(key)["merge"]["state"] == "dispatching"
+        with queue.connect() as db:
+            db.execute("UPDATE preflight_runs SET merge_checked_at=NULL")
+        assert not worker.tick()
+        provider.main = RELEASE
+        if scenario == "actions_lost":
+            with queue.connect() as db:
+                db.execute("UPDATE preflight_runs SET merge_checked_at=NULL")
+            assert service.process(dict(claims, run_id="56", sha=RELEASE), report=False) is None
+        else:
+            assert service.process(claims, report=True) is None
+        assert queue.submission_status(key)["merge"] == {"state": "completed", "sha": RELEASE}
+        assert not provider.calls
+        return
     if scenario in ("timeout", "crash", "lost_promotion"):
         with pytest.raises(httpx.ReadTimeout):
             worker.tick()

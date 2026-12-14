@@ -49,7 +49,7 @@ def install_change_review(management, router, origin, *, enabled, secret_file):
     if not secret_file or not Path(secret_file).is_absolute() or not submissions or not submissions.integrations:
         raise ValueError("change review requires a configured GitHub App and absolute secret file")
     secret = Path(secret_file).read_text(encoding="utf-8").strip()
-    if not secret or len({item.client_id for item in submissions.integrations.values()}) != 1:
+    if not secret or len({item.client_id for item in submissions.integrations.values() if item.client_id}) != 1:
         raise ValueError("change review requires a single GitHub App client")
     github = GitHubUserReview(secret, origin + CALLBACK)
     service = ChangeReview(submissions, github, partial(recent_requests, submissions.preflight.queue.connect))
@@ -117,7 +117,7 @@ def register_routes(management, service, origin):
             if action == "authorize":
                 context = await run_in_threadpool(service.context, key)
                 integration = await run_in_threadpool(service.integration, project, workflow)
-                if context["review_marker"] != data["marker"] or len(pending) >= 128:
+                if not integration.client_id or context["review_marker"] != data["marker"] or len(pending) >= 128:
                     raise ValueError()
                 state = secrets.token_urlsafe(32)
                 grant = Authorization(digest, key, data["marker"], loop.time() + TTL, integration.client_id)

@@ -286,3 +286,25 @@ Kế hoạch trước khi sửa mã. Dùng credential ghép nối cho CLI và Co
 | branch5 | Project, release-branches, migration 028, test policy và GitHub | Đã tích hợp |
 | review5 | Đọc độc lập toàn diff | PASS sau sửa các điểm về nhánh đích, veto, marker và đối soát |
 | Agent chính | Bootstrap, MCP, Verification, migration 029, service, kiểm thử worker và workflow, tài liệu và tích hợp | Tự kiểm tra diff, cổng kiến trúc, full Windows và staging, kiểm thử lại các thay đổi cuối và dọn môi trường |
+
+### 14/12/2026 — PAT và GitHub Actions
+
+Kế hoạch. Thêm PAT theo workflow, duyệt trên GitHub. Chỉ cho Actions merge Direct sau xác thực OIDC, mã workflow, SHA, STOP và thẩm quyền. Đối soát qua GitHub, giữ GitHub App và promotion riêng. Kiểm thử kiến trúc, hồi quy và staging cách ly, review độc lập.
+
+**Triển khai.** Trên nền 7347dbd, mỗi workflow có thể dùng GitHub App hoặc PAT giới hạn theo tài khoản dịch vụ và ID repo. Với PAT, người duyệt độc lập dùng marker trên GitHub. Actions chỉ được dùng cho Direct. Integration tiếp tục tách App merge và promotion. Không di chuyển file, không đổi schema, không bổ sung truy vấn vào bảng Project. Giữ transaction và khóa cấp quyền hiện có. App worker và Actions tách quyền nhận, phục hồi yêu cầu. Xem [hướng dẫn cấu hình](../../deploy/github-review.md) và [workflow mẫu](../../deploy/supervisor-merge.yml).
+
+**Kiểm chứng.** Agent chính chạy pytest trên Linux staging với PostgreSQL 16 tạm. Nhóm ban đầu đạt 130 ca. Sau khi xử lý nhận nhầm dispatch, STOP và base cũ theo review, 138/138 ca đạt, một cảnh báo. Bao gồm test_architecture, test_merge_worker, test_actions_oidc, test_actions_template, test_actions_gateway, test_pat_review, test_change_review, test_merge_github, test_review_workflow, test_review_submission và test_github_review. HTTP GitHub và token OIDC trong test dùng giả lập. Đã kiểm tra discovery và JWKS công khai của GitHub, dọn database và thư mục tạm.
+
+**Điều kiện còn thiếu.** GitHub API xác nhận testgit (118206060, master) có một cộng tác viên, chưa có workflow, environment, ruleset hay bảo vệ nhánh. Chưa có tài khoản PAT riêng và ingress HTTPS cho runner tới hai endpoint Actions. Không cấp quyền ghi hay thay đổi repo thử, chưa kiểm chứng luồng GitHub thật. Tài khoản Actions có thể dùng chung giữa các workflow nên chỉ bật khi kiểm soát được mọi đường ghi. Không bật tự động trên production. Supervisor MCP chưa có liên kết checkout, lần ghép nối trước trả HTTP 401, chưa nộp SHA.
+
+**Hồi quy Windows.** Python hệ thống thiếu tomlkit khi thu thập và khi chạy tiến trình Desktop. Chạy lại toàn bộ bằng Python của CLI và thư viện hệ thống, `python -m pytest -q --tb=short -p no:cacheprovider` đạt 474, bỏ qua 388, 2 cảnh báo, 1 lỗi finished-ok do Git còn đăng ký worktree sau abort. Lượt trước có cùng hiện tượng ở finished-failing. Cả hai đã ghi ở baseline.md dòng 15–16. Chạy lại `tests/test_verifier_abort.py tests/test_architecture.py` đạt 15, bỏ qua 2, không có lỗi. Không nới baseline. Nhánh đang dùng cho review thủ công có nhiều commit, chưa đáp ứng điều kiện một commit cho Direct.
+
+**Nhật ký điều phối**
+
+| Vai trò | File phụ trách | Kết quả |
+| --- | --- | --- |
+| pat14 | github_review.py, test_pat_review.py | Adapter PAT và kiểm tra quyền |
+| actions14 | deploy/supervisor-merge.yml, test_actions_template.py | Template và mô phỏng HTTPS |
+| policy14 | actions_oidc.py, test_actions_oidc.py | Kiểm tra chữ ký và ràng buộc run |
+| rev14 | Đọc độc lập diff | PASS sau xử lý ba phát hiện |
+| Agent chính | Bootstrap, application, actions_repository, merge_queue, test_actions_gateway, test_merge_worker, map, tài liệu | Tích hợp, kiểm tra diff, tự chạy architecture, full Windows và nhóm PostgreSQL staging |

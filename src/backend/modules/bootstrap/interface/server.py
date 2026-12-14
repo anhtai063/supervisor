@@ -118,6 +118,10 @@ def build_app(config: Config, *, managed_router: ManagedRouter):
     app = Starlette(routes=[Mount("", app=transport)], lifespan=lifespan)
     protected = BearerAuthMiddleware(app, authenticate_managed=managed_router.authenticate)
 
+    if os.environ.get("SUPERVISOR_ACTIONS_ENABLED") == "on":
+        from modules.bootstrap.interface.actions import actions_gateway
+        protected = actions_gateway(protected, managed_router, os.environ["SUPERVISOR_ACTIONS_CONFIG"],
+                                    os.environ["SUPERVISOR_ACTIONS_ORIGIN"])
     admin_secret = os.environ.get("SUPERVISOR_ADMIN_SECRET", "")
     if admin_secret:
         from modules.bootstrap.interface.management import CONNECTOR_PATHS, build_management

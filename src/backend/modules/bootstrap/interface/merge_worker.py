@@ -21,6 +21,8 @@ def build_worker(router, settings):
     for name, item in settings.items():
         workflow = UUID(name)
         review = submissions.integrations[workflow]
+        if not review.client_id or not review.installation_id:
+            raise ValueError("App worker requires GitHub App review credentials")
         app = MergeApp({**item, "reviewer_ids": list(review.reviewer_ids), "allow_pr_submission": False})
         if (workflow in apps or app.client_id == review.client_id or app.installation_id == review.installation_id
                 or app.repository_id != review.repository_id):

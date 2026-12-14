@@ -49,6 +49,9 @@ verification = [
     "backend/modules/verification/infrastructure/change_review",
     "backend/modules/verification/domain/merge",
     "backend/modules/verification/application/merge",
+    "backend/modules/verification/application/actions",
+    "backend/modules/verification/infrastructure/actions_oidc",
+    "backend/modules/verification/infrastructure/actions_repository",
     "backend/modules/verification/infrastructure/merge_queue",
     "backend/modules/verification/infrastructure/github_merge",
     "backend/modules/verification/application/review_submission",
@@ -97,6 +100,7 @@ ops = [
 bootstrap = [
     "backend/modules/bootstrap/interface/change_review",
     "backend/modules/bootstrap/interface/merge_worker",
+    "backend/modules/bootstrap/interface/actions",
     "backend/modules/bootstrap/infrastructure/reviewer_settings",
     "backend/modules/bootstrap/infrastructure/reviewer_provider_proxy",
     "backend/modules/bootstrap/interface/activation_worker",

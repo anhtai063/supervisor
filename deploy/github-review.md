@@ -211,3 +211,70 @@ Trạng thái `dispatching`, `reconciling` hoặc `promoting` cần được đ�
 không phát lại thao tác ghi. Sau năm lần chưa thấy merge, worker chuyển sang
 `blocked`. Nếu nhánh review đã tiến nhưng main chưa tiến, cần kiểm tra thủ công
 trước khi khôi phục. `completed` chỉ xác nhận tích hợp Git. Không tự động deploy.
+
+### Tạo PR bằng fine-grained PAT
+
+Giữ nguyên các mục GitHub App hiện có. Trong file `SUPERVISOR_GITHUB_REVIEW_CONFIG`,
+mỗi khóa là UUID workflow. Mẫu cho một workflow dùng tài khoản dịch vụ riêng
+
+```json
+{
+  "00000000-0000-4000-8000-000000000001": {
+    "auth": "pat", "repository_id": 123, "owner_id": 456,
+    "token_file": "/etc/supervisor/review/token",
+    "reviewer_ids": [789], "allow_pr_submission": true
+  }
+}
+```
+
+`owner_id` là ID tài khoản GitHub sở hữu PAT. Chỉ chọn đúng một repository,
+cấp Contents read, Pull requests write và thêm Administration read nếu dùng
+Actions để đọc ruleset và branch protection. Không cấp Contents write, không
+chia sẻ PAT với runner. Kiểm tra quyền lúc cấp vì định dạng token không chứng
+minh phạm vi. File tuyệt đối bên ngoài checkout chỉ cho API đọc, có hạn dùng
+và thay thế nguyên tử. Người duyệt độc lập dùng giao diện GitHub kèm marker
+của Supervisor. Không dùng OAuth Web Admin của App cho workflow PAT.
+
+### Direct qua GitHub Actions
+
+Chỉ bật cho repo thử có người duyệt độc lập và nhánh mặc định được bảo vệ.
+Kiểm tra mọi workflow có khả năng ghi, giới hạn thay đổi workflow trên mọi
+nhánh cho quản trị viên tin cậy. Các workflow khác cũng có thể yêu cầu
+`contents: write`. OIDC chỉ xác thực yêu cầu gửi tới Supervisor. Nếu không
+kiểm soát được các đường ghi khác, dùng Manual hoặc App riêng. Giữ Integration
+trên đường GitHub App với hai installation. Dừng nhận yêu cầu và đối soát các
+dispatch còn treo trước khi đổi adapter.
+
+1. Đặt branch protection và ruleset như phần Direct phía trên, không cho
+   Integration nào bypass ruleset. Chỉ cho phép các team developer được ghi
+   rõ trong cấu hình. Xác minh quyền push nhánh task trước khi bật.
+2. Qua PR riêng cài nguyên văn [template](supervisor-merge.yml) vào
+   `.github/workflows/supervisor-merge.yml`. Tạo environment `supervisor-merge`
+   chỉ cho nhánh mặc định, đặt biến `SUPERVISOR_HOST` bằng hostname HTTPS.
+   Tính SHA-256 trên đúng byte file đã commit. Không cho PR ứng viên đổi file.
+3. Runner GitHub-hosted phải truy cập được HTTPS. Chỉ định tuyến hai POST
+   `/api/actions/authorize` và `/api/actions/report` qua ingress tin cậy, giới
+   hạn tần suất, không ghi Authorization vào log. Không công khai Admin hay MCP.
+   Tailscale nội bộ đơn thuần không đáp ứng điều kiện này.
+4. Đặt `SUPERVISOR_ACTIONS_ORIGIN=https://<SUPERVISOR_HOST>`,
+   `SUPERVISOR_ACTIONS_CONFIG` là đường dẫn tuyệt đối đến file JSON mẫu dưới
+   đây, thay toàn bộ ID và hash. Mỗi repo chỉ có một workflow Actions.
+
+```json
+{
+  "00000000-0000-4000-8000-000000000001": {
+    "main_branch": "master", "repository_id": 123, "ref_ruleset_id": 321,
+    "developer_team_ids": [],
+    "workflow_sha256": "REPLACE_WITH_64_LOWERCASE_HEX_DIGITS"
+  }
+}
+```
+
+5. Bật `SUPERVISOR_ACTIONS_ENABLED=on` trên API và Direct tự động trên project
+   sau khi xác minh điều kiện. Workflow chạy theo lịch 5 phút hoặc dispatch
+   từ nhánh mặc định. Supervisor đối chiếu chữ ký GitHub, run, repo, ref,
+   workflow, SHA, phê duyệt và STOP. Chỉ một lần phát quyền cho mỗi run.
+   Sau cấp quyền, STOP không thể hủy yêu cầu GitHub đã phát. Report chỉ
+   kích hoạt đối soát, kết quả lấy từ GitHub. Khi mất phản hồi, lượt kế tiếp
+   đọc lại trạng thái. Không phát lại PUT. Nếu bị chặn, kiểm tra PR và commit
+   thực tế trước khi can thiệp. Tắt cờ API để ngừng cấp quyền mới.
