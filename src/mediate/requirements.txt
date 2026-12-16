@@ -1,0 +1,2 @@
+cryptography>=46,<50
+keyring>=25,<26
