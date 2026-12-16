@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "message_id": "00000000-0000-4000-8000-000000000065",
+  "owner_id": "00000000-0000-4000-8000-000000000066",
+  "project_id": "00000000-0000-4000-8000-000000000067",
+  "workflow_id": "00000000-0000-4000-8000-000000000068",
+  "run_id": "00000000-0000-4000-8000-000000000069",
+  "mediate_id": "00000000-0000-4000-8000-000000000070",
+  "fence": 1,
+  "stop_generation": 0,
+  "policy_revision": 1,
+  "occurred_at": "2026-12-16T00:00:00Z",
+  "kind": "MergeReconciled",
+  "payload": {
+    "authorization_id": "00000000-0000-4000-8000-000000000071",
+    "merged_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tree_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

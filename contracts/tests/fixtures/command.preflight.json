@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "message_id": "00000000-0000-4000-8000-000000000007",
+  "owner_id": "00000000-0000-4000-8000-000000000008",
+  "project_id": "00000000-0000-4000-8000-000000000009",
+  "workflow_id": "00000000-0000-4000-8000-000000000010",
+  "run_id": "00000000-0000-4000-8000-000000000011",
+  "mediate_id": "00000000-0000-4000-8000-000000000012",
+  "fence": 1,
+  "stop_generation": 0,
+  "policy_revision": 1,
+  "issued_at": "2026-12-16T00:00:00Z",
+  "expires_at": "2026-12-16T00:05:00Z",
+  "kind": "preflight",
+  "payload": {
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
